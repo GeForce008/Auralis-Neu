@@ -14,12 +14,14 @@ import type { TextureSets } from './types';
 
 export const KNOWN_TEXTURE_SETS = [
   'grass', 'dirt', 'cobble', 'stone', 'brick', 'plaster', 'planks', 'roof',
+  'sand', 'moss', 'thatch',
 ] as const;
 
 /** Platzhalter-Farben, bis die Textur geladen ist (oder falls sie fehlt). */
 const SET_COLORS: Record<string, string> = {
   grass: '#5d7d3a', dirt: '#6e5136', cobble: '#7a7d82', stone: '#8a8d90',
   brick: '#9a5a48', plaster: '#d8cbb2', planks: '#8a6844', roof: '#7a4a3a',
+  sand: '#d8c493', moss: '#5d7d46', thatch: '#c2a057',
 };
 
 interface SetUrls { diff?: string; nor?: string; rough?: string }
@@ -65,6 +67,15 @@ export class MaterialFactory {
     let material: THREE.MeshStandardMaterial;
     if (key === 'plain') {
       material = new THREE.MeshStandardMaterial({ roughness: 0.92, metalness: 0, vertexColors: true });
+    } else if (key === 'flora') {
+      material = new THREE.MeshStandardMaterial({
+        roughness: 0.95, metalness: 0, vertexColors: true, side: THREE.DoubleSide,
+      });
+    } else if (key === 'wasser') {
+      material = new THREE.MeshStandardMaterial({
+        color: 0x2e7aa8, roughness: 0.25, metalness: 0, transparent: true,
+        opacity: 0.82, side: THREE.DoubleSide, depthWrite: false,
+      });
     } else if (key === 'emissive') {
       material = new THREE.MeshStandardMaterial({
         color: 0x332211, emissive: 0xffb84d, emissiveIntensity: 1.7,
@@ -180,7 +191,7 @@ export class MaterialFactory {
       (tex) => {
         tex.wrapS = THREE.RepeatWrapping;
         tex.wrapT = THREE.RepeatWrapping;
-        tex.anisotropy = 8;
+        tex.anisotropy = 16;
         tex.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
         this.textures.set(url, tex);
         for (const cb of this.waiters.get(url) ?? []) cb(tex);

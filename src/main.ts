@@ -1,9 +1,10 @@
-// Auralis Neu – Spiel-Einstieg (Stufe 2, v0.3.0).
-// Boot + Ladebildschirm, Map laden/wechseln (Portal + Gebiete-Menü M,
-// echtes Ausladen), Steuerung (WASD kamera-relativ, Maus-Orbit, Zoom,
-// Sprint, Sprung), Kampf, Quest „Ratten im Keller“, Inventar, Admin,
-// Tag/Nacht + Wetter (engine/wetter.ts), Sound nur im Spiel
-// (engine/sound.ts), Test-Hooks.
+// Auralis Neu – Spiel-Einstieg (v0.4.0: EINE große Welt).
+// Grauwacht + Eichenwald + Salzbucht liegen in einer 1792-m-Map (welt.json),
+// nahtlos begehbar über Wege/Brücken; Gebiete-Menü M = Reisepunkte in
+// derselben Map, Portale = Schnellreise, Keller = eigene Dungeon-Instanz.
+// Steuerung: WASD kamera-relativ, Pointer Lock (Klick fängt Maus, F7
+// frei/fangen, ESC Menü), Zoom, Sprint, Sprung. Kampf, Quest, Inventar,
+// Admin, Tag/Nacht + Wetter, Sound nur im Spiel, Test-Hooks.
 // Logik läuft mit festem Zeitschritt (60 Hz), Rendering pro Frame.
 
 import * as THREE from 'three';
@@ -15,8 +16,9 @@ import { ChunkManager } from './world/chunks';
 import { CollisionWorld } from './world/collision';
 import {
   makeFigure, animateFigure, makeRat, makeWolf, makeSheep, makeChicken,
+  makeDeer, makeRabbit, makeBird, makeButterfly, animateWings,
   animateCreature, makeNameSprite, HpBar, disposeFigure,
-  type Figure, type Creature, type FigureStyle,
+  type Figure, type Creature, type FigureStyle, type WingedCreature,
 } from './entities/figures';
 import { Hud, type GebietInfo } from './ui/hud';
 import { log } from './engine/log';
@@ -26,19 +28,15 @@ import { LocalTransport, type Transport } from './net/transport';
 import { cloud, type GeladeneMap } from './net/firebase';
 import type { CharakterStand } from './net/welt-paket';
 import { loginBox } from './ui/login';
-import grauwachtText from './maps/grauwacht.json?raw';
-import waldText from './maps/wald.json?raw';
-import hafenText from './maps/hafen.json?raw';
+import weltText from './maps/welt.json?raw';
 import kellerText from './maps/keller.json?raw';
-import { GEBIETE as GEBIETE_REGISTRY } from './maps/registry';
+import { GEBIETE as GEBIETE_REGISTRY, WELT_ID, LEGACY_OFFSETS } from './maps/registry';
 
 // Alle Maps generisch: Cloud-Cache/Versionen und Charakterstand-MapId
 // laufen über diese Tabelle, neue Gebiete brauchen nur einen Eintrag hier
 // plus einen Eintrag in GEBIETE unten.
 const MAP_TEXTS: Record<string, string> = {
-  grauwacht: grauwachtText,
-  wald: waldText,
-  hafen: hafenText,
+  welt: weltText,
   keller: kellerText,
 };
 
@@ -57,10 +55,21 @@ const GEBIETE: GebietInfo[] = GEBIETE_REGISTRY.map((g) => ({
 const gebietName = (id: string): string =>
   GEBIETE.find((g) => g.id === id)?.name ?? id;
 
+/** Aktuelle Region in der einen Welt (nächste Regionsmitte). */
+function aktuelleRegion(): string {
+  if (!map || map.id === 'keller') return 'keller';
+  let best = 'grauwacht', bestD = Infinity;
+  for (const r of map.regions ?? []) {
+    const d = Math.hypot(player.pos.x - r.x, player.pos.z - r.z) / r.r;
+    if (d < bestD) { bestD = d; best = r.id; }
+  }
+  return best;
+}
+
 // ---------- Renderer / Szene ----------
 const app = document.getElementById('app')!;
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setPixelRatio(window.devicePixelRatio); // volle Schärfe, keine Auto-Qualität (Blur-Fix v0.4.0)
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap; // PCFSoft gibt es in three 0.188 nicht mehr
@@ -70,16 +79,16 @@ app.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x87b5d9);
-scene.fog = new THREE.Fog(0x9dbfd9, 170, 430);
-const camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.1, 900);
+scene.fog = new THREE.Fog(0x9dbfd9, 190, 540);
+const camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.1, 1600);
 
 const hemi = new THREE.HemisphereLight(0xcfe6ff, 0x5c6b4a, 0.95);
 scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xfff1d6, 2.4);
 sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
-sun.shadow.camera.left = -58; sun.shadow.camera.right = 58;
-sun.shadow.camera.top = 58; sun.shadow.camera.bottom = -58;
+sun.shadow.camera.left = -46; sun.shadow.camera.right = 46;
+sun.shadow.camera.top = 46; sun.shadow.camera.bottom = -46;
 sun.shadow.camera.near = 5; sun.shadow.camera.far = 190;
 sun.shadow.bias = -0.0006;
 scene.add(sun); scene.add(sun.target);
@@ -151,10 +160,10 @@ let traveling = false;
 let ready = false;
 
 const hud = new Hud(document.getElementById('ui')!, {
-  onPlay: () => { started = true; paused = false; hud.showMenu(false); log.info('Spiel gestartet'); },
-  onResume: () => { paused = false; hud.showEsc(false); },
-  onMainMenu: () => { charakterSpeichernBald(); paused = true; hud.showEsc(false); hud.showMenu(true); started = false; },
-  onDialogClose: () => hud.hideDialog(),
+  onPlay: () => { started = true; paused = false; hud.showMenu(false); mausFangen(); log.info('Spiel gestartet'); },
+  onResume: () => { paused = false; hud.showEsc(false); mausFangen(); },
+  onMainMenu: () => { charakterSpeichernBald(); paused = true; hud.showEsc(false); hud.showMenu(true); started = false; mausFreigeben(); },
+  onDialogClose: () => { hud.hideDialog(); mausFangen(); },
   onTeleport: (label, x, z) => { teleport(x, z); hud.toast(`Teleport: ${label}`); log.info(`Admin-Teleport nach ${label} (${x}, ${z})`); },
   onToggleFly: () => toggleFly(),
   onTravel: (mapId) => { void travelTo(mapId); },
@@ -232,6 +241,7 @@ function weltCacheSpeichern(id: string, geladen: GeladeneMap): void {
 async function cloudMapsAnwenden(neuere: Map<string, GeladeneMap>): Promise<void> {
   if (!neuere.size) return;
   for (const [id, geladen] of neuere) {
+    if (!MAP_TEXTS[id]) continue; // alte Einzel-Maps (v0.3.0) ignorieren
     MAP_TEXTS[id] = geladen.json;
     weltCacheSpeichern(id, geladen);
   }
@@ -243,7 +253,7 @@ async function cloudMapsAnwenden(neuere: Map<string, GeladeneMap>): Promise<void
     try {
       await loadMap(aktuelle.map.id);
       player.pos.copy(pos);
-      player.pos.y = terrain ? terrain.heightAt(pos.x, pos.z) : pos.y;
+      player.pos.y = terrain ? terrain.groundAt(pos.x, pos.z) : pos.y;
       player.yaw = yaw;
       chunks.updateVisibility(player.pos);
       hud.toast(`☁ Welt aktualisiert: „${aktuelle.map.name}“ Version ${aktuelle.eintrag.version}`);
@@ -275,14 +285,24 @@ let speichernTimer: number | null = null;
 function charakterSnapshot(): CharakterStand {
   return {
     level: player.level, xp: player.xp, hp: Math.ceil(player.hp), maxHp: player.maxHp,
-    gold: player.gold, mapId: map?.id ?? 'grauwacht',
+    gold: player.gold, mapId: map?.id ?? WELT_ID,
     x: player.pos.x, z: player.pos.z, yaw: player.yaw,
     quest: { state: quest.state, kills: quest.kills },
     items: player.items.map((i) => ({ id: i.id, count: i.count })),
   };
 }
 
-async function charakterAnwenden(stand: CharakterStand): Promise<void> {
+async function charakterAnwenden(standRoh: CharakterStand): Promise<void> {
+  // Migration v0.3.0 -> v0.4.0: alte Einzel-Maps liegen jetzt als Regionen
+  // in der einen Welt (Koordinaten um den Regions-Offset verschieben).
+  const stand = { ...standRoh };
+  const legacy = LEGACY_OFFSETS[stand.mapId];
+  if (legacy) {
+    stand.x += legacy.x;
+    stand.z += legacy.z;
+    log.info(`Charakterstand migriert: ${stand.mapId} -> welt (${stand.x.toFixed(0)}, ${stand.z.toFixed(0)})`);
+    stand.mapId = WELT_ID;
+  }
   player.level = stand.level;
   player.xp = stand.xp;
   player.maxHp = stand.maxHp;
@@ -304,7 +324,7 @@ async function charakterAnwenden(stand: CharakterStand): Promise<void> {
   }
   player.pos.x = stand.x;
   player.pos.z = stand.z;
-  player.pos.y = terrain ? terrain.heightAt(stand.x, stand.z) : 0;
+  player.pos.y = terrain ? terrain.groundAt(stand.x, stand.z) : 0;
   player.yaw = stand.yaw;
   camYaw = stand.yaw;
   chunks.updateVisibility(player.pos);
@@ -371,7 +391,7 @@ function toggleFly(): void {
 
 function teleport(x: number, z: number): void {
   player.pos.x = x; player.pos.z = z;
-  player.pos.y = terrain ? terrain.heightAt(x, z) : 0;
+  player.pos.y = terrain ? terrain.groundAt(x, z) : 0;
   player.flyY = player.pos.y;
   player.vy = 0;
   chunks.updateVisibility(player.pos);
@@ -386,13 +406,25 @@ function npcStyle(def: MapNpc): FigureStyle {
   return { ...base, shirt: 0x4d7c3a, pants: 0x5c4a33, cloak: 0x6b8f45 };
 }
 
+/** Tier-Modell nach Name (Reh/Hase/Fuchs/Möwe/Katze/Hund statt alles Schaf). */
+function tierFigur(name: string): Creature {
+  if (name.includes('Huhn')) return makeChicken();
+  if (name.includes('Reh') || name.includes('Hirsch')) return makeDeer();
+  if (name.includes('Hase')) return makeRabbit();
+  if (name.includes('Fuchs')) { const c = makeWolf(); c.group.scale.setScalar(0.72); return c; }
+  if (name.includes('Möwe')) return makeBird(0xd8dde2, 0xffffff);
+  if (name.includes('Katze')) { const c = makeRabbit(); c.group.scale.setScalar(0.8); return c; }
+  if (name.includes('Hund')) { const c = makeWolf(); c.group.scale.setScalar(0.85); return c; }
+  return makeSheep();
+}
+
 function spawnNpcs(m: GameMap, terr: Terrain): void {
   for (const def of m.npcs) {
     const group = new THREE.Group();
     let fig: Figure | null = null;
     let creature: Creature | null = null;
     if (def.kind === 'tier') {
-      creature = def.name.includes('Huhn') ? makeChicken() : makeSheep();
+      creature = tierFigur(def.name);
       group.add(creature.group);
     } else if (def.kind === 'gegner') {
       creature = def.name.includes('Wolf') ? makeWolf() : makeRat();
@@ -406,7 +438,8 @@ function spawnNpcs(m: GameMap, terr: Terrain): void {
     const label = quest.state !== 'fertig' && def.kind === 'questgeber'
       ? `❗ ${def.name}` : def.name;
     const sprite = makeNameSprite(label, nameColor);
-    sprite.position.y = def.kind === 'tier' || def.name.toLowerCase().includes('ratte') ? 1.25 : 2.35;
+    sprite.position.y = def.name.includes('Reh') || def.name.includes('Hirsch') ? 2.9
+      : def.kind === 'tier' || def.name.toLowerCase().includes('ratte') ? 1.25 : 2.35;
     group.add(sprite);
     const hpBar = new HpBar();
     hpBar.sprite.position.y = sprite.position.y - 0.42;
@@ -460,6 +493,7 @@ function clearWorld(): void {
   portalVisuals = [];
   for (const l of mapLights) scene.remove(l);
   mapLights = [];
+  faunaStoppen();
   chunks.dispose();
   if (terrain?.mesh) scene.remove(terrain.mesh);
   terrain?.dispose();
@@ -483,7 +517,10 @@ async function loadMap(id: string, arrivalPortalId?: string): Promise<void> {
   terrain = new Terrain(map);
   collision = new CollisionWorld(map);
 
-  const sets = new Set<string>([map.terrain.texture, ...textureSetsForTypes(map.objects.map((o) => o.type))]);
+  const sets = new Set<string>([map.terrain.texture,
+    ...textureSetsForTypes(map.objects.map((o) => o.type)),
+    // Wege + Flora-Streuung + Baumkronen (moss) immer mitladen
+    'cobble', 'dirt', 'sand', 'moss']);
   await loader.loadSets([...sets], (done, total, label) => {
     hud.showLoading(`${label} (${done}/${total})`, 0.1 + 0.7 * (total ? done / total : 1));
   });
@@ -496,6 +533,7 @@ async function loadMap(id: string, arrivalPortalId?: string): Promise<void> {
   chunks.build(map, terrain);
   spawnNpcs(map, terrain);
   spawnPortals(map, terrain);
+  faunaStarten(map);
 
   // Umgebung je Map: Keller = dunkel mit Laternenlicht, Wetter aus.
   // Draußen steuert das WetterSystem Sonne/Himmel/Nebel (Tag/Nacht).
@@ -531,18 +569,18 @@ async function loadMap(id: string, arrivalPortalId?: string): Promise<void> {
     player.yaw = map.spawn.yaw;
     camYaw = map.spawn.yaw;
   }
-  player.pos.y = terrain.heightAt(player.pos.x, player.pos.z);
+  player.pos.y = terrain.groundAt(player.pos.x, player.pos.z);
   player.flyY = player.pos.y;
   player.vy = 0;
   chunks.updateVisibility(player.pos);
   // Himmel sofort richtig zeigen (nicht erst nächsten Frame abwarten)
   wetter.update(0, player.pos);
-  hud.setGebiete(GEBIETE, map.id);
+  hud.setGebiete(GEBIETE, aktuelleRegion());
   hud.setAdminSpots(adminSpotsFuer(map));
 
   const cs = chunks.stats();
   const rs = loader.stats();
-  log.info(`Map „${map.name}“ geladen: ${cs.objects} Objekte, ${cs.cells} Zellen, ` +
+  log.info(`Map „${map.name}“ geladen: ${cs.objects} Objekte, ${chunks.floraCount} Flora-Büschel, ${cs.cells} Zellen, ` +
     `${cs.mergedMeshes} gemergte Meshes, ${rs.textures} Texturen (${rs.vramEstimateMB} MB VRAM-Schätzung)`);
   hud.showLoading('Fertig!', 1);
   hud.hideLoading();
@@ -553,11 +591,13 @@ async function loadMap(id: string, arrivalPortalId?: string): Promise<void> {
 /** Admin-Teleport-Spots je Map: Grauwacht mit Marktplatz & Co., sonst
  *  Spawn + Portale der jeweiligen Map (nie fremde Koordinaten). */
 function adminSpotsFuer(m: GameMap): [string, number, number][] {
-  if (m.id === 'grauwacht') {
+  if (m.id === WELT_ID) {
     return [
       ['Marktplatz', 0, 14], ['Kirche', -30, -18], ['Südtor', 0, 48],
       ['Schmiede', 26, 14], ['Keller-Portal', 12, 22],
-      ['Wald-Portal', 0, 66], ['Hafen-Portal', 0, -66], ['Spawn', m.spawn.x, m.spawn.z],
+      ['Brücke Waldweg', 18, 345], ['Eichenwald', 0, 736],
+      ['Brücke Salzstraße', -8, -395], ['Salzbucht', -45, -536],
+      ['Flussufer Stadt', 185, 60], ['Spawn', m.spawn.x, m.spawn.z],
     ];
   }
   const spots: [string, number, number][] = [['Spawn', m.spawn.x, m.spawn.z]];
@@ -570,43 +610,56 @@ function adminSpotsFuer(m: GameMap): [string, number, number][] {
  * Portal, das zurück ins Herkunftsgebiet führt, wenn die Ziel-Map so
  * eins hat, sonst am Spawn der Ziel-Map.
  */
-async function travelTo(mapId: string): Promise<void> {
+async function travelTo(zielId: string): Promise<void> {
   if (traveling || !ready) return;
-  if (!MAP_TEXTS[mapId]) {
-    hud.toast(`⚠ Gebiet unbekannt: ${mapId}`);
-    log.error(`Reise: Map unbekannt: ${mapId}`);
-    return;
-  }
   hud.showGebiete(false);
   hud.showEsc(false);
   hud.hideDialog();
   if (hud.inventoryOpen) hud.toggleInventory(player.items, player.gold);
-  if (mapId === map?.id) {
-    hud.toast(`📍 Du bist schon in ${gebietName(mapId)}.`);
-    if (started) paused = false;
+  const region = GEBIETE_REGISTRY.find((g) => g.id === zielId);
+  if (!region) {
+    hud.toast(`⚠ Gebiet unbekannt: ${zielId}`);
+    log.error(`Reise: Gebiet unbekannt: ${zielId}`);
     return;
   }
-  // Ankunftsportal in der Ziel-Map suchen (führt zurück hierher)
-  let arrivalPortalId: string | undefined;
-  try {
-    const check = validateMap(JSON.parse(MAP_TEXTS[mapId]) as unknown);
-    if (check.ok) {
-      arrivalPortalId = check.map.portals.find((p) => p.toMap === map?.id)?.id;
+  // Region in der einen Welt: Reisepunkt ohne Map-Wechsel
+  if (region.art !== 'dungeon') {
+    if (map?.id !== WELT_ID) {
+      traveling = true;
+      try { await loadMap(WELT_ID); } finally { traveling = false; }
     }
-  } catch {
-    arrivalPortalId = undefined; // loadMap meldet den Fehler sichtbar
-  }
-  traveling = true;
-  try {
-    log.info(`Reise: ${map?.id ?? '-'} → ${mapId}${arrivalPortalId ? ` (Ankunftsportal ${arrivalPortalId})` : ' (Spawn)'}`);
-    transport.send({ type: 'portal', payload: { from: map?.id, to: mapId } });
-    sound.portal();
-    await loadMap(mapId, arrivalPortalId);
+    teleport(region.x ?? 0, region.z ?? 0);
+    player.yaw = region.yaw ?? Math.PI;
+    camYaw = player.yaw;
     started = true;
     paused = false;
     hud.showMenu(false);
-    hud.toast(`📍 ${map?.name} – angekommen ${arrivalPortalId ? 'am Portal' : 'am Reisepunkt'}`);
+    hud.setGebiete(GEBIETE, zielId);
+    hud.toast(`📍 ${region.name} – Reisepunkt in derselben Welt`);
+    log.info(`Reise: Reisepunkt ${region.name} (${region.x}, ${region.z}), keine Map gewechselt`);
+    sound.portal();
     charakterSpeichernBald();
+    mausFangen();
+    return;
+  }
+  // Dungeon (Keller): echte Instanz-Map
+  if (map?.id === zielId) {
+    hud.toast(`📍 Du bist schon im ${region.name}.`);
+    if (started) paused = false;
+    return;
+  }
+  traveling = true;
+  try {
+    log.info(`Reise: ${map?.id ?? '-'} → ${zielId} (Dungeon)`);
+    transport.send({ type: 'portal', payload: { from: map?.id, to: zielId } });
+    sound.portal();
+    await loadMap(zielId, 'eingang');
+    started = true;
+    paused = false;
+    hud.showMenu(false);
+    hud.toast(`📍 ${map?.name}`);
+    charakterSpeichernBald();
+    mausFangen();
   } catch (err) {
     showFatal(err);
   } finally {
@@ -616,9 +669,22 @@ async function travelTo(mapId: string): Promise<void> {
 
 async function travelThrough(portal: MapPortal): Promise<void> {
   if (traveling) return;
+  // Schnellreise innerhalb derselben Map (kein Laden, kein Ausladen)
+  if (portal.toPoint && portal.toMap === map?.id) {
+    teleport(portal.toPoint.x, portal.toPoint.z);
+    player.yaw = portal.toPoint.yaw;
+    camYaw = portal.toPoint.yaw;
+    lastTravelAt = performance.now();
+    sound.portal();
+    hud.toast(`🌀 ${portal.label}`);
+    hud.setGebiete(GEBIETE, aktuelleRegion());
+    log.info(`Schnellreise: ${portal.label} -> (${portal.toPoint.x}, ${portal.toPoint.z})`);
+    charakterSpeichernBald();
+    return;
+  }
   traveling = true;
   try {
-    log.info(`Portal: ${portal.label} → ${portal.toMap}/${portal.toPortal}`);
+    log.info(`Portal: ${portal.label} → ${portal.toMap}/${portal.toPortal ?? ''}`);
     transport.send({ type: 'portal', payload: { from: map?.id, to: portal.toMap } });
     sound.portal();
     await loadMap(portal.toMap, portal.toPortal);
@@ -725,6 +791,7 @@ function talkTo(n: RuntimeNpc): void {
     text = 'Ein schöner Tag in Grauwacht, nicht wahr?';
   }
   hud.showDialog(name, text);
+  mausFreigeben();
   log.info(`Dialog: ${name}`);
 }
 
@@ -820,7 +887,7 @@ function usePotion(): void {
   updateStatsHud();
 }
 
-// ---------- Eingabe ----------
+// ---------- Eingabe + Pointer Lock (F7 = Maus frei/fangen) ----------
 const keys = new Set<string>();
 let camYaw = Math.PI;
 let camPitch = 0.38;
@@ -829,23 +896,49 @@ let dragging = false;
 let dragMoved = 0;
 let downTime = 0;
 let lastMouse = { x: 0, y: 0 };
+let mausGefangen = false;
+
+function mausFangen(): void {
+  if (!started || paused || hud.dialogOpen || hud.inventoryOpen || hud.gebieteOpen) return;
+  if (document.pointerLockElement === renderer.domElement) return;
+  try {
+    const p = renderer.domElement.requestPointerLock() as unknown as Promise<void> | undefined;
+    p?.catch(() => { /* Browser lehnt ab (z. B. zu schnell nach ESC) – Klick fängt erneut */ });
+  } catch { /* Pointer Lock nicht verfügbar: Ziehen geht weiter */ }
+}
+function mausFreigeben(): void {
+  if (document.pointerLockElement) document.exitPointerLock();
+}
+document.addEventListener('pointerlockchange', () => {
+  mausGefangen = document.pointerLockElement === renderer.domElement;
+  hud.setMouseHint(started && !paused
+    ? (mausGefangen ? '🖱 F7 = Maus frei/fangen' : '🖱 Klicken zum Steuern · F7 = Maus frei/fangen')
+    : null);
+  log.info(`Maus ${mausGefangen ? 'gefangen (Pointer Lock)' : 'frei'}`);
+});
 
 window.addEventListener('keydown', (ev) => {
-  // In Login-/Textfeldern tippen darf keine Spieltasten auslösen.
   if ((ev.target as HTMLElement | null)?.closest('input, textarea, select')) return;
-  sound.unlock(); // erste Taste = Nutzer-Geste für WebAudio
+  sound.unlock();
   if (ev.code === 'F1') { ev.preventDefault(); hud.toggleAdmin(adminInfo()); return; }
+  if (ev.code === 'F7') {
+    ev.preventDefault();
+    if (mausGefangen) { mausFreigeben(); hud.toast('🖱 Maus frei – F7 oder Klick fängt sie wieder'); }
+    else mausFangen();
+    return;
+  }
   if (ev.code === 'Space') ev.preventDefault();
   if (ev.repeat) return;
   keys.add(ev.code);
-  // M (Gebiete) geht auch im Hauptmenü und in der Pause.
   if (ev.code === 'KeyM') {
     if (hud.gebieteOpen) {
       hud.showGebiete(false);
-      if (paused && started) hud.showEsc(true);
+      if (paused && started) hud.showEsc(true); else mausFangen();
     } else {
       hud.showEsc(false);
+      hud.setGebiete(GEBIETE, aktuelleRegion());
       hud.showGebiete(true);
+      mausFreigeben();
     }
     return;
   }
@@ -853,16 +946,19 @@ window.addEventListener('keydown', (ev) => {
   if (ev.code === 'Escape') {
     if (hud.gebieteOpen) {
       hud.showGebiete(false);
-      if (paused) hud.showEsc(true);
+      if (paused) hud.showEsc(true); else mausFangen();
     }
-    else if (hud.dialogOpen) hud.hideDialog();
-    else if (hud.inventoryOpen) hud.toggleInventory(player.items, player.gold);
-    else { paused = !paused; hud.showEsc(paused); }
+    else if (hud.dialogOpen) { hud.hideDialog(); mausFangen(); }
+    else if (hud.inventoryOpen) { hud.toggleInventory(player.items, player.gold); mausFangen(); }
+    else { paused = !paused; hud.showEsc(paused); if (paused) mausFreigeben(); else mausFangen(); }
   }
   if (paused || hud.gebieteOpen) return;
   if (ev.code === 'KeyE') interact();
   else if (ev.code === 'KeyQ') usePotion();
-  else if (ev.code === 'KeyI') hud.toggleInventory(player.items, player.gold);
+  else if (ev.code === 'KeyI') {
+    hud.toggleInventory(player.items, player.gold);
+    if (hud.inventoryOpen) mausFreigeben(); else mausFangen();
+  }
   else if (ev.code === 'KeyL') hud.toggleLog();
   else if (ev.code === 'KeyN') {
     wetter.vorspulen(2);
@@ -877,17 +973,32 @@ window.addEventListener('keydown', (ev) => {
 window.addEventListener('keyup', (ev) => keys.delete(ev.code));
 window.addEventListener('blur', () => keys.clear());
 
-// Sound startet erst nach Nutzer-Klick (Autoplay-Regel); UI-Knöpfe klicken.
 window.addEventListener('pointerdown', (ev) => {
   sound.unlock();
   if ((ev.target as HTMLElement | null)?.closest('button, a')) sound.klick();
+  // Klick irgendwo ins Spielfenster fängt die Maus (HUD liegt über Canvas)
+  if (started && !paused && !hud.dialogOpen && !hud.inventoryOpen && !hud.gebieteOpen
+    && !(ev.target as HTMLElement | null)?.closest('button, a, input, textarea, select')) {
+    mausFangen();
+  }
 });
 
 renderer.domElement.addEventListener('pointerdown', (ev) => {
   dragging = true; dragMoved = 0; downTime = performance.now();
   lastMouse = { x: ev.clientX, y: ev.clientY };
+  // Klick ins Spiel fängt die Maus (außer Menüs/Dialoge sind offen)
+  if (started && !paused && !hud.dialogOpen && !hud.inventoryOpen && !hud.gebieteOpen) {
+    mausFangen();
+  }
 });
 window.addEventListener('pointermove', (ev) => {
+  if (mausGefangen) {
+    if (started && !paused) {
+      camYaw -= ev.movementX * 0.0026;
+      camPitch = THREE.MathUtils.clamp(camPitch + ev.movementY * 0.0022, -0.08, 1.3);
+    }
+    return;
+  }
   if (!dragging) return;
   const dx = ev.clientX - lastMouse.x, dy = ev.clientY - lastMouse.y;
   lastMouse = { x: ev.clientX, y: ev.clientY };
@@ -900,7 +1011,8 @@ window.addEventListener('pointermove', (ev) => {
 window.addEventListener('pointerup', (ev) => {
   const wasDrag = dragMoved > 7 || performance.now() - downTime > 400;
   dragging = false;
-  if (!wasDrag && ev.button === 0 && started && !paused && ev.target === renderer.domElement) attack();
+  if (!wasDrag && ev.button === 0 && started && !paused
+    && (ev.target === renderer.domElement || mausGefangen)) attack();
 });
 window.addEventListener('wheel', (ev) => {
   if (!started) return;
@@ -910,6 +1022,7 @@ window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.setPixelRatio(window.devicePixelRatio);
 });
 
 function adminInfo(): string {
@@ -960,7 +1073,7 @@ function logicStep(dt: number): void {
   }
   if (!player.fly) collision.resolve(player.pos, 0.45);
 
-  const groundY = terrain.heightAt(player.pos.x, player.pos.z);
+  const groundY = terrain.groundAt(player.pos.x, player.pos.z);
   if (player.fly) {
     if (keys.has('Space')) player.flyY += 9 * dt;
     if (keys.has('KeyC')) player.flyY -= 9 * dt;
@@ -1021,6 +1134,15 @@ function logicStep(dt: number): void {
         n.attackCd = 1.3;
         hurtPlayer(n.def.name.includes('Wolf') ? 11 : 6, n.def.name);
       }
+    } else if (n.def.kind === 'tier' && distToPlayer < 9 && started
+      && (n.def.name.includes('Reh') || n.def.name.includes('Hase')
+        || n.def.name.includes('Hirsch') || n.def.name.includes('Fuchs'))) {
+      // Scheue Tiere fliehen vom Spieler weg
+      n.yaw = Math.atan2(n.pos.x - player.pos.x, n.pos.z - player.pos.z);
+      moveSpeed = n.def.name.includes('Hase') ? 4.6 : 5.4;
+      n.pos.x += Math.sin(n.yaw) * moveSpeed * dt;
+      n.pos.z += Math.cos(n.yaw) * moveSpeed * dt;
+      collision.resolve(n.pos, 0.4);
     } else if ((n.def.patrol ?? 0) > 0) {
       // Patrouille um den Heimatpunkt
       const dTarget = Math.hypot(n.target.x - n.pos.x, n.target.z - n.pos.z);
@@ -1041,11 +1163,82 @@ function logicStep(dt: number): void {
       }
     }
     n.speedNow = moveSpeed;
-    n.pos.y = terrain.heightAt(n.pos.x, n.pos.z);
+    n.pos.y = terrain.groundAt(n.pos.x, n.pos.z);
     n.group.position.copy(n.pos);
     n.group.rotation.y = n.yaw;
     if (n.fig) animateFigure(n.fig, dt, moveSpeed);
     if (n.creature) animateCreature(n.creature, dt, moveSpeed);
+  }
+}
+
+// ---------- Ambient-Fauna (Vögel + Schmetterlinge, nur Oberwelt) ----------
+// Wenige, sichtbarkeits-gegatete Wesen statt Fake-Multiplayer: Vögel kreisen
+// über Wald/Hafen/Stadt, Schmetterlinge flattern um den Spieler (Wiesen).
+interface FaunaVogel { c: WingedCreature; cx: number; cz: number; r: number; h: number; speed: number; phase: number }
+interface FaunaFalter { c: WingedCreature; x: number; z: number; phase: number }
+let faunaVoegel: FaunaVogel[] = [];
+let faunaFalter: FaunaFalter[] = [];
+
+function faunaStarten(m: GameMap): void {
+  faunaStoppen();
+  if (m.id === 'keller') return;
+  const schwarm = (cx: number, cz: number, n: number, farbe: number, bauch: number): void => {
+    for (let i = 0; i < n; i++) {
+      const c = makeBird(farbe, bauch);
+      c.group.scale.setScalar(1.5);
+      scene.add(c.group);
+      faunaVoegel.push({
+        c, cx, cz, r: 42 + i * 9, h: 34 + (i % 4) * 6,
+        speed: 0.055 + (i % 3) * 0.012, phase: i * 1.7,
+      });
+    }
+  };
+  schwarm(0, 560, 5, 0x3d4a3a, 0xd8d3c0);      // über dem Eichenwald
+  schwarm(-60, -600, 5, 0xd8dde2, 0xffffff);   // Möwen über der Salzbucht
+  schwarm(120, 120, 4, 0x4a5a6a, 0xe8e2d4);    // über den Feldern bei Grauwacht
+  const farben = [0xe8a33d, 0xd86a9a, 0x8a6ad8, 0xe8e2f2, 0x5aa8d8];
+  for (let i = 0; i < 10; i++) {
+    const c = makeButterfly(farben[i % farben.length]);
+    c.group.scale.setScalar(0.55);
+    scene.add(c.group);
+    faunaFalter.push({ c, x: player.pos.x, z: player.pos.z, phase: i * 2.3 });
+  }
+}
+
+function faunaStoppen(): void {
+  for (const v of faunaVoegel) { scene.remove(v.c.group); disposeFigure(v.c.group); }
+  for (const f of faunaFalter) { scene.remove(f.c.group); disposeFigure(f.c.group); }
+  faunaVoegel = [];
+  faunaFalter = [];
+}
+
+function faunaUpdate(dt: number, t: number): void {
+  for (const v of faunaVoegel) {
+    const a = t * v.speed + v.phase;
+    const x = v.cx + Math.cos(a) * v.r;
+    const z = v.cz + Math.sin(a) * v.r;
+    const dist = Math.hypot(x - player.pos.x, z - player.pos.z);
+    v.c.group.visible = dist < 240;
+    if (!v.c.group.visible) continue;
+    const y = (terrain ? terrain.heightAt(x, z) : 0) + v.h + Math.sin(t * 0.7 + v.phase) * 2.5;
+    v.c.group.position.set(x, y, z);
+    v.c.group.rotation.y = Math.atan2(-Math.sin(a), Math.cos(a)) + Math.PI / 2;
+    animateWings(v.c, dt);
+  }
+  for (const f of faunaFalter) {
+    // Falter bleiben in Spielernähe: zu weit weg = an neuer Wiesenstelle neu
+    if (Math.hypot(f.x - player.pos.x, f.z - player.pos.z) > 55) {
+      const a = Math.random() * Math.PI * 2;
+      const r = 8 + Math.random() * 26;
+      f.x = player.pos.x + Math.sin(a) * r;
+      f.z = player.pos.z + Math.cos(a) * r;
+    }
+    const x = f.x + Math.sin(t * 0.45 + f.phase) * 3.2;
+    const z = f.z + Math.cos(t * 0.38 + f.phase * 1.3) * 3.2;
+    const y = (terrain ? terrain.groundAt(x, z) : 0) + 1.5 + Math.sin(t * 1.6 + f.phase) * 0.5;
+    f.c.group.position.set(x, y, z);
+    f.c.group.rotation.y = Math.atan2(Math.cos(t * 0.45 + f.phase), -Math.sin(t * 0.38 + f.phase * 1.3));
+    animateWings(f.c, dt, true);
   }
 }
 
@@ -1062,8 +1255,10 @@ function updateCamera(dt: number): void {
   );
   const minY = (terrain ? terrain.heightAt(desired.x, desired.z) : 0) + 0.6;
   desired.y = Math.max(desired.y, minY);
-  const k = 1 - Math.exp(-dt * 22);
-  camera.position.lerp(desired, camera.position.lengthSq() === 0 ? 1 : k);
+  // KEIN Lerp: Das Nachziehen ließ das Bild in Bewegung „schwimmen“
+  // (Ronnys Blur-Bug v0.3.0). Kamera sitzt exakt am Sollpunkt.
+  void dt;
+  camera.position.copy(desired);
   camera.lookAt(camTarget);
   // Sonne/Mond-Licht setzt das WetterSystem (folgt dem Spieler,
   // Schattenkamera bleibt scharf) – siehe frame().
@@ -1103,7 +1298,26 @@ function frame(now: number, prev: number): void {
   }
 
   visTimer -= dt;
-  if (visTimer <= 0) { visTimer = 0.3; chunks.updateVisibility(player.pos); }
+  if (visTimer <= 0) {
+    visTimer = 0.3;
+    chunks.updateVisibility(player.pos);
+    // NPCs/Portale nur in der Nähe rendern (Draw Calls!)
+    for (const n of npcs) {
+      const d = n.pos.distanceTo(player.pos);
+      n.group.visible = n.alive && d < 105;
+      if (n.group.visible) {
+        // Namensschild/HP-Balken nur in Lesedistanz (Draw Calls)
+        for (const child of n.group.children) {
+          if (child instanceof THREE.Sprite) child.visible = d < 55;
+        }
+      }
+    }
+    for (const pv of portalVisuals) {
+      pv.group.visible = pv.group.position.distanceTo(player.pos) < 160;
+    }
+  }
+  loader.timeUniform.value = t;
+  faunaUpdate(dt, t);
 
   // Tag/Nacht + Wetter laufen auch im Menü (Vorschau in ESC/Admin),
   // Umgebungssound folgt Wetter und Ort (Keller = kein Regen/Wind).
@@ -1132,7 +1346,8 @@ function frame(now: number, prev: number): void {
       `${(lastPerf.triangles / 1000).toFixed(0)}k Dreiecke · Zellen ${cs.activeCells}/${cs.cells}<br>` +
       `Texturen ${rs.textures} · VRAM ≈ ${rs.vramEstimateMB} MB<br>` +
       `Objekte ${cs.objects} → ${cs.mergedMeshes} Meshes`);
-    hud.setCoords(player.pos.x, player.pos.y, player.pos.z, map.name);
+    hud.setCoords(player.pos.x, player.pos.y, player.pos.z,
+      map.id === 'keller' ? map.name : gebietName(aktuelleRegion()));
     hud.setWetterText(map.id === 'keller'
       ? '🕯 Keller'
       : `${wetter.tag ? '🕐' : '🌙'} ${wetter.uhrzeit()} · ${WETTER_LABEL[wetter.wetter]}`);
@@ -1146,7 +1361,12 @@ function frame(now: number, prev: number): void {
       })),
       ...map.portals.map((p) => ({ x: p.x, z: p.z, color: '#b48ce0', r: 3.4 })),
     ];
-    hud.drawMinimap(map.size, { x: player.pos.x, z: player.pos.z, yaw: player.yaw }, dots);
+    hud.drawMinimap(map.size, { x: player.pos.x, z: player.pos.z, yaw: player.yaw }, dots,
+      [
+        ...(map.paths ?? []).map((pa) => ({ points: pa.points, color: 'rgba(216,190,140,0.85)', width: pa.width })),
+        ...(map.rivers ?? []).map((ri) => ({ points: ri.points, color: 'rgba(90,170,220,0.95)', width: ri.width })),
+      ],
+      (map.regions ?? []).map((r) => ({ x: r.x, z: r.z, text: r.name })));
 
     // Interaktions-Hinweis
     if (started && !paused && !hud.dialogOpen && !hud.gebieteOpen) {
@@ -1194,6 +1414,9 @@ interface AuralisHooks {
   soundState: () => ReturnType<SoundSystem['zustand']>;
   travelTo: (mapId: string) => Promise<void>;
   mapIds: () => string[];
+  region: () => string;
+  mausGefangen: () => boolean;
+  fauna: () => { voegel: number; schmetterlinge: number };
 }
 const hooks: AuralisHooks = {
   get ready() { return ready; },
@@ -1212,16 +1435,19 @@ const hooks: AuralisHooks = {
   soundState: () => sound.zustand(),
   travelTo: (mapId) => travelTo(mapId),
   mapIds: () => Object.keys(MAP_TEXTS),
+  region: () => aktuelleRegion(),
+  mausGefangen: () => mausGefangen,
+  fauna: () => ({ voegel: faunaVoegel.length, schmetterlinge: faunaFalter.length }),
 };
 (window as unknown as { __auralis: AuralisHooks }).__auralis = hooks;
 
 // ---------- Boot ----------
 async function boot(): Promise<void> {
   const cat = catalogStats();
-  log.info(`Auralis Neu Stufe 2 (v0.3.0) startet · Katalog: ${cat.types} Typen · Gebiete: ${GEBIETE.map((g) => g.name).join(', ')}`);
+  log.info(`Auralis Neu v0.4.0 startet · Katalog: ${cat.types} Typen · Eine Welt (1792 m): ${GEBIETE.map((g) => g.name).join(', ')}`);
   // Editor-Testmap: ?testmap=1 liest den Entwurf aus localStorage (Editor-Knopf „Im Spiel testen“)
   const bootParams = new URLSearchParams(window.location.search);
-  let startMap = 'grauwacht';
+  let startMap = WELT_ID;
   if (bootParams.get('testmap') === '1') {
     try {
       const raw = localStorage.getItem('auralis-neu-testmap');
@@ -1233,11 +1459,11 @@ async function boot(): Promise<void> {
           startMap = check.map.id;
           log.info(`Testmap aus Editor geladen: ${check.map.name} (${check.map.id})`);
         } else {
-          log.error(`Testmap ungültig, lade Grauwacht: ${check.errors.join('; ')}`);
+          log.error(`Testmap ungültig, lade die Welt: ${check.errors.join('; ')}`);
         }
       }
     } catch (err) {
-      log.error(`Testmap konnte nicht gelesen werden, lade Grauwacht: ${String(err)}`);
+      log.error(`Testmap konnte nicht gelesen werden, lade die Welt: ${String(err)}`);
     }
   }
   // Cloud-Welt: Cache zuerst, dann neuere veröffentlichte Maps (mit Zeitlimit,
@@ -1251,11 +1477,17 @@ async function boot(): Promise<void> {
         new Promise<Map<string, GeladeneMap>>((resolve) =>
           window.setTimeout(() => resolve(new Map()), 6000)),
       ]);
+      let uebernommen = 0;
       for (const [id, geladen] of neuere) {
+        if (!MAP_TEXTS[id]) {
+          log.warn(`Cloud: alte Einzel-Map „${id}“ (v0.3.0) wird nicht mehr geladen – die eine Welt gilt. Im Editor neu veröffentlichen.`);
+          continue;
+        }
         MAP_TEXTS[id] = geladen.json;
         weltCacheSpeichern(id, geladen);
+        uebernommen++;
       }
-      if (neuere.size) log.info(`Cloud: ${neuere.size} neuere Map(s) übernommen`);
+      if (uebernommen) log.info(`Cloud: ${uebernommen} neuere Map(s) übernommen`);
     }
   }
   hud.showLoading('Welt wird geladen …', 0.02);

@@ -1,6 +1,6 @@
 // Auralis Neu – UI (deutsch): Hauptmenü, HUD, Quest-Tracker klein links,
 // Minimap, Perf-Overlay, Debug-Log, Dialog, Inventar, Admin, ESC-Menü,
-// Gebiete-Menü (M), Tag/Nacht- + Wetter-Auswahl, Lautstärke (Stufe 2).
+// Gebiete-Menü (M), Tag/Nacht- + Wetter-Auswahl, Lautstärke (v0.4.0: eine Welt).
 // Quest-Meldungen erscheinen klein links, nie Bildschirmmitte.
 
 import { logLines, onLog } from '../engine/log';
@@ -62,6 +62,7 @@ export class Hud {
   private adminBox!: HTMLElement; private adminInfo!: HTMLElement;
   private adminSpots!: HTMLElement;
   private promptBox!: HTMLElement;
+  private mouseHint!: HTMLElement;
   private menuBox!: HTMLElement; private escBox!: HTMLElement;
   private gebieteBox!: HTMLElement; private gebieteListe!: HTMLElement;
   private zeitButtons: { preset: ZeitPreset; btn: HTMLButtonElement }[] = [];
@@ -192,7 +193,7 @@ export class Hud {
     // Hauptmenü
     this.menuBox = el('div', 'menu', r);
     el('div', 'menu-title', this.menuBox, 'AURALIS');
-    el('div', 'menu-sub', this.menuBox, 'Stufe 2 · v0.3.0 – Grauwacht, Eichenwald & Salzbucht');
+    el('div', 'menu-sub', this.menuBox, 'v0.4.0 – Eine Welt: Grauwacht · Eichenwald · Salzbucht');
     const play = el('button', 'btn big', this.menuBox, '▶ Spielen') as HTMLButtonElement;
     play.onclick = () => this.cb.onPlay();
     const gebieteMenu = el('button', 'btn big', this.menuBox, '🗺 Gebiete (M)') as HTMLButtonElement;
@@ -202,15 +203,15 @@ export class Hud {
     this.menuLoginSlot = el('div', 'menu-login-slot', this.menuBox);
     el('div', 'controls', this.menuBox, `
       <b>Steuerung</b><br>
-      WASD laufen · Maus ziehen Kamera · Rad Zoom<br>
-      Shift Sprint · Leertaste Springen · Linksklick Schwertschlag<br>
-      E Sprechen / Portal · Q Heiltrank · I Inventar · M Gebiete<br>
-      N Zeit vorspulen · L Debug-Log · F1 Admin · ESC Menü`);
+      WASD laufen · Maus Kamera (Klick fängt die Maus) · Rad Zoom<br>
+      <b>F7 = Maus frei/fangen</b> · Shift Sprint · Leertaste Springen<br>
+      Linksklick Schwertschlag · E Sprechen / Portal · Q Heiltrank<br>
+      I Inventar · M Gebiete · N Zeit · L Log · F1 Admin · ESC Menü`);
 
     // ESC-Menü: Weiter, Gebiete, Tageszeit, Wetter, Lautstärke, Hauptmenü
     this.escBox = el('div', 'menu hidden', r);
     el('div', 'menu-title small-title', this.escBox, 'Pause');
-    el('div', 'menu-sub small-sub', this.escBox, 'Stufe 2 · v0.3.0');
+    el('div', 'menu-sub small-sub', this.escBox, 'v0.4.0 – Eine Welt');
     const resume = el('button', 'btn big', this.escBox, 'Weiter spielen') as HTMLButtonElement;
     resume.onclick = () => this.cb.onResume();
     const gebieteEsc = el('button', 'btn big', this.escBox, '🗺 Gebiete (M)') as HTMLButtonElement;
@@ -239,9 +240,11 @@ export class Hud {
     el('div', 'panel-title', this.gebieteBox, '🗺 Gebiete – wohin reisen?');
     this.gebieteListe = el('div', 'gebiete-liste', this.gebieteBox);
     el('div', 'gebiete-hinweis', this.gebieteBox,
-      'Reisepunkte: Du kommst am Portal oder am Startpunkt des Gebiets an.');
+      'Alles liegt in einer Welt – du kannst überall zu Fuß hin. Reisepunkte bringen dich nur schneller ans Ziel.');
     const gebieteClose = el('button', 'btn small', this.gebieteBox, 'Schließen (M)') as HTMLButtonElement;
     gebieteClose.onclick = () => { this.showGebiete(false); this.cb.onGebieteClose(); };
+
+    this.mouseHint = el('div', 'mouse-hint hidden', r, '🖱 F7 = Maus frei/fangen');
 
     // Laden + Fehler
     this.loadingBox = el('div', 'loading hidden', r);
@@ -315,26 +318,56 @@ export class Hud {
     while (this.toasts.children.length > 5) this.toasts.firstChild?.remove();
   }
   setPerf(html: string): void { this.perfBox.innerHTML = html; }
+  /** Kleiner Maus-Hinweis unten (Pointer Lock, F7). */
+  setMouseHint(text: string | null): void {
+    if (text) { this.mouseHint.textContent = text; this.mouseHint.classList.remove('hidden'); }
+    else this.mouseHint.classList.add('hidden');
+  }
   setPrompt(text: string | null): void {
     if (text) { this.promptBox.textContent = text; this.promptBox.classList.remove('hidden'); }
     else this.promptBox.classList.add('hidden');
   }
-  drawMinimap(mapSize: number, player: { x: number; z: number; yaw: number }, dots: MinimapDot[]): void {
+  drawMinimap(mapSize: number, player: { x: number; z: number; yaw: number },
+              dots: MinimapDot[],
+              lines: { points: { x: number; z: number }[]; color: string; width: number }[] = [],
+              labels: { x: number; z: number; text: string }[] = []): void {
     const ctx = this.minimap.getContext('2d')!;
-    const S = 148, half = mapSize / 2;
-    const px = (x: number) => ((x + half) / mapSize) * S;
-    const pz = (z: number) => ((z + half) / mapSize) * S;
+    const S = 148;
+    // Große Welt: lokales Fenster (460 m) um den Spieler statt alles winzig
+    const view = mapSize > 600 ? 460 : mapSize;
+    const cx = Math.max(-mapSize / 2 + view / 2, Math.min(mapSize / 2 - view / 2, player.x));
+    const cz = Math.max(-mapSize / 2 + view / 2, Math.min(mapSize / 2 - view / 2, player.z));
+    const px = (x: number) => ((x - (cx - view / 2)) / view) * S;
+    const pz = (z: number) => ((z - (cz - view / 2)) / view) * S;
     ctx.fillStyle = 'rgba(24,34,26,0.88)';
     ctx.fillRect(0, 0, S, S);
+    for (const line of lines) {
+      ctx.strokeStyle = line.color;
+      ctx.lineWidth = Math.max(1, (line.width / view) * S);
+      ctx.beginPath();
+      line.points.forEach((pt, i) => {
+        if (i === 0) ctx.moveTo(px(pt.x), pz(pt.z)); else ctx.lineTo(px(pt.x), pz(pt.z));
+      });
+      ctx.stroke();
+    }
+    ctx.lineWidth = 1;
+    ctx.font = 'bold 10px system-ui';
+    for (const l of labels) {
+      const x = px(l.x), z = pz(l.z);
+      if (x < -30 || x > S + 30 || z < 0 || z > S) continue;
+      ctx.fillStyle = 'rgba(255,215,94,0.9)';
+      ctx.fillText(l.text, x - ctx.measureText(l.text).width / 2, z);
+    }
     ctx.strokeStyle = 'rgba(255,255,255,0.25)';
     ctx.strokeRect(0.5, 0.5, S - 1, S - 1);
     for (const d of dots) {
+      const x = px(d.x), z = pz(d.z);
+      if (x < 0 || x > S || z < 0 || z > S) continue;
       ctx.fillStyle = d.color;
       ctx.beginPath();
-      ctx.arc(px(d.x), pz(d.z), d.r ?? 2.4, 0, Math.PI * 2);
+      ctx.arc(x, z, d.r ?? 2.4, 0, Math.PI * 2);
       ctx.fill();
     }
-    // Spieler als Pfeil (yaw: Blickrichtung)
     const x = px(player.x), z = pz(player.z);
     const fx = Math.sin(player.yaw), fz = Math.cos(player.yaw);
     ctx.fillStyle = '#ffd75e';

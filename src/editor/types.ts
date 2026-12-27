@@ -20,7 +20,7 @@ export type Catalog = Record<string, CatalogEntry>;
 /** TEXTURE_SETS aus catalog.ts: Liste von Set-Namen (defensiv als unknown). */
 export type TextureSets = unknown;
 
-export type EntityKind = 'object' | 'npc' | 'portal' | 'spawn';
+export type EntityKind = 'object' | 'npc' | 'portal' | 'spawn' | 'path' | 'river';
 
 export interface Selection {
   kind: EntityKind;
@@ -67,6 +67,12 @@ export interface EditorHooks {
   loadMapById: (id: string) => boolean;
   /** Alle dem Editor bekannten Map-IDs. */
   mapIds: () => string[];
+  /** Weg aus Punkten anlegen (Test-Hook), gibt die ID zurück. */
+  addPath: (points: { x: number; z: number }[], kind?: string, width?: number) => string;
+  /** Fluss aus Punkten anlegen (Test-Hook), gibt die ID zurück. */
+  addRiver: (points: { x: number; z: number }[], width?: number) => string;
+  /** Anzahl Wege + Flüsse der aktuellen Map. */
+  lineCount: () => { paths: number; rivers: number };
 }
 
 declare global {

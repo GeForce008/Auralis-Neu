@@ -26,12 +26,17 @@ export class ResourceLoader {
   private geometriesDisposed = 0;
   private texturesDisposed = 0;
   private base: string;
+  /** Maximale anisotrope Filterung der GPU (Schärfe in der Tiefe, v0.4.0). */
+  readonly maxAnisotropy: number;
+  /** Zeit-Uniform für Wind (Flora) und Wasser – von main pro Frame gesetzt. */
+  readonly timeUniform = { value: 0 };
 
   constructor(renderer: THREE.WebGLRenderer) {
     this.base = import.meta.env.BASE_URL || './';
     this.ktx2 = new KTX2Loader();
     this.ktx2.setTranscoderPath(`${this.base}basis/`);
     this.ktx2.detectSupport(renderer);
+    this.maxAnisotropy = renderer.capabilities.getMaxAnisotropy();
   }
 
   private async loadTexture(file: string, srgb: boolean): Promise<THREE.Texture> {
@@ -40,7 +45,7 @@ export class ResourceLoader {
     const tex = await this.ktx2.loadAsync(`${this.base}texturen/${file}`);
     tex.wrapS = THREE.RepeatWrapping;
     tex.wrapT = THREE.RepeatWrapping;
-    tex.anisotropy = 4;
+    tex.anisotropy = this.maxAnisotropy; // volle Schärfe, keine Auto-Qualität
     if (srgb) tex.colorSpace = THREE.SRGBColorSpace;
     this.textures.set(file, tex);
     return tex;
@@ -70,6 +75,28 @@ export class ResourceLoader {
         roughness: 0.92, metalness: 0, vertexColors: true,
       }));
     }
+    if (!this.materials.has('flora')) {
+      // Gras/Schilf/Farn: wie plain, aber Wind-Biegung im Vertex-Shader.
+      // Stärke über UV.y (Halmbasis 0, Spitze 1), Phase über Weltposition.
+      const flora = new THREE.MeshStandardMaterial({
+        roughness: 0.95, metalness: 0, vertexColors: true, side: THREE.DoubleSide,
+      });
+      const time = this.timeUniform;
+      flora.onBeforeCompile = (shader) => {
+        shader.uniforms.uTime = time;
+        shader.vertexShader = 'uniform float uTime;\n' + shader.vertexShader.replace(
+          '#include <begin_vertex>',
+          `#include <begin_vertex>
+           float windPhase = position.x * 0.35 + position.z * 0.28;
+           float windAmt = uv.y * uv.y * 0.09;
+           transformed.x += sin(uTime * 1.7 + windPhase) * windAmt;
+           transformed.z += cos(uTime * 1.3 + windPhase * 1.3) * windAmt * 0.7;`);
+      };
+      this.materials.set('flora', flora);
+    }
+    if (!this.materials.has('wasser')) {
+      this.materials.set('wasser', this.makeWaterMaterial());
+    }
     if (!this.materials.has('emissive')) {
       this.materials.set('emissive', new THREE.MeshStandardMaterial({
         color: 0x332211, emissive: 0xffb84d, emissiveIntensity: 1.7,
@@ -95,11 +122,59 @@ export class ResourceLoader {
       if (!diff) throw new Error(`Terrain-Textur nicht geladen: ${set}`);
       m = new THREE.MeshStandardMaterial({
         map: diff, normalMap: nor ?? null, roughnessMap: rough ?? null,
-        roughness: 1, metalness: 0,
+        roughness: 1, metalness: 0, vertexColors: true,
       });
       this.materials.set(key, m);
     }
     return m;
+  }
+
+  /** Animierte Wasserfläche: zwei bewegte Wellen-Normalen im Shader,
+   *  Fresnel-Glanz, Ufer weich ausblendend (Vertex-Farbe Alpha-Ersatz). */
+  private makeWaterMaterial(): THREE.ShaderMaterial {
+    return new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      uniforms: {
+        uTime: this.timeUniform,
+        uDeep: { value: new THREE.Color(0x1d4e63) },
+        uShallow: { value: new THREE.Color(0x3d8aa8) },
+        uSky: { value: new THREE.Color(0xbfe0f2) },
+      },
+      vertexShader: `
+        varying vec2 vUv;
+        varying vec3 vWorld;
+        void main() {
+          vUv = uv;
+          vec4 wp = modelMatrix * vec4(position, 1.0);
+          vWorld = wp.xyz;
+          gl_Position = projectionMatrix * viewMatrix * wp;
+        }`,
+      fragmentShader: `
+        uniform float uTime;
+        uniform vec3 uDeep; uniform vec3 uShallow; uniform vec3 uSky;
+        varying vec2 vUv;
+        varying vec3 vWorld;
+        float wave(vec2 p) {
+          return sin(p.x * 2.1 + uTime * 1.6) * 0.5
+               + sin(p.y * 3.3 - uTime * 2.2 + sin(p.x * 1.4) * 1.2) * 0.35
+               + sin((p.x + p.y) * 5.1 + uTime * 3.1) * 0.15;
+        }
+        void main() {
+          vec2 flow = vec2(vUv.x * 2.0, vUv.y * 1.0 - uTime * 0.14);
+          float w = wave(flow * 3.0);
+          float sparkle = smoothstep(0.72, 0.98, wave(flow * 7.0 + 4.7));
+          vec3 viewDir = normalize(cameraPosition - vWorld);
+          float fresnel = pow(1.0 - max(viewDir.y, 0.0), 2.0);
+          vec3 col = mix(uDeep, uShallow, 0.45 + w * 0.3);
+          col = mix(col, uSky, fresnel * 0.55);
+          col += sparkle * 0.35;
+          // Ufer: uv.x läuft quer (-0.62..0.62 * Breite / 5), Rand ausblenden
+          float edge = smoothstep(1.15, 0.55, abs(vUv.x));
+          gl_FragColor = vec4(col, 0.82 * edge + 0.1);
+        }`,
+    });
   }
 
   noteGeometryDisposed(count = 1): void { this.geometriesDisposed += count; }

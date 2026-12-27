@@ -533,7 +533,7 @@
    "z": 17,
    "ry": 3.1416,
    "label": "Hinauf in die Taverne",
-   "toMap": "grauwacht",
+   "toMap": "welt",
    "toPortal": "keller-portal"
   }
  ]

@@ -34,7 +34,49 @@ export interface MapPortal {
   /** Ziel-Map-ID (Datei src/maps/<toMap>.json). */
   toMap: string;
   /** Portal-ID in der Ziel-Map, an der man exakt herauskommt. */
-  toPortal: string;
+  toPortal?: string;
+  /** Optionaler Schnellreise-Zielpunkt in derselben Map (v0.4.0). */
+  toPoint?: { x: number; z: number; yaw: number };
+}
+
+/** Punkt einer Weg-/Flusslinie. y nur bei Flüssen: Wasserhöhe an diesem Punkt. */
+export interface MapLinePoint { x: number; z: number; y?: number }
+
+/** Region innerhalb der einen Oberwelt (Grauwacht/Eichenwald/Salzbucht). */
+export interface MapRegion {
+  id: string;
+  name: string;
+  art: 'stadt' | 'gebiet' | 'dungeon';
+  beschreibung: string;
+  /** Reisepunkt / Regionsmitte in Weltkoordinaten. */
+  x: number; z: number; yaw: number;
+  /** Radius für Regions-Erkennung und Flora-Dichte. */
+  r: number;
+}
+
+/** Gehweg/Straße als Linie; wird als Band aufs Terrain gelegt und glättet es. */
+export interface MapPath {
+  id: string;
+  name: string;
+  kind: 'pflaster' | 'weg' | 'sandweg';
+  width: number;
+  points: MapLinePoint[];
+}
+
+/** Fluss als Linie; gräbt ein Bett ins Terrain, Wasser folgt den Punkt-Höhen. */
+export interface MapRiver {
+  id: string;
+  name: string;
+  width: number;
+  depth: number;
+  points: MapLinePoint[];
+}
+
+/** Deterministische Flora-Streuung (keine tausend Einzelobjekte in der JSON). */
+export interface FloraSettings {
+  seed: number;
+  /** 0..2, 1 = normal. */
+  density: number;
 }
 
 export interface GameMap {
@@ -56,6 +98,11 @@ export interface GameMap {
   objects: MapObject[];
   npcs: MapNpc[];
   portals: MapPortal[];
+  /** Ab v0.4.0 optional, alte Maps ohne diese Felder laden weiter. */
+  regions?: MapRegion[];
+  paths?: MapPath[];
+  rivers?: MapRiver[];
+  flora?: FloraSettings;
 }
 
 export function validateMap(raw: unknown): { ok: true; map: GameMap } | { ok: false; errors: string[] } {
@@ -79,11 +126,35 @@ export function validateMap(raw: unknown): { ok: true; map: GameMap } | { ok: fa
   }
   for (const p of m.portals ?? []) {
     if (ids.has(p.id)) errors.push(`Doppelte ID: ${p.id}`); else ids.add(p.id);
-    if (!p.toMap || !p.toPortal) errors.push(`Portal ${p.id} ohne Ziel`);
+    if (!p.toMap || (!p.toPortal && !p.toPoint)) errors.push(`Portal ${p.id} ohne Ziel`);
+  }
+  const lineCheck = (kind: string, id: string, width: number, points?: MapLinePoint[]): void => {
+    if (!id) errors.push(`${kind} ohne id`);
+    else if (ids.has(id)) errors.push(`Doppelte ID: ${id}`);
+    else ids.add(id);
+    if (!Number.isFinite(width) || width < 0.5 || width > 40) errors.push(`${kind} ${id}: Breite ungültig`);
+    if (!Array.isArray(points) || points.length < 2) errors.push(`${kind} ${id}: mindestens 2 Punkte nötig`);
+    else if (points.some((q) => !Number.isFinite(q.x) || !Number.isFinite(q.z))) {
+      errors.push(`${kind} ${id}: Punkt ohne gültige Koordinaten`);
+    }
+  };
+  for (const r of m.regions ?? []) {
+    if (!r.id || !r.name) errors.push('Region ohne id/name');
+    else if (ids.has(`region:${r.id}`)) errors.push(`Doppelte Regions-ID: ${r.id}`);
+    else ids.add(`region:${r.id}`);
+    if (!Number.isFinite(r.x) || !Number.isFinite(r.z) || !(r.r > 0)) errors.push(`Region ${r.id}: Lage/Radius ungültig`);
+  }
+  for (const path of m.paths ?? []) lineCheck('Weg', path.id, path.width, path.points);
+  for (const river of m.rivers ?? []) {
+    lineCheck('Fluss', river.id, river.width, river.points);
+    if (!Number.isFinite(river.depth) || river.depth < 0.1 || river.depth > 8) {
+      errors.push(`Fluss ${river.id}: Tiefe ungültig`);
+    }
   }
   if (errors.length) return { ok: false, errors };
   const map = m as GameMap;
   map.objects ??= []; map.npcs ??= []; map.portals ??= [];
+  map.regions ??= []; map.paths ??= []; map.rivers ??= [];
   return { ok: true, map };
 }
 

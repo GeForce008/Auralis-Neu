@@ -35,7 +35,7 @@ await page.screenshot({ path: OUT + '/02-spiel-laufen.png' });
 const perf = await page.evaluate(() => window.__auralis?.perf?.());
 console.log('PERF Spiel:', JSON.stringify(perf));
 check('Draw Calls Stadt < 150', !!perf && (perf.drawCalls ?? 9999) < 150, `calls=${perf?.drawCalls}`);
-check('Map ist Grauwacht', (await page.evaluate(() => window.__auralis?.mapId?.())) === 'grauwacht');
+check('Map ist eine Welt', (await page.evaluate(() => window.__auralis?.mapId?.())) === 'welt');
 // Portal: in Keller teleportieren (Test-Hook) falls vorhanden
 const hasTp = await page.evaluate(() => typeof window.__auralis?.teleport === 'function');
 if (hasTp) {
@@ -55,7 +55,7 @@ if (hasTp) {
   await sleep(2500);
   const back = await page.evaluate(() => window.__auralis?.mapId?.());
   const bp = await page.evaluate(() => window.__auralis?.playerPos?.());
-  check('Portal zurueck exakt Grauwacht', back === 'grauwacht' && Math.hypot(bp.x - 11.5, bp.z - 24.5) < 6, `map=${back} pos=${JSON.stringify(bp)}`);
+  check('Portal zurueck exakt Welt', back === 'welt' && Math.hypot(bp.x - 11.5, bp.z - 24.5) < 6, `map=${back} pos=${JSON.stringify(bp)}`);
 }
 const quest = await page.evaluate(() => window.__auralis?.questState?.());
 console.log('Quest:', JSON.stringify(quest));

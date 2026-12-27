@@ -221,9 +221,9 @@ export class WetterSystem {
     const lerp = THREE.MathUtils.lerp;
 
     // Wetter-Einfluss: Grauanteil, Sonnen-Dämpfung, Nebelweite.
-    let grau = 0, sonnenFaktor = 1, nebelNah = 170, nebelFern = 430;
-    if (this.wetter === 'bewoelkt') { grau = 0.55; sonnenFaktor = 0.45; nebelNah = 130; nebelFern = 360; }
-    else if (this.wetter === 'regen') { grau = 0.68; sonnenFaktor = 0.3; nebelNah = 70; nebelFern = 280; }
+    let grau = 0, sonnenFaktor = 1, nebelNah = 190, nebelFern = 540;
+    if (this.wetter === 'bewoelkt') { grau = 0.55; sonnenFaktor = 0.45; nebelNah = 150; nebelFern = 430; }
+    else if (this.wetter === 'regen') { grau = 0.68; sonnenFaktor = 0.3; nebelNah = 90; nebelFern = 360; }
     else if (this.wetter === 'nebel') { grau = 0.5; sonnenFaktor = 0.35; nebelNah = 16; nebelFern = 105; }
 
     // Himmel + Nebel (vorhandene Objekte mutieren, nichts neu anlegen)

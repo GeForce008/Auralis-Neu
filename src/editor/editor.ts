@@ -1,5 +1,5 @@
-// Editor-Kern von „Auralis Neu“ (Stufe 2: Gebiete-Liste, Mehrfachauswahl,
-// Kopieren/Einfügen, Snap-Stufen). Der Editor bleibt stumm (kein Sound).
+// Editor-Kern von „Auralis Neu“ (v0.4.0: eine Welt + Keller, Weg-/Fluss-
+// Werkzeuge, Mehrfachauswahl, Kopieren/Einfügen, Snap). Editor bleibt stumm.
 // Vertrag: src/world/mapformat.ts. Katalog/Maps kommen vom Spiel-Strang
 // (src/world/catalog.ts, src/maps/*.json) und werden defensiv geladen:
 // Fehlen sie, läuft der Editor mit Fallback-Katalog + Platzhalter-Maps.
@@ -8,8 +8,10 @@
 import * as THREE from 'three';
 import {
   newId, validateMap,
-  type GameMap, type MapNpc, type MapObject, type MapPortal,
+  type GameMap, type MapLinePoint, type MapNpc, type MapObject, type MapPath,
+  type MapPortal, type MapRiver,
 } from '../world/mapformat';
+import { pathGeometry, pathMaterialKey, riverWaterGeometry } from '../world/landscape';
 import type { Catalog, CatalogEntry, GebietInfo, Selection, SnapMode, TextureSets } from './types';
 import { FALLBACK_CATALOG, unknownTypeEntry } from './fallback-catalog';
 import { MaterialFactory } from './materials';
@@ -17,7 +19,7 @@ import { TerrainModel, buildTerrainMesh } from './terrain';
 import { Panels, type EditorHost, type EditorStats, type PortalTargetInfo } from './panels';
 import { cloud } from '../net/firebase';
 import { loginBox } from '../ui/login';
-import { GEBIETE as REGISTRY_GEBIETE, MAP_IDS } from '../maps/registry';
+import { GEBIETE as REGISTRY_GEBIETE, MAP_IDS, WELT_ID } from '../maps/registry';
 
 const DRAFT_PREFIX = 'auralis-neu-editor-entwurf:';
 const LAST_MAP_KEY = 'auralis-neu-editor-letzte-map';
@@ -25,17 +27,19 @@ const TESTMAP_KEY = 'auralis-neu-testmap';
 const CLIPBOARD_KEY = 'auralis-neu-editor-zwischenablage';
 const HISTORY_LIMIT = 100;
 
-// Gebiete/Maps kommen aus der gemeinsamen Registry (src/maps/registry.ts,
-// GEBIETE/MAP_IDS vom Katalog-/Map-Strang): grauwacht/wald/hafen/keller.
-// Die Map-JSONs selbst werden dynamisch per import.meta.glob geladen.
+// Eine Welt (welt.json) mit Regionen Grauwacht/Eichenwald/Salzbucht plus
+// Keller-Dungeon. Klick auf eine Region fliegt in der einen Welt dorthin.
 const ART_LABEL: Record<string, string> = { stadt: 'Stadt', gebiet: 'Gebiet', dungeon: 'Dungeon' };
-export const GEBIETE: { id: string; label: string; art: string; beschreibung: string }[] =
-  REGISTRY_GEBIETE.map((g) => ({
-    id: g.id,
-    label: g.name,
-    art: ART_LABEL[g.art] ?? g.art,
-    beschreibung: g.beschreibung,
-  }));
+export const GEBIETE: {
+  id: string; label: string; art: string; beschreibung: string;
+  x?: number; z?: number; yaw?: number;
+}[] = REGISTRY_GEBIETE.map((g) => ({
+  id: g.id,
+  label: g.name,
+  art: ART_LABEL[g.art] ?? g.art,
+  beschreibung: g.beschreibung,
+  x: g.x, z: g.z, yaw: g.yaw,
+}));
 /** Snap-Stufen in der Reihenfolge, in der G sie durchwechselt. */
 const SNAP_STEPS: SnapMode[] = [4, 2, 1, 0.25, 0];
 
@@ -67,46 +71,48 @@ function cloneMap(map: GameMap): GameMap {
   return structuredClone(map);
 }
 
-/** Platzhalter-Maps, solange src/maps/*.json vom Spiel-Strang fehlt. */
+/** Platzhalter-Maps, falls welt.json/keller.json fehlen. */
 function starterMaps(): Record<string, GameMap> {
-  const grauwacht: GameMap = {
-    version: 1, id: 'grauwacht', name: 'Grauwacht (Platzhalter)', size: 256,
+  const welt: GameMap = {
+    version: 1, id: 'welt', name: 'Eine Welt (Platzhalter)', size: 512,
     spawn: { x: 0, z: 34, yaw: Math.PI },
-    terrain: { seed: 1337, heightScale: 6, texture: 'grass', flatten: [{ x: 0, z: 0, r: 42 }] },
+    terrain: { seed: 1337, heightScale: 8, texture: 'grass', flatten: [{ x: 0, z: 0, r: 60 }] },
+    regions: [
+      { id: 'grauwacht', name: 'Grauwacht', art: 'stadt', beschreibung: '', x: 0, z: 0, yaw: Math.PI, r: 160 },
+      { id: 'wald', name: 'Eichenwald', art: 'gebiet', beschreibung: '', x: 0, z: 180, yaw: Math.PI, r: 140 },
+      { id: 'hafen', name: 'Salzbucht', art: 'gebiet', beschreibung: '', x: 0, z: -180, yaw: Math.PI, r: 140 },
+    ],
+    paths: [{
+      id: 'weg-platzhalter', name: 'Hauptweg', kind: 'weg', width: 4,
+      points: [{ x: 0, z: 200 }, { x: 0, z: 0 }, { x: 0, z: -200 }],
+    }],
+    rivers: [{
+      id: 'fluss-platzhalter', name: 'Fluss', width: 9, depth: 1.6,
+      points: [{ x: 150, z: 220, y: 1 }, { x: 90, z: 60, y: 0 }, { x: 130, z: -120, y: -1 }, { x: 180, z: -230, y: -1.5 }],
+    }],
+    flora: { seed: 42, density: 1 },
     objects: [], npcs: [], portals: [],
   };
   const add = (map: GameMap, type: string, x: number, z: number, ry = 0, s = 1): void => {
     map.objects.push({ id: newId(type), type, x, y: 0, z, ry, s });
   };
-  add(grauwacht, 'kirche', 0, -30);
-  add(grauwacht, 'brunnen', 0, 0);
-  add(grauwacht, 'haus', -20, -18, Math.PI / 2);
-  add(grauwacht, 'haus2', 21, -16, -Math.PI / 2);
-  add(grauwacht, 'haus', -22, 8, Math.PI / 2);
-  add(grauwacht, 'schmiede', 22, 10, -Math.PI / 2);
-  add(grauwacht, 'haus', -14, 26, 0);
-  add(grauwacht, 'haus2', 15, 27, Math.PI);
-  add(grauwacht, 'marktstand', -9, -8, 0.4);
-  add(grauwacht, 'marktstand', 9, -9, -0.4);
-  add(grauwacht, 'lampe', -6, 6); add(grauwacht, 'lampe', 6, 6);
-  add(grauwacht, 'lampe', -6, -14); add(grauwacht, 'lampe', 6, -14);
-  add(grauwacht, 'tor', 0, 44);
-  add(grauwacht, 'mauer', -9, 44); add(grauwacht, 'mauer', 9, 44);
-  add(grauwacht, 'mauer', -15, 44); add(grauwacht, 'mauer', 15, 44);
-  add(grauwacht, 'turm', -20, 44); add(grauwacht, 'turm', 20, 44);
-  add(grauwacht, 'baum', -34, -6); add(grauwacht, 'baum', 36, 2);
-  add(grauwacht, 'kiefer', -40, 24); add(grauwacht, 'kiefer', 42, -28);
-  add(grauwacht, 'fels', 30, 34, 0, 1.4); add(grauwacht, 'fels', -38, -30, 1, 1.8);
-  add(grauwacht, 'kiste', 18, 16); add(grauwacht, 'fass', 19.4, 16.4); add(grauwacht, 'fass', 18.6, 15);
-  add(grauwacht, 'zaun', -16, 18, Math.PI / 2); add(grauwacht, 'zaun', -16, 22, Math.PI / 2);
-  grauwacht.npcs.push(
-    { id: newId('npc'), kind: 'haendler', name: 'Marta die Händlerin', x: -8, z: -5, ry: 0.4, level: 5, patrol: 0 },
-    { id: newId('npc'), kind: 'questgeber', name: 'Priester Anselm', x: 3, z: -20, ry: Math.PI, level: 10, patrol: 0 },
-    { id: newId('npc'), kind: 'wache', name: 'Torwache Berin', x: 3.5, z: 41, ry: Math.PI, level: 8, patrol: 6 },
+  add(welt, 'kirche', 0, -30);
+  add(welt, 'brunnen', 0, 0);
+  add(welt, 'haus', -20, -18, Math.PI / 2);
+  add(welt, 'haus2', 21, -16, -Math.PI / 2);
+  add(welt, 'schmiede', 22, 10, -Math.PI / 2);
+  add(welt, 'marktstand', -9, -8, 0.4);
+  add(welt, 'tor', 0, 44);
+  add(welt, 'baum', -34, -6); add(welt, 'eiche-alt', 36, 120);
+  add(welt, 'tanne', -40, 160); add(welt, 'birke', 42, -150);
+  add(welt, 'bruecke', 90, 60, 0.8, 1.4);
+  welt.npcs.push(
+    { id: newId('npc'), kind: 'questgeber', name: 'Bürgermeisterin Elna', x: 3, z: -8, ry: Math.PI, level: 10, patrol: 0 },
+    { id: newId('npc'), kind: 'tier', name: 'Reh', x: -30, z: 150, ry: 1, level: 1, patrol: 12 },
   );
-  grauwacht.portals.push({
-    id: 'grauwacht-keller', x: 13, z: -24, ry: -Math.PI / 2,
-    label: 'Keller der Kirche', toMap: 'keller', toPortal: 'keller-eingang',
+  welt.portals.push({
+    id: 'keller-portal', x: 13, z: 18, ry: -Math.PI / 2,
+    label: 'Keller der Taverne', toMap: 'keller', toPortal: 'eingang',
   });
 
   const keller: GameMap = {
@@ -116,49 +122,16 @@ function starterMaps(): Record<string, GameMap> {
     objects: [], npcs: [], portals: [],
   };
   add(keller, 'mauer', -12, 10, Math.PI / 2); add(keller, 'mauer', 12, 10, Math.PI / 2);
-  add(keller, 'mauer', -12, -6, Math.PI / 2); add(keller, 'mauer', 12, -6, Math.PI / 2);
-  add(keller, 'kiste', -8, 22); add(keller, 'kiste', -8, 20.8); add(keller, 'fass', 8, 24);
-  add(keller, 'lampe', -10, 16); add(keller, 'lampe', 10, 16); add(keller, 'lampe', 0, -14);
-  add(keller, 'fels', -6, -18, 0.5, 1.6); add(keller, 'fels', 7, -20, 2, 2);
-  add(keller, 'schmiede', 0, -28, 0, 0.9);
+  add(keller, 'kiste', -8, 22); add(keller, 'fass', 8, 24);
+  add(keller, 'lampe', -10, 16); add(keller, 'lampe', 10, 16);
   keller.npcs.push(
     { id: newId('npc'), kind: 'gegner', name: 'Kellerratte', x: -4, z: -8, ry: 0, level: 2, patrol: 8 },
-    { id: newId('npc'), kind: 'gegner', name: 'Kellerratte', x: 5, z: -16, ry: 2, level: 3, patrol: 8 },
   );
   keller.portals.push({
-    id: 'keller-eingang', x: 0, z: 36, ry: 0,
-    label: 'Nach Grauwacht', toMap: 'grauwacht', toPortal: 'grauwacht-keller',
+    id: 'eingang', x: 0, z: 36, ry: 0,
+    label: 'Hinauf in die Taverne', toMap: 'welt', toPortal: 'keller-portal',
   });
-
-  const wald: GameMap = {
-    version: 1, id: 'wald', name: 'Eichenwald (Platzhalter)', size: 256,
-    spawn: { x: 0, z: 40, yaw: Math.PI },
-    terrain: { seed: 4242, heightScale: 8, texture: 'grass', flatten: [{ x: 0, z: 36, r: 16 }] },
-    objects: [], npcs: [], portals: [],
-  };
-  add(wald, 'baum', -14, 10); add(wald, 'baum', 12, 4, 1.2); add(wald, 'kiefer', -24, -8);
-  add(wald, 'kiefer', 26, -16, 0.6); add(wald, 'baum', -6, -24, 2); add(wald, 'fels', 8, -30, 0.4, 1.6);
-  add(wald, 'lampe', -3, 30); add(wald, 'lampe', 3, 30); add(wald, 'kiste', 5, 26);
-  wald.npcs.push(
-    { id: newId('npc'), kind: 'tier', name: 'Waldreh', x: -10, z: -4, ry: 1, level: 1, patrol: 10 },
-  );
-
-  const hafen: GameMap = {
-    version: 1, id: 'hafen', name: 'Salzbucht (Platzhalter)', size: 256,
-    spawn: { x: 0, z: 34, yaw: Math.PI },
-    terrain: { seed: 777, heightScale: 4, texture: 'grass', flatten: [{ x: 0, z: 6, r: 40 }] },
-    objects: [], npcs: [], portals: [],
-  };
-  add(hafen, 'haus', -20, 0, Math.PI / 2); add(hafen, 'haus2', 20, -2, -Math.PI / 2);
-  add(hafen, 'marktstand', -8, -10, 0.3); add(hafen, 'marktstand', 9, -11, -0.3);
-  add(hafen, 'kiste', 6, 14); add(hafen, 'fass', 7.4, 14.4); add(hafen, 'fass', 6.6, 13);
-  add(hafen, 'lampe', -5, 8); add(hafen, 'lampe', 5, 8); add(hafen, 'baum', -32, 18);
-  hafen.npcs.push(
-    { id: newId('npc'), kind: 'haendler', name: 'Fischhändlerin', x: -7, z: -7, ry: 0.3, level: 4, patrol: 0 },
-  );
-
-  // Objekt-y ist ein Offset über dem Boden (0 = steht auf dem Terrain).
-  return { grauwacht, wald, hafen, keller };
+  return { welt, keller };
 }
 
 function makeLabel(text: string, accent = '#e0a83c'): THREE.Sprite {
@@ -196,7 +169,10 @@ export class Editor implements EditorHost {
   catalog: Catalog = { ...FALLBACK_CATALOG };
   catalogSource: 'spiel' | 'fallback' = 'fallback';
 
-  private map: GameMap = starterMaps().grauwacht;
+  private map: GameMap = starterMaps().welt;
+  private lineGroup = new THREE.Group();
+  private lineTool: { kind: 'path' | 'river'; points: MapLinePoint[] } | null = null;
+  private draftLine: THREE.Line | null = null;
   private builtinMaps: Record<string, GameMap> = {};
   private builtinAvailable: Record<string, boolean> = Object.fromEntries(MAP_IDS.map((id) => [id, false]));
   private textureSets: TextureSets = {};
@@ -217,8 +193,8 @@ export class Editor implements EditorHost {
   private camera!: THREE.PerspectiveCamera;
   private panels!: Panels;
   private materials!: MaterialFactory;
-  private terrainModel = new TerrainModel(this.map.size, this.map.terrain);
-  private terrainMesh: THREE.Mesh | null = null;
+  private terrainModel = new TerrainModel(this.map);
+  private terrainMesh: THREE.Group | null = null;
   /** Haupt-Raster (immer 4-m-Linien) + feines Raster in Snap-Weite. */
   private grid: THREE.GridHelper | null = null;
   private gridFine: THREE.GridHelper | null = null;
@@ -269,7 +245,7 @@ export class Editor implements EditorHost {
     this.measureCatalog();
     this.panels = new Panels(this);
     this.bindInput();
-    this.scene.add(this.entityGroup, this.selectionVisualGroup, this.ghostRing);
+    this.scene.add(this.entityGroup, this.lineGroup, this.selectionVisualGroup, this.ghostRing);
 
     // Start-Map: Entwurf wiederherstellen (Regel gegen Datenverlust),
     // sonst Grauwacht (echte Map oder Platzhalter).
@@ -281,9 +257,9 @@ export class Editor implements EditorHost {
         () => this.discardDraft(),
       );
     } else {
-      this.loadMap(this.builtinOrStarter('grauwacht'), { frameCamera: true, silent: true });
-      if (!this.builtinAvailable.grauwacht) {
-        this.panels.toast('Platzhalter-Map geladen – src/maps/grauwacht.json vom Spiel-Strang fehlt noch.');
+      this.loadMap(this.builtinOrStarter(WELT_ID), { frameCamera: true, silent: true });
+      if (!this.builtinAvailable[WELT_ID]) {
+        this.panels.toast('Platzhalter-Welt geladen – src/maps/welt.json fehlt noch.');
       }
     }
     this.setupCloud(!!restored);
@@ -365,7 +341,7 @@ export class Editor implements EditorHost {
     const container = document.getElementById('viewport');
     if (!container) throw new Error('#viewport fehlt');
     this.renderer = new THREE.WebGLRenderer({ antialias: true });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.renderer.setPixelRatio(window.devicePixelRatio); // volle Schärfe
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -496,7 +472,7 @@ export class Editor implements EditorHost {
   }
 
   private builtinOrStarter(id: string): GameMap {
-    return cloneMap(this.builtinMaps[id] ?? starterMaps()[id] ?? starterMaps().grauwacht);
+    return cloneMap(this.builtinMaps[id] ?? starterMaps()[id] ?? starterMaps().welt);
   }
 
   // ---------------------------------------------------------- Map laden / speichern
@@ -505,6 +481,7 @@ export class Editor implements EditorHost {
     this.selection = null;
     this.selectionSet.clear();
     this.cancelPlacement();
+    this.lineTool = null;
     this.undoStack = [];
     this.redoStack = [];
     this.rebuildTerrain();
@@ -522,7 +499,7 @@ export class Editor implements EditorHost {
     const half = this.map.size / 2;
     this.camTarget.set(clamp(this.map.spawn.x, -half, half), 0, clamp(this.map.spawn.z * 0.4, -half, half));
     this.camTarget.y = this.terrainModel.heightAt(this.camTarget.x, this.camTarget.z);
-    this.camRadius = clamp(this.map.size * 0.42, 35, 220);
+    this.camRadius = clamp(this.map.size * 0.42, 35, 430);
     this.camTheta = 0;
     this.camPhi = 0.95;
     this.flyAnim = null;
@@ -583,15 +560,17 @@ export class Editor implements EditorHost {
 
   // ---------------------------------------------------------- Terrain & Szene aufbauen
   private rebuildTerrain(): void {
-    this.terrainModel = new TerrainModel(this.map.size, this.map.terrain);
+    this.terrainModel = new TerrainModel(this.map);
     if (this.terrainMesh) {
       this.scene.remove(this.terrainMesh);
-      this.terrainMesh.geometry.dispose();
+      this.terrainMesh.traverse((o) => {
+        if (o instanceof THREE.Mesh) o.geometry.dispose();
+      });
     }
-    const repeat = Math.max(4, Math.round(this.map.size / 3.6));
-    const material = this.materials.groundMaterial(this.map.terrain.texture, repeat);
-    this.terrainMesh = buildTerrainMesh(this.terrainModel, this.map.size, material);
+    const material = this.materials.groundMaterial(this.map.terrain.texture, 1);
+    this.terrainMesh = buildTerrainMesh(this.terrainModel, material);
     this.scene.add(this.terrainMesh);
+    this.rebuildLines();
 
     this.rebuildGrid();
 
@@ -702,6 +681,175 @@ export class Editor implements EditorHost {
     const template: Template = { entry, parts };
     this.templates.set(type, template);
     return template;
+  }
+
+  /** Wege + Flüsse als Bänder/Wasserfläche + Punkt-Griffe der Auswahl. */
+  private rebuildLines(): void {
+    for (const child of [...this.lineGroup.children]) {
+      this.lineGroup.remove(child);
+      child.traverse((o) => {
+        if (o instanceof THREE.Mesh || o instanceof THREE.Line) o.geometry.dispose();
+      });
+    }
+    const terr = this.terrainModel.terrain;
+    for (const path of this.map.paths ?? []) {
+      const mesh = new THREE.Mesh(pathGeometry(path, terr), this.materials.get(pathMaterialKey(path)));
+      mesh.receiveShadow = true;
+      mesh.renderOrder = 1;
+      mesh.userData.kind = 'path';
+      mesh.userData.id = path.id;
+      this.lineGroup.add(mesh);
+    }
+    for (const river of this.map.rivers ?? []) {
+      const mesh = new THREE.Mesh(riverWaterGeometry(river, terr), this.materials.get('wasser'));
+      mesh.renderOrder = 2;
+      mesh.userData.kind = 'river';
+      mesh.userData.id = river.id;
+      this.lineGroup.add(mesh);
+    }
+    // Punkt-Griffe für ausgewählte Linie
+    const sel = this.selection;
+    const line = sel?.kind === 'path'
+      ? (this.map.paths ?? []).find((x) => x.id === sel.id)
+      : sel?.kind === 'river'
+        ? (this.map.rivers ?? []).find((x) => x.id === sel.id)
+        : undefined;
+    if (line) {
+      for (const pt of line.points) {
+        const y = sel?.kind === 'river' ? (pt.y ?? 0) + 0.4 : this.terrainModel.heightAt(pt.x, pt.z) + 0.5;
+        const grip = new THREE.Mesh(
+          new THREE.SphereGeometry(0.85, 12, 9),
+          new THREE.MeshBasicMaterial({ color: 0xe0a83c, depthTest: false, transparent: true, opacity: 0.95 }),
+        );
+        grip.position.set(pt.x, y, pt.z);
+        grip.renderOrder = 997;
+        this.lineGroup.add(grip);
+      }
+    }
+    this.updateDraftLine();
+  }
+
+  private updateDraftLine(): void {
+    if (this.draftLine) {
+      this.lineGroup.remove(this.draftLine);
+      this.draftLine.geometry.dispose();
+      this.draftLine = null;
+    }
+    if (!this.lineTool || this.lineTool.points.length === 0) return;
+    const pts = this.lineTool.points.map((pt) => new THREE.Vector3(
+      pt.x,
+      (this.lineTool?.kind === 'river' ? (pt.y ?? 0) : this.terrainModel.heightAt(pt.x, pt.z)) + 0.7,
+      pt.z,
+    ));
+    if (this.mouseGround) pts.push(this.mouseGround.clone().add(new THREE.Vector3(0, 0.7, 0)));
+    this.draftLine = new THREE.Line(
+      new THREE.BufferGeometry().setFromPoints(pts),
+      new THREE.LineBasicMaterial({ color: this.lineTool.kind === 'river' ? 0x4db8e8 : 0xe0a83c, depthTest: false }),
+    );
+    this.draftLine.renderOrder = 996;
+    this.lineGroup.add(this.draftLine);
+    for (const pt of this.lineTool.points) {
+      const grip = new THREE.Mesh(
+        new THREE.SphereGeometry(0.8, 12, 9),
+        new THREE.MeshBasicMaterial({ color: 0x3ec6b8, depthTest: false }),
+      );
+      grip.position.set(pt.x,
+        (this.lineTool.kind === 'river' ? (pt.y ?? 0) : this.terrainModel.heightAt(pt.x, pt.z)) + 0.7, pt.z);
+      grip.renderOrder = 997;
+      this.lineGroup.add(grip);
+    }
+  }
+
+  /** Weg-/Fluss-Werkzeug starten: Punkte klicken, Enter/Doppelklick fertig. */
+  startLineTool(kind: 'path' | 'river'): void {
+    this.cancelPlacement();
+    this.lineTool = { kind, points: [] };
+    this.panels.placementHint(kind === 'path'
+      ? '<b>Weg malen</b> – Punkte in der Welt klicken (mind. 2), <b>Enter</b> oder Doppelklick = fertig, <b>ESC</b> = abbrechen'
+      : '<b>Fluss setzen</b> – Punkte klicken (Wasserhöhe folgt dem Gelände), <b>Enter</b> oder Doppelklick = fertig, <b>ESC</b> = abbrechen');
+    this.panels.setMode(kind === 'path' ? 'Werkzeug: Weg malen' : 'Werkzeug: Fluss setzen');
+    this.updateDraftLine();
+  }
+
+  private cancelLineTool(): void {
+    this.lineTool = null;
+    this.panels?.placementHint(null);
+    this.rebuildLines();
+    this.updateModeStatus();
+  }
+
+  private finishLineTool(): void {
+    if (!this.lineTool) return;
+    const { kind, points } = this.lineTool;
+    if (points.length < 2) {
+      this.panels.toast('Mindestens 2 Punkte setzen, dann Enter.');
+      return;
+    }
+    this.lineTool = null;
+    this.panels.placementHint(null);
+    if (kind === 'path') {
+      const id = this.addPathInternal(points, 'weg', 4.4);
+      this.select({ kind: 'path', id });
+      this.panels.toast('Weg angelegt – Art/Breite rechts in den Eigenschaften ändern.');
+    } else {
+      const id = this.addRiverInternal(points, 10);
+      this.select({ kind: 'river', id });
+      this.panels.toast('Fluss angelegt – Breite/Tiefe/Wasserhöhe rechts ändern, Brücke aus dem Katalog darüber setzen.');
+    }
+  }
+
+  private addPathInternal(points: MapLinePoint[], kind: MapPath['kind'], width: number): string {
+    const path: MapPath = {
+      id: newId('weg'), name: `Weg ${(this.map.paths ?? []).length + 1}`,
+      kind, width, points: points.map((pt) => ({ x: round2(pt.x), z: round2(pt.z) })),
+    };
+    this.commit(() => { this.map.paths = [...(this.map.paths ?? []), path]; }, { terrain: true });
+    return path.id;
+  }
+
+  private addRiverInternal(points: MapLinePoint[], width: number): string {
+    const river: MapRiver = {
+      id: newId('fluss'), name: `Fluss ${(this.map.rivers ?? []).length + 1}`,
+      width, depth: 1.7,
+      points: points.map((pt) => ({
+        x: round2(pt.x), z: round2(pt.z),
+        y: round2(pt.y ?? this.terrainModel.terrain.baseHeightAt(pt.x, pt.z) - 0.9),
+      })),
+    };
+    this.commit(() => { this.map.rivers = [...(this.map.rivers ?? []), river]; }, { terrain: true });
+    return river.id;
+  }
+
+  updatePath(id: string, patch: Partial<MapPath>): void {
+    this.commit(() => {
+      const path = (this.map.paths ?? []).find((x) => x.id === id);
+      if (path) Object.assign(path, patch);
+    }, { terrain: true });
+    this.panels.refreshDynamic();
+  }
+
+  updateRiver(id: string, patch: Partial<MapRiver>): void {
+    this.commit(() => {
+      const river = (this.map.rivers ?? []).find((x) => x.id === id);
+      if (river) Object.assign(river, patch);
+    }, { terrain: true });
+    this.panels.refreshDynamic();
+  }
+
+  /** Wasserhöhe eines Flusses um delta verschieben (alle Punkte). */
+  shiftRiverWater(id: string, delta: number): void {
+    this.commit(() => {
+      const river = (this.map.rivers ?? []).find((x) => x.id === id);
+      if (river) for (const pt of river.points) pt.y = round2((pt.y ?? 0) + delta);
+    }, { terrain: true });
+    this.panels.refreshDynamic();
+  }
+
+  updateFlora(density: number): void {
+    this.commit(() => {
+      this.map.flora = { seed: this.map.flora?.seed ?? 42, density };
+    });
+    this.panels.refreshDynamic();
   }
 
   private rebuildAllEntities(): void {
@@ -866,6 +1014,11 @@ export class Editor implements EditorHost {
       this.labelSprites = this.labelSprites.filter((s) => s.parent !== old);
       this.portalDiscs = this.portalDiscs.filter((d) => d.parent !== old);
     }
+    if (kind === 'path' || kind === 'river') {
+      this.rebuildLines();
+      this.updateSelectionVisuals();
+      return;
+    }
     let node: THREE.Group | null = null;
     if (kind === 'object') {
       const o = this.map.objects.find((x) => x.id === id);
@@ -885,6 +1038,15 @@ export class Editor implements EditorHost {
   }
 
   private entityPosition(sel: Selection): THREE.Vector3 | null {
+    if (sel.kind === 'path' || sel.kind === 'river') {
+      const line = sel.kind === 'path'
+        ? (this.map.paths ?? []).find((x) => x.id === sel.id)
+        : (this.map.rivers ?? []).find((x) => x.id === sel.id);
+      if (!line || line.points.length === 0) return null;
+      const cx = line.points.reduce((a, pt) => a + pt.x, 0) / line.points.length;
+      const cz = line.points.reduce((a, pt) => a + pt.z, 0) / line.points.length;
+      return new THREE.Vector3(cx, this.terrainModel.heightAt(cx, cz), cz);
+    }
     const node = this.nodes.get(`${sel.kind}:${sel.id}`);
     return node ? node.position.clone() : null;
   }
@@ -895,6 +1057,8 @@ export class Editor implements EditorHost {
       if (o) return Math.max(0.8, (this.catalog[o.type]?.radius ?? 1.5) * o.s);
     }
     if (sel.kind === 'portal') return 1.6;
+    if (sel.kind === 'path') return 6;
+    if (sel.kind === 'river') return 9;
     if (sel.kind === 'spawn') return 1.2;
     return 0.9;
   }
@@ -908,6 +1072,8 @@ export class Editor implements EditorHost {
     if (sel.kind === 'spawn') return true;
     if (sel.kind === 'object') return this.map.objects.some((o) => o.id === sel.id);
     if (sel.kind === 'npc') return this.map.npcs.some((n) => n.id === sel.id);
+    if (sel.kind === 'path') return (this.map.paths ?? []).some((p) => p.id === sel.id);
+    if (sel.kind === 'river') return (this.map.rivers ?? []).some((r) => r.id === sel.id);
     return this.map.portals.some((p) => p.id === sel.id);
   }
 
@@ -944,6 +1110,7 @@ export class Editor implements EditorHost {
     this.selection = primary && valid.some((s) => Editor.selKey(s) === Editor.selKey(primary))
       ? primary
       : valid[valid.length - 1] ?? null;
+    this.rebuildLines();
     this.updateSelectionVisuals();
     this.updateModeStatus();
   }
@@ -1221,6 +1388,8 @@ export class Editor implements EditorHost {
     }
     if (sel.kind === 'npc') return this.map.npcs.find((x) => x.id === sel.id)?.name ?? sel.id;
     if (sel.kind === 'portal') return this.map.portals.find((x) => x.id === sel.id)?.label ?? sel.id;
+    if (sel.kind === 'path') return (this.map.paths ?? []).find((x) => x.id === sel.id)?.name ?? sel.id;
+    if (sel.kind === 'river') return (this.map.rivers ?? []).find((x) => x.id === sel.id)?.name ?? sel.id;
     return 'Spawn-Punkt';
   }
 
@@ -1356,8 +1525,8 @@ export class Editor implements EditorHost {
         this.map.npcs.push(npc);
         placed = { kind: 'npc', id: npc.id };
       } else if (placement.kind === 'portal') {
-        // Vorgabe-Ziel: aus Grauwacht in den Keller, sonst zurück nach Grauwacht.
-        const toMap = this.map.id === 'grauwacht' ? 'keller' : 'grauwacht';
+        // Vorgabe-Ziel: aus der Welt in den Keller, sonst zurück in die Welt.
+        const toMap = this.map.id === WELT_ID ? 'keller' : WELT_ID;
         const target = this.portalTargets().find((t) => t.mapId === toMap);
         const portal: MapPortal = {
           id: newId('portal'), x, z, ry: placement.ry,
@@ -1481,11 +1650,15 @@ export class Editor implements EditorHost {
     const objectIds = ids('object');
     const npcIds = ids('npc');
     const portalIds = ids('portal');
+    const pathIds = ids('path');
+    const riverIds = ids('river');
     this.commit(() => {
       this.map.objects = this.map.objects.filter((x) => !objectIds.has(x.id));
       this.map.npcs = this.map.npcs.filter((x) => !npcIds.has(x.id));
       this.map.portals = this.map.portals.filter((x) => !portalIds.has(x.id));
-    });
+      this.map.paths = (this.map.paths ?? []).filter((x) => !pathIds.has(x.id));
+      this.map.rivers = (this.map.rivers ?? []).filter((x) => !riverIds.has(x.id));
+    }, { terrain: pathIds.size + riverIds.size > 0 });
     for (const sel of list) this.refreshNode(sel.kind, sel.id);
     this.applySelection([], null);
     this.panels.refreshDynamic();
@@ -1679,7 +1852,21 @@ export class Editor implements EditorHost {
 
   // ---------------------------------------------------------- Map-Verwaltung
   loadBuiltin(id: string): void {
-    // Aktuelle Map erst sichern, damit kein Entwurf verloren geht.
+    const region = GEBIETE.find((g) => g.id === id);
+    // Region in der einen Welt: hinfliegen statt Map wechseln
+    if (region && region.art !== 'Dungeon' && region.x !== undefined) {
+      if (this.map.id !== WELT_ID) {
+        this.autosave();
+        const draft = this.draftFor(WELT_ID);
+        this.loadMap(draft ?? this.builtinOrStarter(WELT_ID), { frameCamera: false, silent: true });
+      }
+      const target = new THREE.Vector3(region.x, 0, region.z ?? 0);
+      target.y = this.terrainModel.heightAt(target.x, target.z);
+      this.flyTo(target, 150);
+      this.panels.toast(`${region.label} – Region in der einen Welt (kein Map-Wechsel).`);
+      this.panels.refreshGebiete();
+      return;
+    }
     this.autosave();
     const draft = this.draftFor(id);
     if (draft && JSON.stringify(draft) !== JSON.stringify(this.builtinOrStarter(id))) {
@@ -1688,15 +1875,13 @@ export class Editor implements EditorHost {
     } else {
       this.loadMap(this.builtinOrStarter(id), { frameCamera: true });
       if (!this.builtinAvailable[id]) {
-        const gebiet = GEBIETE.find((g) => g.id === id);
-        this.panels.toast(`Platzhalter geladen – src/maps/${id}.json (${gebiet?.label ?? id}) fehlt noch.`);
+        this.panels.toast(`Platzhalter geladen – src/maps/${id}.json fehlt noch.`);
       }
     }
   }
 
-  /** Map per ID laden (Gebiete-Liste/Test-Hook). false = unbekannte ID. */
   loadMapById(id: string): boolean {
-    if (!MAP_IDS.includes(id) && !this.draftFor(id)) return false;
+    if (!MAP_IDS.includes(id) && !GEBIETE.some((g) => g.id === id) && !this.draftFor(id)) return false;
     this.loadBuiltin(id);
     return true;
   }
@@ -1705,13 +1890,15 @@ export class Editor implements EditorHost {
     return [...MAP_IDS];
   }
 
-  /** Daten für die Gebiete-Liste links oben. */
+  /** Regionen der einen Welt + Keller für die Liste links oben. */
   gebiete(): GebietInfo[] {
     return GEBIETE.map((gebiet) => {
-      const active = this.map.id === gebiet.id;
-      const draft = active ? null : this.draftFor(gebiet.id);
-      const original = this.builtinMaps[gebiet.id];
-      const hasDraft = !!draft && JSON.stringify(draft) !== JSON.stringify(this.builtinOrStarter(gebiet.id));
+      const isRegion = gebiet.art !== 'Dungeon';
+      const mapId = isRegion ? WELT_ID : gebiet.id;
+      const active = this.map.id === mapId;
+      const draft = active ? null : this.draftFor(mapId);
+      const original = this.builtinMaps[mapId];
+      const hasDraft = !!draft && JSON.stringify(draft) !== JSON.stringify(this.builtinOrStarter(mapId));
       const objectCount = active
         ? this.map.objects.length
         : hasDraft && draft
@@ -1722,10 +1909,10 @@ export class Editor implements EditorHost {
       return {
         id: gebiet.id,
         label: gebiet.label,
-        art: gebiet.art,
+        art: isRegion ? `${gebiet.art} · eine Welt` : gebiet.art,
         beschreibung: gebiet.beschreibung,
         active,
-        available: !!this.builtinAvailable[gebiet.id],
+        available: !!this.builtinAvailable[mapId],
         hasDraft,
         objectCount,
       };
@@ -1743,7 +1930,8 @@ export class Editor implements EditorHost {
         seed: Math.floor(Math.random() * 100000), heightScale: 6, texture: 'grass',
         flatten: [{ x: 0, z: 0, r: 36 }],
       },
-      objects: [], npcs: [], portals: [],
+      objects: [], npcs: [], portals: [], regions: [], paths: [], rivers: [],
+      flora: { seed: 42, density: 1 },
     };
     this.loadMap(map, { frameCamera: true, silent: true });
     this.panels.toast('Neue Map angelegt – Name und ID rechts in den Map-Einstellungen ändern.');
@@ -1802,7 +1990,7 @@ export class Editor implements EditorHost {
     } catch { /* ignorieren */ }
     const base = this.builtinMaps[this.map.id] || starterMaps()[this.map.id]
       ? this.builtinOrStarter(this.map.id)
-      : this.builtinOrStarter('grauwacht');
+      : this.builtinOrStarter(WELT_ID);
     this.loadMap(base, { frameCamera: true, silent: true });
     this.panels.toast('Entwurf verworfen, Original-Map geladen.');
   }
@@ -1816,9 +2004,10 @@ export class Editor implements EditorHost {
       targets.push({ mapId: map.id, label, portals: map.portals.map((p) => p.id) });
     };
     push(this.map, `${this.map.name} (aktuelle Map)`);
-    for (const gebiet of GEBIETE) {
-      const draft = this.draftFor(gebiet.id);
-      push(draft ?? this.builtinOrStarter(gebiet.id), `${gebiet.label} (${gebiet.art})`);
+    for (const id of MAP_IDS) {
+      const draft = this.draftFor(id);
+      const map = draft ?? this.builtinOrStarter(id);
+      push(map, id === WELT_ID ? 'Eine Welt (Grauwacht/Eichenwald/Salzbucht)' : map.name);
     }
     return targets;
   }
@@ -1844,14 +2033,31 @@ export class Editor implements EditorHost {
     }
     for (const p of this.map.portals) {
       const target = targets.find((t) => t.mapId === p.toMap);
-      if (!p.toMap || !p.toPortal) {
-        errors.push(`Portal ${p.id} hat kein vollständiges Ziel (Ziel-Map + Ziel-Portal nötig).`);
+      if (p.toPoint) {
+        if (Math.abs(p.toPoint.x) > half || Math.abs(p.toPoint.z) > half) {
+          warnings.push(`Schnellreise-Portal ${p.id}: Zielpunkt liegt außerhalb der Map.`);
+        }
+      } else if (!p.toMap || !p.toPortal) {
+        errors.push(`Portal ${p.id} hat kein vollständiges Ziel (Ziel-Map + Ziel-Portal oder Schnellreise-Punkt nötig).`);
       } else if (target && !target.portals.includes(p.toPortal)) {
         errors.push(`Portal ${p.id}: Ziel-Portal „${p.toPortal}“ existiert nicht in Map „${p.toMap}“. Dort muss ein Portal mit genau dieser ID stehen.`);
       } else if (!target) {
         warnings.push(`Portal ${p.id}: Ziel-Map „${p.toMap}“ ist hier unbekannt – ID prüfen (Datei src/maps/${p.toMap}.json).`);
       }
       if (Math.abs(p.x) > half || Math.abs(p.z) > half) warnings.push(`Portal ${p.id} steht außerhalb der Map.`);
+    }
+    for (const path of this.map.paths ?? []) {
+      if (path.points.some((pt) => Math.abs(pt.x) > half || Math.abs(pt.z) > half)) {
+        warnings.push(`Weg „${path.name}“ hat Punkte außerhalb der Map.`);
+      }
+    }
+    for (const river of this.map.rivers ?? []) {
+      if (river.points.some((pt) => Math.abs(pt.x) > half || Math.abs(pt.z) > half)) {
+        warnings.push(`Fluss „${river.name}“ hat Punkte außerhalb der Map.`);
+      }
+      if (river.points.some((pt) => pt.y === undefined)) {
+        warnings.push(`Fluss „${river.name}“: Punkte ohne Wasserhöhe (y) – im Spiel wird die Höhe geraten.`);
+      }
     }
     if (Math.abs(this.map.spawn.x) > half || Math.abs(this.map.spawn.z) > half) {
       warnings.push('Spawn-Punkt liegt außerhalb der Map.');
@@ -1913,6 +2119,7 @@ export class Editor implements EditorHost {
       this.camRadius = clamp(this.camRadius * Math.exp(e.deltaY * 0.0011), 4, Math.max(160, this.map.size * 1.4));
     }, { passive: false });
     canvas.addEventListener('dblclick', (e) => {
+      if (this.lineTool) { this.finishLineTool(); return; }
       const hit = this.pickEntity(e);
       if (hit) { this.select(hit, true); return; }
       const ground = this.groundPoint(e);
@@ -1953,7 +2160,7 @@ export class Editor implements EditorHost {
 
   private pickEntity(e: PointerEvent | MouseEvent): Selection | null {
     this.raycaster.setFromCamera(this.ndcFromEvent(e), this.camera);
-    const hits = this.raycaster.intersectObject(this.entityGroup, true);
+    const hits = this.raycaster.intersectObjects([this.entityGroup, this.lineGroup], true);
     for (const hit of hits) {
       if (!(hit.object instanceof THREE.Mesh)) continue;
       const kind = hit.object.userData.kind as Selection['kind'] | undefined;
@@ -1982,6 +2189,10 @@ export class Editor implements EditorHost {
       return;
     }
     if (e.button !== 0) return;
+    if (this.lineTool) {
+      this.pointerMode = 'maybe-place';
+      return;
+    }
     if (this.placement) {
       this.pointerMode = 'maybe-place';
       return;
@@ -2125,7 +2336,19 @@ export class Editor implements EditorHost {
     if (e.button !== 0 && this.pointerMode !== 'pan') return;
     if (this.pointerMode === 'maybe-place' && !this.pointerMoved && e.button === 0) {
       const ground = this.groundPoint(e);
-      if (ground) this.placeAt(ground, e.shiftKey);
+      if (ground && this.lineTool) {
+        const half = this.map.size / 2;
+        const pt: MapLinePoint = {
+          x: round2(clamp(this.snapValue(ground.x), -half, half)),
+          z: round2(clamp(this.snapValue(ground.z), -half, half)),
+        };
+        if (this.lineTool.kind === 'river') {
+          pt.y = round2(this.terrainModel.terrain.baseHeightAt(pt.x, pt.z) - 0.9);
+        }
+        this.lineTool.points.push(pt);
+        this.rebuildLines();
+        this.panels.setMode(`${this.lineTool.kind === 'path' ? 'Weg' : 'Fluss'}: ${this.lineTool.points.length} Punkte – Enter = fertig`);
+      } else if (ground) this.placeAt(ground, e.shiftKey);
     } else if (this.pointerMode === 'maybe-deselect' && !this.pointerMoved && e.button === 0
       && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
       // Strg-/Shift+Klick ins Leere lässt die Mehrfachauswahl stehen.
@@ -2176,8 +2399,13 @@ export class Editor implements EditorHost {
       case 'Escape': {
         const help = document.getElementById('help-overlay');
         if (help && !help.hidden) { help.hidden = true; break; }
-        if (this.placement) this.cancelPlacement();
+        if (this.lineTool) this.cancelLineTool();
+        else if (this.placement) this.cancelPlacement();
         else this.select(null);
+        break;
+      }
+      case 'Enter': {
+        if (this.lineTool) this.finishLineTool();
         break;
       }
       case 'Delete':
@@ -2263,6 +2491,10 @@ export class Editor implements EditorHost {
     this.sun.position.copy(this.camTarget).add(new THREE.Vector3(90, 140, 55));
     this.sun.target.position.copy(this.camTarget);
 
+    if (this.lineTool && this.lastPointerNdc) {
+      this.mouseGround = this.groundPointFromNdc(this.lastPointerNdc);
+      this.updateDraftLine();
+    }
     // Geist-Vorschau folgt dem Zeiger (auch bei Kamerafahrt).
     if (this.placement && this.ghost && this.lastPointerNdc) {
       const ground = this.groundPointFromNdc(this.lastPointerNdc);
@@ -2325,6 +2557,8 @@ export class Editor implements EditorHost {
         if (this.map.objects.some((o) => o.id === id)) { this.select({ kind: 'object', id }); return true; }
         if (this.map.npcs.some((n) => n.id === id)) { this.select({ kind: 'npc', id }); return true; }
         if (this.map.portals.some((p) => p.id === id)) { this.select({ kind: 'portal', id }); return true; }
+        if ((this.map.paths ?? []).some((p) => p.id === id)) { this.select({ kind: 'path', id }); return true; }
+        if ((this.map.rivers ?? []).some((r) => r.id === id)) { this.select({ kind: 'river', id }); return true; }
         return false;
       },
       undo: () => this.undo(),
@@ -2334,6 +2568,17 @@ export class Editor implements EditorHost {
       pasteClipboard: () => this.pasteClipboard(),
       loadMapById: (id: string) => this.loadMapById(id),
       mapIds: () => this.mapIds(),
+      addPath: (points, kind, width) => this.addPathInternal(
+        points, (kind as MapPath['kind']) ?? 'weg', width ?? 4.4),
+      addRiver: (points, width) => this.addRiverInternal(
+        points.map((pt) => ({
+          ...pt,
+          y: this.terrainModel.terrain.baseHeightAt(pt.x, pt.z) - 0.9,
+        })), width ?? 10),
+      lineCount: () => ({
+        paths: (this.map.paths ?? []).length,
+        rivers: (this.map.rivers ?? []).length,
+      }),
     };
   }
 }
@@ -2352,6 +2597,9 @@ export async function startEditor(): Promise<void> {
     pasteClipboard: () => 0,
     loadMapById: () => false,
     mapIds: () => [],
+    addPath: () => '',
+    addRiver: () => '',
+    lineCount: () => ({ paths: 0, rivers: 0 }),
   };
   try {
     const editor = new Editor();

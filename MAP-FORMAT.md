@@ -22,7 +22,11 @@ Der Vertrag zwischen Spiel, Editor und jeder weiteren KI. Maßgeblich ist der Co
 | `terrain` | Objekt | Siehe unten. |
 | `objects` | `MapObject[]` | Platzierte Welt-Objekte (Häuser, Bäume, Mauern …). |
 | `npcs` | `MapNpc[]` | Händler, Questgeber, Wachen, Gegner, Tiere. |
-| `portals` | `MapPortal[]` | Übergänge in andere Maps (Dungeon-Eingänge/-Ausgänge). |
+| `portals` | `MapPortal[]` | Übergänge in andere Maps (Dungeon) oder Schnellreise in derselben Map (`toPoint`). |
+| `regions` | optional `MapRegion[]` | Regionen in einer großen Map (v0.4.0): `{id, name, art, beschreibung, x, z, yaw, r}` – Reisepunkte, Flora-/Terrain-Tönung, HUD-Regionsname. |
+| `paths` | optional `MapPath[]` | Wege (v0.4.0): `{id, name, kind: pflaster\|weg\|sandweg, width, points[{x,z}]}` – Band folgt Terrain, Weg glättet den Boden. |
+| `rivers` | optional `MapRiver[]` | Flüsse (v0.4.0): `{id, name, width, depth, points[{x,z,y}]}` – `y` = Wasserhöhe je Punkt, Terrain gräbt Bett darunter. |
+| `flora` | optional `{seed, density}` | Automatische Flora-Streuung (Gras/Büsche/Blumen/Farn/Schilf/Pilze), deterministisch per Seed; `density` 0–2. |
 
 ### terrain
 
@@ -63,7 +67,8 @@ Der Vertrag zwischen Spiel, Editor und jeder weiteren KI. Maßgeblich ist der Co
 | `x`, `z`, `ry` | number | Position und Blickrichtung beim Herauskommen. |
 | `label` | string | Beschriftung (deutsch), z. B. „Krypta betreten“. |
 | `toMap` | string | Ziel-Map-ID (Datei `src/maps/<toMap>.json`). |
-| `toPortal` | string | Portal-ID **in der Ziel-Map**, an der man exakt herauskommt. |
+| `toPortal` | optional string | Portal-ID **in der Ziel-Map**, an der man exakt herauskommt. |
+| `toPoint` | optional `{x, z, yaw}` | Schnellreise-Ziel in derselben Map (statt `toPortal`), kein Map-Wechsel. |
 
 **Portal-Regeln:**
 

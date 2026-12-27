@@ -119,6 +119,102 @@ class Parts {
   }
 }
 
+
+// ---------- Bäume & Flora (v0.4.0: organische Geometrie statt Kugel/Kegel) ----------
+
+/** Deterministischer Hash für Kronen-Verformung (kein Zufall pro Bau). */
+function hash3(x: number, y: number, z: number, seed: number): number {
+  let h = (Math.round(x * 37) * 374761393 + Math.round(y * 37) * 668265263
+    + Math.round(z * 37) * 2246822519 + seed * 1442695041) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967295;
+}
+
+/**
+ * Laub-Cluster: Ikosaeder (Detail 1), Ecken unregelmäßig verformt,
+ * unten abgeflacht, Vertex-Farben von dunkel unten zu hell oben.
+ * Sieht aus wie echtes Blattwerk statt glatter Polygon-Kugel.
+ */
+function laubCluster(r: number, dunkel: number, hell: number, seed: number,
+                     sx = 1, sy = 0.82, sz = 1): THREE.BufferGeometry {
+  const g = new THREE.IcosahedronGeometry(r, 1);
+  const pos = g.attributes.position as THREE.BufferAttribute;
+  const v = new THREE.Vector3();
+  for (let i = 0; i < pos.count; i++) {
+    v.fromBufferAttribute(pos, i);
+    const n = hash3(v.x / r, v.y / r, v.z / r, seed);
+    const f = 0.82 + n * 0.42;
+    v.multiplyScalar(f);
+    if (v.y < -r * 0.35) v.y = -r * 0.35 + (v.y + r * 0.35) * 0.35;
+    pos.setXYZ(i, v.x * sx, v.y * sy, v.z * sz);
+  }
+  g.computeVertexNormals();
+  const cd = new THREE.Color(dunkel), ch = new THREE.Color(hell), c = new THREE.Color();
+  const arr = new Float32Array(pos.count * 3);
+  for (let i = 0; i < pos.count; i++) {
+    const y = pos.getY(i) / (r * sy);
+    const t = Math.max(0, Math.min(1, y * 0.5 + 0.55));
+    const fleck = 0.86 + hash3(pos.getX(i), pos.getY(i), pos.getZ(i), seed + 7) * 0.28;
+    c.copy(cd).lerp(ch, t).multiplyScalar(fleck);
+    arr[i * 3] = c.r; arr[i * 3 + 1] = c.g; arr[i * 3 + 2] = c.b;
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(arr, 3));
+  // UVs fürs Moos-Textur-Set skalieren (Detail im Blattwerk)
+  return scaleUv(g, 2.2, 2.2);
+}
+
+class TreeParts extends Parts {
+  /** Ast/Stammstück von A nach B (verjüngt). */
+  limb(ax: number, ay: number, az: number, bx: number, by: number, bz: number,
+       r0: number, r1: number, mat: string, hex: number): this {
+    const a = new THREE.Vector3(ax, ay, az), b = new THREE.Vector3(bx, by, bz);
+    const dir = b.clone().sub(a);
+    const len = dir.length();
+    const g = scaleUv(new THREE.CylinderGeometry(r1, r0, len, 8), 1.2, len / 2.2);
+    g.translate(0, len / 2, 0);
+    const q = new THREE.Quaternion().setFromUnitVectors(
+      new THREE.Vector3(0, 1, 0), dir.normalize());
+    g.applyQuaternion(q);
+    g.translate(ax, ay, az);
+    if (!g.index) g.setIndex(Array.from({ length: g.attributes.position.count }, (_, i) => i));
+    this.list.push({ geometry: tint(g, hex), materialKey: mat });
+    return this;
+  }
+  /** Laub-Cluster an Position (Material moss = Blatt-Detail, Tint = Naturgrün). */
+  laub(r: number, dunkel: number, hell: number, seed: number,
+       x: number, y: number, z: number, sx = 1, sy = 0.82, sz = 1): this {
+    const g = laubCluster(r, dunkel, hell, seed, sx, sy, sz);
+    g.translate(x, y, z);
+    if (!g.index) g.setIndex(Array.from({ length: g.attributes.position.count }, (_, i) => i));
+    this.list.push({ geometry: g, materialKey: 'plain' });
+    return this;
+  }
+  /** Wurzeln: flache, auslaufende Ansätze rund um den Stammfuß. */
+  wurzeln(r: number, hex: number, n = 5): this {
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2 + 0.45;
+      this.limb(Math.sin(a) * r * 0.4, 0.55, Math.cos(a) * r * 0.4,
+        Math.sin(a) * r * 2.1, -0.08, Math.cos(a) * r * 2.1,
+        r * 0.42, r * 0.1, 'planks', hex);
+    }
+    return this;
+  }
+}
+
+/** Laubbaum-Krone aus 8–10 Clustern in natürlichen Grüntönen. */
+function krone(p: TreeParts, cx: number, cy: number, cz: number, r: number,
+               dunkel: number, hell: number, seed: number): void {
+  p.laub(r, dunkel, hell, seed, cx, cy, cz, 1.08, 0.85, 1.02);
+  const ring: [number, number, number, number][] = [
+    [0.78, -0.28, 0.3, 0.62], [-0.74, -0.2, -0.34, 0.58], [0.3, -0.34, 0.78, 0.55],
+    [-0.36, -0.3, 0.72, 0.52], [0.62, 0.24, -0.55, 0.55], [0.08, 0.52, -0.12, 0.6],
+  ];
+  ring.forEach(([dx, dy, dz, s], i) => {
+    p.laub(r * s, dunkel, hell, seed + i * 13 + 1,
+      cx + dx * r, cy + dy * r, cz + dz * r, 1.05, 0.8, 1);
+  });
+}
+
 // ---------- Wiederkehrende Bauteile ----------
 
 const HOLZ_DUNKEL = 0x6b4a2f;
@@ -292,27 +388,37 @@ export const CATALOG: Record<string, CatalogEntry> = {
     },
   },
   baum: {
-    name: 'Laubbaum', category: 'Natur', footprint: 0.55, height: 7,
+    name: 'Laubbaum', category: 'Natur', footprint: 0.55, height: 7.5,
     build() {
-      const p = new Parts();
-      p.cyl(0.28, 0.45, 3.1, 'planks', 0x6e4f33, 0, 1.55, 0, 8);
-      p.cyl(0.13, 0.2, 1.7, 'planks', 0x6e4f33, 0.65, 3.4, 0.2, 7, { rz: -0.55 });
-      p.cyl(0.11, 0.18, 1.5, 'planks', 0x6e4f33, -0.6, 3.5, -0.15, 7, { rz: 0.6 });
-      p.sph(2.15, 'plain', 0x4d7c3a, 0, 5.1, 0, 1, 0.92, 1);
-      p.sph(1.55, 'plain', 0x5c8f45, 1.35, 4.35, 0.5);
-      p.sph(1.45, 'plain', 0x436e33, -1.3, 4.5, -0.45);
-      p.sph(1.25, 'plain', 0x679c4e, 0.25, 6.35, -0.3);
+      const p = new TreeParts();
+      p.wurzeln(0.42, 0x5d4630);
+      p.limb(0, -0.1, 0, 0.12, 2.2, 0.05, 0.46, 0.3, 'planks', 0x6b4f36);
+      p.limb(0.12, 2.1, 0.05, 0.3, 3.6, 0.1, 0.29, 0.17, 'planks', 0x6b4f36);
+      p.limb(0.22, 3.1, 0.08, 1.5, 4.4, 0.55, 0.16, 0.07, 'planks', 0x654a33);
+      p.limb(0.18, 3.3, 0.06, -1.35, 4.6, -0.4, 0.15, 0.07, 'planks', 0x654a33);
+      p.limb(0.28, 3.55, 0.1, 0.45, 5.0, -0.9, 0.13, 0.06, 'planks', 0x654a33);
+      p.limb(1.5, 4.4, 0.55, 2.1, 5.2, 0.9, 0.07, 0.035, 'planks', 0x5d4630);
+      p.limb(-1.35, 4.6, -0.4, -1.9, 5.4, -0.7, 0.07, 0.035, 'planks', 0x5d4630);
+      krone(p, 0.25, 5.6, 0.05, 2.05, 0x2f5226, 0x6d9a44, 11);
       return p.list;
     },
   },
   kiefer: {
-    name: 'Kiefer', category: 'Natur', footprint: 0.5, height: 9.5,
+    name: 'Kiefer', category: 'Natur', footprint: 0.5, height: 10,
     build() {
-      const p = new Parts();
-      p.cyl(0.22, 0.4, 3.4, 'planks', 0x5f4430, 0, 1.7, 0, 8);
-      p.cone(2.1, 3.4, 'plain', 0x2f5d3a, 0, 4.4, 0, 10);
-      p.cone(1.65, 3.0, 'plain', 0x356845, 0, 6.3, 0, 10);
-      p.cone(1.15, 2.6, 'plain', 0x3d754c, 0, 8.1, 0, 10);
+      const p = new TreeParts();
+      p.wurzeln(0.38, 0x54402e);
+      p.limb(0, -0.1, 0, 0.25, 3.4, 0.1, 0.4, 0.24, 'planks', 0x5f4632);
+      p.limb(0.25, 3.3, 0.1, 0.55, 6.4, 0.2, 0.23, 0.12, 'planks', 0x5f4632);
+      p.limb(0.4, 5.2, 0.16, 2.0, 6.1, 0.7, 0.11, 0.05, 'planks', 0x57402e);
+      p.limb(0.34, 5.7, 0.14, -1.7, 6.6, -0.5, 0.1, 0.05, 'planks', 0x57402e);
+      p.limb(0.48, 6.2, 0.19, 0.7, 7.6, -1.3, 0.09, 0.04, 'planks', 0x57402e);
+      // Schirmkrone aus flachen Clustern (kein Kegel)
+      p.laub(2.3, 0x24402c, 0x4a7a4a, 21, 0.55, 7.6, 0.2, 1.15, 0.42, 1.05);
+      p.laub(1.55, 0x24402c, 0x527f4e, 34, 2.15, 6.9, 0.85, 1.1, 0.45, 1);
+      p.laub(1.45, 0x203a28, 0x47734a, 47, -1.75, 7.3, -0.6, 1.1, 0.45, 1);
+      p.laub(1.3, 0x24402c, 0x4a7a4a, 59, 0.75, 8.15, -1.25, 1.05, 0.45, 1);
+      p.laub(1.15, 0x2a4a30, 0x5c8a52, 71, 0.45, 8.6, 0.35, 1, 0.5, 0.95);
       return p.list;
     },
   },
@@ -539,70 +645,84 @@ export const CATALOG: Record<string, CatalogEntry> = {
     },
   },
   'eiche-alt': {
-    name: 'Alte Eiche', category: 'Natur', footprint: 0.95, height: 11,
+    name: 'Alte Eiche', category: 'Natur', footprint: 0.95, height: 11.5,
     build() {
-      const p = new Parts();
-      p.cyl(0.62, 1.0, 4.2, 'planks', 0x5e4630, 0, 2.1, 0, 10);
-      for (let i = 0; i < 5; i++) {                                     // Wurzeln
-        const a = (i / 5) * Math.PI * 2 + 0.4;
-        p.box(1.5, 0.42, 0.5, 'planks', 0x5e4630, Math.sin(a) * 0.95, 0.22, Math.cos(a) * 0.95, { ry: a, rz: 0.18 });
-      }
-      p.cyl(0.24, 0.4, 2.8, 'planks', 0x5e4630, 1.15, 4.9, 0.3, 8, { rz: -0.62 });
-      p.cyl(0.2, 0.36, 2.6, 'planks', 0x5e4630, -1.1, 5.0, -0.25, 8, { rz: 0.66 });
-      p.cyl(0.18, 0.32, 2.4, 'planks', 0x5e4630, 0.15, 5.3, -1.0, 8, { rx: 0.6 });
-      p.sph(3.1, 'plain', 0x41662f, 0, 7.6, 0, 1.12, 0.85, 1.05);
-      p.sph(2.2, 'plain', 0x4d7438, 2.35, 6.7, 0.7);
-      p.sph(2.05, 'plain', 0x38592a, -2.3, 6.9, -0.6);
-      p.sph(1.7, 'plain', 0x598544, 0.5, 9.35, -0.4);
-      p.sph(1.35, 'plain', 0x4d7438, -0.7, 6.1, 1.9);
-      p.sph(0.85, 'moss', 0x6d8a4a, 0.72, 2.6, 0.55, 0.55, 1.25, 0.55);  // Moos am Stamm
-      p.sph(0.7, 'moss', 0x6d8a4a, -0.66, 1.5, -0.4, 0.5, 1.1, 0.5);
+      const p = new TreeParts();
+      p.wurzeln(0.85, 0x54402e, 6);
+      p.limb(0, -0.15, 0, 0.18, 2.6, 0.08, 0.95, 0.62, 'planks', 0x5e4630);
+      p.limb(0.18, 2.5, 0.08, 0.42, 4.6, 0.15, 0.6, 0.36, 'planks', 0x5e4630);
+      p.limb(0.35, 4.0, 0.13, 2.3, 5.9, 0.8, 0.3, 0.13, 'planks', 0x57402e);
+      p.limb(0.3, 4.3, 0.12, -2.1, 6.2, -0.7, 0.28, 0.12, 'planks', 0x57402e);
+      p.limb(0.42, 4.55, 0.15, 0.7, 6.8, -1.7, 0.24, 0.1, 'planks', 0x57402e);
+      p.limb(0.38, 4.4, 0.14, -0.5, 6.4, 1.8, 0.22, 0.1, 'planks', 0x57402e);
+      p.limb(2.3, 5.9, 0.8, 3.2, 7.0, 1.2, 0.12, 0.05, 'planks', 0x54402e);
+      p.limb(-2.1, 6.2, -0.7, -3.0, 7.3, -1.1, 0.11, 0.05, 'planks', 0x54402e);
+      krone(p, 0.35, 8.0, 0.1, 3.0, 0x2c4d24, 0x679544, 101);
+      p.laub(0.8, 0x3d5c2e, 0x71924c, 131, 0.78, 2.4, 0.6, 0.6, 1.2, 0.6); // Moos
       return p.list;
     },
   },
   birke: {
-    name: 'Birke', category: 'Natur', footprint: 0.42, height: 9,
+    name: 'Birke', category: 'Natur', footprint: 0.42, height: 9.5,
     build() {
-      const p = new Parts();
-      p.cyl(0.17, 0.3, 4.6, 'plain', 0xe9e6da, 0, 2.3, 0, 9);
-      for (const y of [0.7, 1.6, 2.7, 3.7])                             // dunkle Rindenbänder
-        p.cyl(0.3 - y * 0.028, 0.31 - y * 0.028, 0.17, 'plain', 0x2e2c28, 0, y, 0, 9);
-      p.cyl(0.08, 0.14, 1.9, 'plain', 0xdfdccf, 0.55, 5.1, 0.15, 7, { rz: -0.5 });
-      p.cyl(0.07, 0.12, 1.7, 'plain', 0xdfdccf, -0.5, 5.3, -0.1, 7, { rz: 0.55 });
-      p.sph(1.65, 'plain', 0x74a84e, 0, 6.9, 0, 0.9, 1.15, 0.9);
-      p.sph(1.15, 'plain', 0x84b85c, 1.0, 6.1, 0.4);
-      p.sph(1.05, 'plain', 0x679a44, -0.95, 6.3, -0.35);
-      p.sph(0.9, 'plain', 0x8fc068, 0.15, 8.15, -0.2);
+      const p = new TreeParts();
+      p.wurzeln(0.3, 0x8a8578, 4);
+      p.limb(0, -0.1, 0, 0.14, 3.2, 0.06, 0.3, 0.18, 'plain', 0xe9e6da);
+      p.limb(0.14, 3.1, 0.06, 0.34, 5.6, 0.12, 0.17, 0.09, 'plain', 0xe9e6da);
+      for (const y of [0.7, 1.55, 2.6, 3.6, 4.55]) {
+        const t = y / 5.6;
+        p.cyl(0.3 - t * 0.17, 0.31 - t * 0.17, 0.15, 'plain', 0x2e2c28,
+          0.14 * Math.min(1, y / 3.2) + Math.max(0, y - 3.2) * 0.08, y, 0.05, 9);
+      }
+      p.limb(0.3, 5.2, 0.11, 1.35, 6.5, 0.55, 0.08, 0.035, 'plain', 0xdfdccf);
+      p.limb(0.26, 5.45, 0.1, -1.1, 6.8, -0.4, 0.07, 0.035, 'plain', 0xdfdccf);
+      // Hängende, helle Krone
+      p.laub(1.7, 0x4a7038, 0x93bc62, 201, 0.3, 7.3, 0.1, 0.92, 1.12, 0.9);
+      p.laub(1.15, 0x527a3e, 0x9cc46a, 214, 1.45, 6.6, 0.6, 0.9, 1.05, 0.9);
+      p.laub(1.05, 0x446a34, 0x8ab45c, 227, -1.15, 6.9, -0.45, 0.9, 1.05, 0.9);
+      p.laub(0.95, 0x527a3e, 0xa4ca72, 239, 0.35, 8.6, -0.15, 0.85, 1, 0.85);
       return p.list;
     },
   },
   tanne: {
-    name: 'Tanne', category: 'Natur', footprint: 0.5, height: 11,
+    name: 'Tanne', category: 'Natur', footprint: 0.5, height: 11.5,
     build() {
-      const p = new Parts();
-      p.cyl(0.2, 0.38, 2.6, 'planks', 0x54402e, 0, 1.3, 0, 8);
-      p.cone(2.35, 3.6, 'plain', 0x274d33, 0, 3.9, 0, 11);
-      p.cone(1.95, 3.3, 'plain', 0x2c573a, 0, 5.9, 0, 11);
-      p.cone(1.5, 3.0, 'plain', 0x326141, 0, 7.8, 0, 11);
-      p.cone(1.0, 2.6, 'plain', 0x386c48, 0, 9.6, 0, 11);
-      for (let i = 0; i < 6; i++) {                                     // Zapfen
+      const p = new TreeParts();
+      p.wurzeln(0.4, 0x4c3a2a);
+      p.limb(0, -0.1, 0, 0.06, 4.5, 0.03, 0.42, 0.22, 'planks', 0x54402e);
+      p.limb(0.06, 4.4, 0.03, 0.12, 9.8, 0.06, 0.21, 0.05, 'planks', 0x54402e);
+      // Etagen aus flachen, unregelmäßigen Nadel-Clustern (hängende Zweige)
+      const etagen: [number, number][] = [
+        [2.0, 2.5], [3.3, 2.25], [4.6, 2.0], [5.9, 1.72], [7.1, 1.42], [8.2, 1.1], [9.2, 0.78],
+      ];
+      etagen.forEach(([y, r], i) => {
+        const dx = (hash3(i, 3, 5, 301) - 0.5) * 0.35;
+        const dz = (hash3(i, 8, 2, 301) - 0.5) * 0.35;
+        p.laub(r, 0x1e3d2a, 0x3f6e46, 301 + i * 17, dx, y, dz, 1.12, 0.34, 1.05);
+        p.laub(r * 0.62, 0x22452e, 0x47784c, 401 + i * 19,
+          dx + r * 0.55, y - 0.22, dz + r * 0.3, 1.05, 0.36, 1);
+        p.laub(r * 0.55, 0x1c3826, 0x3a6540, 501 + i * 23,
+          dx - r * 0.6, y - 0.18, dz - r * 0.28, 1.05, 0.36, 1);
+      });
+      p.laub(0.5, 0x2a5236, 0x528454, 601, 0.12, 10.15, 0.06, 0.8, 1.15, 0.8);
+      for (let i = 0; i < 6; i++) {
         const a = i * 1.13;
-        p.sph(0.13, 'plain', 0x6e4f33, Math.sin(a) * 1.55, 3.3 + (i % 3) * 0.9, Math.cos(a) * 1.55, 0.8, 1.5, 0.8);
+        p.sph(0.12, 'plain', 0x6e4f33, Math.sin(a) * 1.5, 2.9 + (i % 3) * 1.1, Math.cos(a) * 1.5, 0.8, 1.5, 0.8);
       }
       return p.list;
     },
   },
   busch: {
-    name: 'Busch', category: 'Natur', footprint: 0.75, height: 1.75,
+    name: 'Busch', category: 'Natur', footprint: 0.75, height: 1.8,
     build() {
-      const p = new Parts();
-      p.sph(0.95, 'plain', 0x446e35, 0, 0.78, 0, 1.15, 0.8, 1.05);
-      p.sph(0.68, 'plain', 0x517f3f, 0.72, 0.6, 0.35);
-      p.sph(0.62, 'plain', 0x3a6130, -0.7, 0.66, -0.3);
-      p.sph(0.55, 'plain', 0x5c8f45, 0.1, 1.22, -0.25);
-      for (let i = 0; i < 9; i++) {                                     // Beeren
+      const p = new TreeParts();
+      p.laub(0.95, 0x2c4d26, 0x5f8c42, 701, 0, 0.82, 0, 1.18, 0.78, 1.08);
+      p.laub(0.66, 0x33572b, 0x6b9a4a, 714, 0.78, 0.62, 0.38, 1.05, 0.8, 1);
+      p.laub(0.6, 0x27451f, 0x57823c, 727, -0.74, 0.68, -0.32, 1.05, 0.8, 1);
+      p.laub(0.52, 0x3a6130, 0x77a652, 739, 0.12, 1.28, -0.28, 1, 0.8, 0.95);
+      for (let i = 0; i < 9; i++) {
         const a = i * 0.83;
-        p.sph(0.075, 'plain', 0xb03a48, Math.sin(a) * 0.92, 0.72 + (i % 3) * 0.3, Math.cos(a) * 0.88);
+        p.sph(0.07, 'plain', 0xa83a48, Math.sin(a) * 0.98, 0.78 + (i % 3) * 0.3, Math.cos(a) * 0.92);
       }
       return p.list;
     },
@@ -1001,6 +1121,81 @@ export const CATALOG: Record<string, CatalogEntry> = {
       p.sph(0.26, 'emissive', 0xff8c3a, 0, 2.02, 0, 1, 0.55, 1);        // Glut
       p.cone(0.2, 0.62, 'emissive', 0xffa63d, 0, 2.32, 0, 8);           // Flamme
       p.cone(0.11, 0.42, 'emissive', 0xffd23d, 0.07, 2.28, 0.05, 7);
+      return p.list;
+    },
+  },
+  'gras-bueschel': {
+    name: 'Grasbüschel', category: 'Natur', footprint: 0, height: 0.85,
+    build() {
+      const p = new Parts();
+      const farben = [0x4d7c38, 0x5c8c40, 0x6d9c48, 0x446e32, 0x7fa854];
+      for (let i = 0; i < 11; i++) {
+        const a = i * 2.4, r = 0.12 + (i % 4) * 0.13;
+        const x = Math.sin(a) * r, z = Math.cos(a) * r;
+        const h = 0.55 + (i % 5) * 0.11;
+        const g = new THREE.ConeGeometry(0.085, h, 5);
+        g.scale(1, 1, 0.42);
+        p.add(g, 'flora', farben[i % farben.length], x, h / 2, z,
+          { rx: Math.cos(a) * 0.34, rz: -Math.sin(a) * 0.34 });
+      }
+      return p.list;
+    },
+  },
+  schilf: {
+    name: 'Schilf', category: 'Natur', footprint: 0, height: 1.9,
+    build() {
+      const p = new Parts();
+      for (let i = 0; i < 8; i++) {
+        const a = i * 2.1, r = 0.1 + (i % 3) * 0.16;
+        const x = Math.sin(a) * r, z = Math.cos(a) * r;
+        const h = 1.35 + (i % 4) * 0.2;
+        p.cyl(0.022, 0.034, h, 'flora', i % 2 ? 0x5c7c3e : 0x6d8c46, x, h / 2, z, 5,
+          { rx: Math.cos(a) * 0.1, rz: -Math.sin(a) * 0.1 });
+        if (i % 2 === 0)
+          p.cyl(0.055, 0.07, 0.42, 'plain', 0x6b4a2f, x + Math.sin(a) * 0.08, h + 0.12, z + Math.cos(a) * 0.08, 7);
+        const blatt = new THREE.ConeGeometry(0.05, h * 0.8, 4);
+        blatt.scale(1, 1, 0.35);
+        p.add(blatt, 'flora', 0x74984e, x + 0.14, h * 0.4, z, { rz: -0.42 });
+      }
+      return p.list;
+    },
+  },
+  farn: {
+    name: 'Farn', category: 'Natur', footprint: 0, height: 0.9,
+    build() {
+      const p = new Parts();
+      for (let i = 0; i < 9; i++) {
+        const a = (i / 9) * Math.PI * 2 + 0.3;
+        const g = new THREE.ConeGeometry(0.16, 1.05, 5);
+        g.scale(1, 1, 0.3);
+        p.add(g, 'flora', i % 2 ? 0x3a6530 : 0x477a3a,
+          Math.sin(a) * 0.34, 0.42, Math.cos(a) * 0.34,
+          { rx: Math.cos(a) * 0.85, rz: -Math.sin(a) * 0.85 });
+      }
+      p.sph(0.3, 'moss', 0x5c7c42, 0, 0.18, 0, 1.15, 0.55, 1.15);
+      return p.list;
+    },
+  },
+  blumenwiese: {
+    name: 'Blumenwiese', category: 'Natur', footprint: 0, height: 0.8,
+    build() {
+      const p = new Parts();
+      for (let i = 0; i < 9; i++) {
+        const a = i * 2.4, r = 0.15 + (i % 4) * 0.2;
+        const g = new THREE.ConeGeometry(0.06, 0.62, 5);
+        g.scale(1, 1, 0.42);
+        p.add(g, 'flora', i % 2 ? 0x5c8c40 : 0x6d9c48,
+          Math.sin(a) * r, 0.31, Math.cos(a) * r,
+          { rx: Math.cos(a) * 0.3, rz: -Math.sin(a) * 0.3 });
+      }
+      const farben = [0xd8d3e8, 0xe8c84d, 0xc86a8a, 0xe8e2f2, 0xd88a4d];
+      for (let i = 0; i < 8; i++) {
+        const a = i * 1.9 + 0.6, r = 0.2 + (i % 3) * 0.26;
+        const x = Math.sin(a) * r, z = Math.cos(a) * r;
+        p.cyl(0.018, 0.024, 0.5, 'flora', 0x4d7c38, x, 0.25, z, 4);
+        p.sph(0.085, 'plain', farben[i % farben.length], x, 0.55, z, 1, 0.72, 1);
+        p.sph(0.04, 'plain', 0xe8b13d, x, 0.6, z);
+      }
       return p.list;
     },
   },

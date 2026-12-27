@@ -27,7 +27,7 @@ function pruefe(name, bedingung) {
 }
 
 // Echte Maps aus dem Repo als Testdaten
-for (const id of ['grauwacht', 'keller']) {
+for (const id of ['welt', 'keller']) {
   const map = JSON.parse(readFileSync(join(wurzel, `src/maps/${id}.json`), 'utf8'));
   const paket = mapZumVeroeffentlichen(map);
   pruefe(`${id}: zum Veröffentlichen gültig`, paket.ok);
@@ -71,9 +71,9 @@ const e2 = neuerEintrag(e1, gross, 120, 1, 'uid-ronny', 2000);
 pruefe('Version steigt 1 → 2', e1.version === 1 && e2.version === 2 && e2.updatedAtMs === 2000);
 pruefe('istNeuer: unbekannt < v1, v1 < v2, v2 = v2',
   istNeuer(e1, null) && istNeuer(e2, 1) && !istNeuer(e2, 2) && !istNeuer(e1, 5));
-const index = weltIndexLesen({ format: 1, maps: { grauwacht: e2, kaputt: { version: 'x' }, leer: null } });
+const index = weltIndexLesen({ format: 1, maps: { welt: e2, kaputt: { version: 'x' }, leer: null } });
 pruefe('Index defensiv gelesen (Kaputtes raus)',
-  index.maps.grauwacht.version === 2 && !index.maps.kaputt && !index.maps.leer);
+  index.maps.welt.version === 2 && !index.maps.kaputt && !index.maps.leer);
 pruefe('Index aus Müll = leer', Object.keys(weltIndexLesen('müll').maps).length === 0);
 pruefe('Chunk-Grenze exakt', mapInChunks('x'.repeat(10), 10).length === 1
   && mapInChunks('x'.repeat(11), 10).length === 2 && mapInChunks('', 10).length === 1);

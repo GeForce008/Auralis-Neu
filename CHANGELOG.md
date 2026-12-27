@@ -2,6 +2,63 @@
 
 Alle nennenswerten Änderungen, neueste zuerst. Format: Version – Datum – Stufe. Jeder Eintrag sagt ehrlich, was drin ist und was noch offen ist. Einzelne Bugfixes stehen zusätzlich in [HOTFIXES.md](HOTFIXES.md).
 
+## v0.4.0 – Eine Welt: Wege, Fluss, Flora/Fauna, neue Bäume (2026-12-27)
+
+Ronnys Auftrag: keine 50.000 Einzel-Maps – Grauwacht, Eichenwald und
+Salzbucht in EINER großen Map, dazu Gehwege, belebtere Flora/Fauna,
+schönere Bäume, Flüsse, alles im Editor baubar. Plus Maus fangen
+(F7) und Blur-Fix beim Bewegen.
+
+### Hinzugefügt / geändert
+- **Eine Oberwelt** `src/maps/welt.json`, **1792 m**, 819 Objekte,
+  36 NPCs: Grauwacht (Mitte), Eichenwald (südlich, z +560),
+  Salzbucht (nördlich, z −560) als Regionen in einer Map, nahtlos
+  begehbar ohne Portal-Zwang. Gebiete-Menü (M) und Schnellreise-
+  Portale sind Reisepunkte in derselben Welt. Keller bleibt eigene
+  Dungeon-Instanz, Ausstieg exakt am Taverne-Portal.
+- **Wegenetz:** Pflaster-Hauptstraße durch Grauwacht, Waldweg in den
+  Eichenwald, Salzstraße zur Salzbucht, Uferpfad – Bänder folgen dem
+  Terrain, Wege glätten den Boden.
+- **Fluss „Salzach“** vom Eichenwald an Grauwacht vorbei zur
+  Salzbucht: animierte Wasserfläche, eingegrabenes Bett, Schilf am
+  Ufer, zwei begehbare Holzbrücken an den Wegen.
+- **Flora:** ~9.700 automatisch gestreute Büschel (Gras, Büsche,
+  Blumen, Farn, Schilf, Pilze), windbewegt, dichter im Wald,
+  nichts auf Wegen/im Wasser; Dichte im Editor einstellbar.
+  **Fauna:** Vogelschwärme, Schmetterlinge, Rehe/Hasen/Füchse/
+  Möwen als eigene Modelle, Fluchtverhalten; Wölfe bleiben Gegner.
+- **Bäume neu:** gebogene Stämme mit Wurzeln und Ästen,
+  mehrschichtige organische Kronen in natürlichen Grüntönen –
+  Eiche, Laubbaum, Kiefer (Schirmkrone), Tanne, Birke, Busch.
+  Kollision nur am Stamm. Katalog jetzt 50 Typen (u. a.
+  Grasbüschel, Schilf, Farn, Blumenwiese einzeln setzbar).
+- **Editor:** „Weg malen“ und „Fluss setzen“ (Punkte klicken,
+  Enter fertig), Weg-Art/Breite, Fluss-Breite/Tiefe/Wasserhöhe,
+  Flora-Dichte, Regionen-Liste fliegt in der einen Welt zum Ort,
+  Keller lädt als Dungeon. Editor-Terrain = Spiel-Terrain (gleiche
+  Klasse, Wege/Fluss wirken identisch).
+- **Maus fangen (Pointer Lock):** Klick ins Spiel fängt die Maus,
+  **F7** gibt frei/fängt wieder, ESC-Menü/Dialoge/Inventar/
+  Gebiete geben frei. Hinweis klein im Spiel, kein Lock im Editor.
+- **Blur-Fix:** siehe HOTFIXES HF-1 (Kamera-Lerp raus, volle
+  PixelRatio, maximale Textur-Anisotropie; keine Auto-Qualität).
+- Migration: Charakterstände aus den alten Einzel-Maps werden mit
+  Regions-Offset in die eine Welt versetzt. Alte Cloud-Einzelmaps
+  (grauwacht/wald/hafen) werden nicht mehr geladen – neue Welt im
+  Editor einmal „Online veröffentlichen“, dann gilt sie für alle.
+- Performance: 192-m-Zellen, Sichtweite 205 m, NPC-/Portal-/
+  Namensschild-Distanzgating, Terrain-Kacheln. Playwright/VM
+  (SwiftShader, kein GPU-Maß): Draw Calls Stadt-Spawn 136,
+  Marktplatz 102, Waldweg 115, Waldbrücke 58–138, Eichenwald
+  93–151, Fluss 83, Hafenbrücke 87, Salzbucht 79–123, Keller 35;
+  33 Texturen, VRAM-Schätzung 43,9 MB. Echte FPS: Ronnys PC.
+
+### Offen
+- Ronnys PC: FPS + PERF-Zeilen je Region, Bildschärfe in Bewegung,
+  Maus-Fangen/F7-Gefühl, Baum-/Fluss-/Wege-Look, Editor Fluss/Weg
+  selbst bauen, Brücken überqueren. Quest/Kampf-Tiefe Stufe 3,
+  Server Stufe 4.
+
 ## v0.3.0 – Stufe 2: Welt- und Editor-Ausbau (2026-12-27)
 
 Ronnys Auftrag: „Ok ab geht's Stufe 2“.

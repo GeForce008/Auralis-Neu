@@ -18,7 +18,18 @@ Enthält: Vite + TypeScript + Three.js/WebGL, Module `engine/world/entities/net/
 - [ ] Auslade-Beweis: Ressourcenzähler nach Laufrunde wieder auf Ausgangsniveau.
 - [ ] Kein Fake-Multiplayer, keine Auto-Qualität, keine 512-Textur im Paket.
 
-## Stufe 2 – Welt- und Editor-Ausbau (v0.3.0) ← aktueller Stand
+## v0.4.0 – Eine Welt (2026-12-27) ← aktueller Stand
+
+Ronnys Zwischenauftrag nach Stufe 2: Grauwacht/Eichenwald/Salzbucht in
+EINER 1792-m-Map (Keller bleibt Dungeon), Wegenetz, Fluss Salzach mit
+Brücken, Flora/Fauna, neue Bäume, Editor-Werkzeuge Weg/Fluss/Flora,
+Maus fangen mit F7, Blur-Fix. Kriterien: nahtlos Stadt↔Wald↔Hafen
+ohne Map-Wechsel (Playwright bewiesen), Draw Calls < 150 an
+Messpunkten (VM gemessen, Eichenwald-Spannweite 93–151 je Blick/
+NPCs), Editor Weg+Fluss bauen (Playwright bewiesen). Offen: Ronnys
+PC-FPS, Schärfe in Bewegung, Look-Abnahme Bäume/Fluss/Wege.
+
+## Stufe 2 – Welt- und Editor-Ausbau (v0.3.0)
 
 **Ziel:** Aus dem Slice wird eine baubare Welt, die Ronny (Mapping/Editor) und Rainer (Spiel/Funktionen) produktiv füllen können.
 

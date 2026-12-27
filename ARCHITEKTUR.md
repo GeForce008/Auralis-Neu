@@ -1,6 +1,6 @@
 # Architektur – Auralis Neu
 
-Stufe 2 (v0.3.0, Welt- und Editor-Ausbau; Stufe 1 war v0.1.0). Vier Maps (Grauwacht/Eichenwald/Salzbucht/Keller, Registry `src/maps/registry.ts`), 46 Katalog-Typen, 11 Textur-Sets, Wetter `src/engine/wetter.ts`, Sound `src/engine/sound.ts` (nur Spiel). Diese Datei beschreibt den gebauten Rahmen und die Regeln, nach denen erweitert wird. Sie verspricht keine Features, die es noch nicht gibt – der Stufenplan steht in [ROADMAP.md](ROADMAP.md).
+v0.4.0 (Eine Welt; Stufe 2 war v0.3.0). Eine 1792-m-Oberwelt `src/maps/welt.json` mit Regionen Grauwacht/Eichenwald/Salzbucht plus Keller-Dungeon (Registry `src/maps/registry.ts`), Wege/Flüsse/Flora als Map-Format-v1-Erweiterung (`regions`/`paths`/`rivers`/`flora`, Landschaft in `src/world/landscape.ts`, Terrain formt Wege/Flussbett in `src/world/terrain.ts` – Editor nutzt dieselbe Terrain-Klasse), 50 Katalog-Typen, 11 Textur-Sets, Wetter `src/engine/wetter.ts`, Sound `src/engine/sound.ts` (nur Spiel), Pointer Lock mit F7 nur im Spiel. Diese Datei beschreibt den gebauten Rahmen und die Regeln, nach denen erweitert wird. Sie verspricht keine Features, die es noch nicht gibt – der Stufenplan steht in [ROADMAP.md](ROADMAP.md).
 
 ## Grundidee
 

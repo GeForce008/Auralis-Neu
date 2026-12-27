@@ -2,7 +2,7 @@
 // Map-Einstellungen, Validierung, Statistik). Reine Darstellung + Eingaben;
 // die eigentliche Logik liegt im Editor (EditorHost).
 
-import type { GameMap, MapNpc, MapObject, MapPortal } from '../world/mapformat';
+import type { GameMap, MapNpc, MapObject, MapPath, MapPortal, MapRiver } from '../world/mapformat';
 import type { Catalog, GebietInfo, Selection, SnapMode } from './types';
 
 export interface PortalTargetInfo {
@@ -37,6 +37,12 @@ export interface EditorHost {
   startNpcPlacement(): void;
   startPortalPlacement(): void;
   startSpawnPlacement(): void;
+  startLineTool(kind: 'path' | 'river'): void;
+  updatePath(id: string, patch: Partial<MapPath>): void;
+  updateRiver(id: string, patch: Partial<MapRiver>): void;
+  shiftRiverWater(id: string, delta: number): void;
+  updateFlora(density: number): void;
+  mapIds(): string[];
   select(sel: Selection | null, fly?: boolean): void;
   updateObject(id: string, patch: Partial<MapObject>): void;
   updateNpc(id: string, patch: Partial<MapNpc>): void;
@@ -171,9 +177,11 @@ export class Panels {
 
   setMapSelect(currentId: string, currentName: string, builtinAvailable: Record<string, boolean>): void {
     const select = el<HTMLSelectElement>('map-select');
-    const options: { value: string; label: string }[] = this.host.gebiete().map((g) => ({
-      value: g.id,
-      label: builtinAvailable[g.id] ? `${g.label} (${g.art})` : `${g.label} (Platzhalter)`,
+    const options: { value: string; label: string }[] = this.host.mapIds().map((id) => ({
+      value: id,
+      label: builtinAvailable[id]
+        ? (id === 'welt' ? 'Eine Welt (Grauwacht · Eichenwald · Salzbucht)' : 'Keller der Taverne (Dungeon)')
+        : `${id} (Platzhalter)`,
     }));
     if (!options.some((o) => o.value === currentId)) {
       options.unshift({ value: '__current', label: `${currentName} (${currentId})` });
@@ -189,7 +197,7 @@ export class Panels {
   private buildGebiete(): void {
     const section = el('gebiete-section');
     section.innerHTML = `
-      <h2>Gebiete &amp; Dungeons</h2>
+      <h2>Eine Welt + Dungeon</h2>
       <div id="gebiete-list" class="gebiete-grid"></div>`;
   }
 
@@ -199,14 +207,14 @@ export class Panels {
     if (!container) return;
     container.innerHTML = this.host.gebiete().map((g) => `
       <button class="gebiet-card ${g.active ? 'active' : ''}" data-gebiet="${esc(g.id)}"
-        title="${esc(g.label)} (${esc(g.art)}) laden${g.beschreibung ? ` – ${esc(g.beschreibung)}` : ''}${g.hasDraft ? ' · lokaler Entwurf vorhanden' : ''}${g.available ? '' : ' · Map-Datei fehlt noch, Platzhalter'}">
+        title="${esc(g.label)} (${esc(g.art)}) – Klick fliegt dorthin${g.beschreibung ? ` – ${esc(g.beschreibung)}` : ''}${g.hasDraft ? ' · lokaler Entwurf vorhanden' : ''}${g.available ? '' : ' · Map-Datei fehlt noch, Platzhalter'}">
         <span class="gebiet-name">${esc(g.label)}</span>
         <span class="gebiet-meta">${esc(g.art)}${g.objectCount !== null ? ` · ${g.objectCount} Objekte` : ''}${g.hasDraft ? ' · Entwurf' : ''}${g.available ? '' : ' · Platzhalter'}</span>
       </button>`).join('');
     for (const btn of container.querySelectorAll<HTMLButtonElement>('[data-gebiet]')) {
       btn.addEventListener('click', () => {
         const id = btn.dataset.gebiet;
-        if (id && !btn.classList.contains('active')) this.host.loadBuiltin(id);
+        if (id) this.host.loadBuiltin(id);
       });
     }
   }
@@ -227,9 +235,21 @@ export class Panels {
       <div id="catalog-source"></div>
       <div class="search-row"><input type="search" id="catalog-search" placeholder="Typ suchen … (z. B. Haus, Baum)" /></div>
       <div class="chips" id="catalog-chips"></div>
+      <div class="landscape-tools">
+        <h3>Landschaft</h3>
+        <div class="btn-row">
+          <button class="btn" id="btn-tool-path">🛤 Weg malen</button>
+          <button class="btn" id="btn-tool-river">🌊 Fluss setzen</button>
+        </div>
+        <p class="hint">Punkte in der Welt klicken, <b>Enter</b> = fertig. Wege glätten das Terrain,
+        Flüsse graben ein Bett mit Wasser. Brücken stehen im Katalog (Natur/Deko).</p>
+        <div id="line-list" class="list"></div>
+      </div>
       <div id="catalog-list"></div>
       <p class="hint">Typ anklicken = Platzier-Modus. In der Welt klicken setzt das Objekt auf die Bodenhöhe.
       <b>Shift+Klick</b> setzt mehrfach, <b>R</b> dreht die Vorschau, <b>ESC</b> bricht ab.</p>`;
+    el('btn-tool-path').addEventListener('click', () => this.host.startLineTool('path'));
+    el('btn-tool-river').addEventListener('click', () => this.host.startLineTool('river'));
     el<HTMLInputElement>('catalog-search').addEventListener('input', (e) => {
       this.catalogSearch = (e.target as HTMLInputElement).value.trim().toLowerCase();
       this.refreshCatalog();
@@ -238,6 +258,34 @@ export class Panels {
 
   refreshCatalog(): void {
     const scrollTop = el('tab-catalog').scrollTop;
+    const lineList = document.getElementById('line-list');
+    if (lineList) {
+      const map = this.host.getMap();
+      const rows = [
+        ...(map.paths ?? []).map((pa) => ({
+          kind: 'path' as const, id: pa.id, name: `🛤 ${pa.name}`,
+          sub: `${pa.kind} · ${fmt(pa.width)} m breit · ${pa.points.length} Punkte`,
+        })),
+        ...(map.rivers ?? []).map((ri) => ({
+          kind: 'river' as const, id: ri.id, name: `🌊 ${ri.name}`,
+          sub: `${fmt(ri.width)} m breit · ${fmt(ri.depth)} m tief · ${ri.points.length} Punkte`,
+        })),
+      ];
+      lineList.innerHTML = rows.length === 0
+        ? '<div class="empty">Noch keine Wege/Flüsse auf dieser Map.</div>'
+        : rows.map((r) => `
+          <button class="list-row ${this.rowClass(r.kind, r.id)}" data-line-kind="${r.kind}" data-line-id="${esc(r.id)}">
+            <span class="lr-main"><span class="lr-name">${esc(r.name)}</span>
+            <span class="lr-sub">${esc(r.sub)}</span></span>
+          </button>`).join('');
+      for (const btn of lineList.querySelectorAll<HTMLButtonElement>('[data-line-id]')) {
+        btn.addEventListener('click', () => {
+          const kind = btn.dataset.lineKind as 'path' | 'river';
+          const id = btn.dataset.lineId;
+          if (id) this.host.select({ kind, id }, true);
+        });
+      }
+    }
     const source = el('catalog-source');
     const count = Object.keys(this.host.catalog).length;
     source.innerHTML = this.host.catalogSource === 'spiel'
@@ -337,7 +385,7 @@ export class Panels {
   refreshList(): void {
     const scrollTop = el('tab-objects').scrollTop;
     const map = this.host.getMap();
-    type Row = { kind: 'object' | 'npc' | 'portal'; id: string; name: string; sub: string; x: number; z: number };
+    type Row = { kind: 'object' | 'npc' | 'portal' | 'path' | 'river'; id: string; name: string; sub: string; x: number; z: number };
     const rows: Row[] = [];
     if (this.listFilter === 'all' || this.listFilter === 'object') {
       for (const o of map.objects) {
@@ -355,7 +403,19 @@ export class Panels {
     }
     if (this.listFilter === 'all' || this.listFilter === 'portal') {
       for (const p of map.portals) {
-        rows.push({ kind: 'portal', id: p.id, name: p.label || 'Portal', sub: `→ ${p.toMap} / ${p.toPortal}`, x: p.x, z: p.z });
+        rows.push({
+          kind: 'portal', id: p.id, name: p.label || 'Portal',
+          sub: p.toPoint ? `Schnellreise → ${fmt(p.toPoint.x, 0)}, ${fmt(p.toPoint.z, 0)}` : `→ ${p.toMap} / ${p.toPortal ?? ''}`,
+          x: p.x, z: p.z,
+        });
+      }
+    }
+    if (this.listFilter === 'all') {
+      for (const pa of map.paths ?? []) {
+        rows.push({ kind: 'path', id: pa.id, name: `🛤 ${pa.name}`, sub: `${pa.kind} · ${fmt(pa.width)} m`, x: pa.points[0]?.x ?? 0, z: pa.points[0]?.z ?? 0 });
+      }
+      for (const ri of map.rivers ?? []) {
+        rows.push({ kind: 'river', id: ri.id, name: `🌊 ${ri.name}`, sub: `${fmt(ri.width)} m breit · ${fmt(ri.depth)} m tief`, x: ri.points[0]?.x ?? 0, z: ri.points[0]?.z ?? 0 });
       }
     }
     const filtered = this.listSearch
@@ -430,7 +490,7 @@ export class Panels {
         <button class="list-row ${this.rowClass('portal', p.id)}" data-portal="${esc(p.id)}">
           <span class="kind-dot kind-portal"></span>
           <span class="lr-main"><span class="lr-name">${esc(p.label || 'Portal')}</span>
-          <span class="lr-sub">${esc(p.id)} → ${esc(p.toMap)} / ${esc(p.toPortal)}</span></span>
+          <span class="lr-sub">${esc(p.id)} → ${p.toPoint ? `Schnellreise ${fmt(p.toPoint.x, 0)}, ${fmt(p.toPoint.z, 0)}` : `${esc(p.toMap)} / ${esc(p.toPortal ?? '')}`}</span></span>
           <span class="lr-coord">${fmt(p.x, 0)}, ${fmt(p.z, 0)}</span>
         </button>`).join('');
     for (const btn of portalList.querySelectorAll<HTMLButtonElement>('[data-portal]')) {
@@ -526,12 +586,12 @@ export class Panels {
         ${this.multiBanner()}
         <div class="props-head"><span class="kind-dot kind-portal"></span>
           <div><div class="ph-title">${esc(p.label || 'Portal')}</div>
-          <div class="ph-sub">${esc(p.id)} → ${esc(p.toMap)} / ${esc(p.toPortal)}</div></div></div>
+          <div class="ph-sub">${esc(p.id)} → ${p.toPoint ? `Schnellreise ${fmt(p.toPoint.x, 0)}, ${fmt(p.toPoint.z, 0)}` : `${esc(p.toMap)} / ${esc(p.toPortal ?? '')}`}</div></div></div>
         <div class="notice">Das Ziel-Portal muss in der Ziel-Map wirklich existieren – man kommt <b>exakt dort</b> heraus. Für den Rückweg braucht das Ziel-Portal als Ziel wieder <b>${esc(map.id)} / ${esc(p.id)}</b>.</div>
         <div class="form-grid">
           <label class="field wide">Beschriftung<input type="text" data-field="label" value="${esc(p.label)}" /></label>
           <label class="field wide">Ziel-Map (ID)<input type="text" data-field="toMap" list="portal-map-list" value="${esc(p.toMap)}" /></label>
-          <label class="field wide">Ziel-Portal (ID in der Ziel-Map)<input type="text" data-field="toPortal" list="portal-id-list" value="${esc(p.toPortal)}" /></label>
+          <label class="field wide">Ziel-Portal (ID in der Ziel-Map)<input type="text" data-field="toPortal" list="portal-id-list" value="${esc(p.toPortal ?? '')}" /></label>
           ${numField('x', 'X (Ost +)', p.x)}${numField('z', 'Z (Süd +)', p.z)}
           ${numField('ryDeg', 'Rotation (°)', rad2deg(p.ry))}
           <label class="field wide">Eigene ID<span class="readonly">${esc(p.id)}</span></label>
@@ -553,6 +613,58 @@ export class Panels {
           this.host.updatePortal(p.id, { [field]: value.trim() } as Partial<MapPortal>);
         } else this.host.updatePortal(p.id, { [field]: num(value) } as Partial<MapPortal>);
       });
+    } else if (sel.kind === 'path') {
+      const pa = (map.paths ?? []).find((x) => x.id === sel.id);
+      if (!pa) { section.innerHTML = '<h2>Eigenschaften</h2><p class="hint">Weg nicht gefunden.</p>'; return; }
+      section.innerHTML = `
+        <div class="props-head"><span class="kind-dot kind-portal"></span>
+          <div><div class="ph-title">🛤 ${esc(pa.name)}</div>
+          <div class="ph-sub">${pa.points.length} Punkte · glättet das Terrain</div></div></div>
+        <div class="form-grid">
+          <label class="field wide">Name<input type="text" data-field="name" value="${esc(pa.name)}" /></label>
+          <label class="field">Art<select data-field="kind">
+            <option value="pflaster" ${pa.kind === 'pflaster' ? 'selected' : ''}>Pflasterstraße</option>
+            <option value="weg" ${pa.kind === 'weg' ? 'selected' : ''}>Dirt-Weg</option>
+            <option value="sandweg" ${pa.kind === 'sandweg' ? 'selected' : ''}>Sandweg</option>
+          </select></label>
+          ${numField('width', 'Breite (m)', pa.width, '0.2')}
+          <label class="field wide">ID<span class="readonly">${esc(pa.id)}</span></label>
+        </div>
+        <p class="hint">Neuen Verlauf: Weg löschen und mit „Weg malen“ neu setzen.</p>
+        ${actionButtons(false, 1)}`;
+      this.wireProps(section, (field, value) => {
+        if (field === 'name') this.host.updatePath(pa.id, { name: value });
+        else if (field === 'kind') this.host.updatePath(pa.id, { kind: value as MapPath['kind'] });
+        else if (field === 'width') this.host.updatePath(pa.id, { width: Math.max(0.8, Math.min(24, num(value))) });
+      });
+    } else if (sel.kind === 'river') {
+      const ri = (map.rivers ?? []).find((x) => x.id === sel.id);
+      if (!ri) { section.innerHTML = '<h2>Eigenschaften</h2><p class="hint">Fluss nicht gefunden.</p>'; return; }
+      section.innerHTML = `
+        <div class="props-head"><span class="kind-dot kind-npc"></span>
+          <div><div class="ph-title">🌊 ${esc(ri.name)}</div>
+          <div class="ph-sub">${ri.points.length} Punkte · gräbt ein Bett ins Terrain</div></div></div>
+        <div class="form-grid">
+          <label class="field wide">Name<input type="text" data-field="name" value="${esc(ri.name)}" /></label>
+          ${numField('width', 'Breite (m)', ri.width, '0.5')}
+          ${numField('depth', 'Tiefe (m)', ri.depth, '0.1')}
+          <label class="field wide">ID<span class="readonly">${esc(ri.id)}</span></label>
+        </div>
+        <div class="btn-row">
+          <button class="btn" data-water="-0.3">Wasser −0,3 m</button>
+          <button class="btn" data-water="0.3">Wasser +0,3 m</button>
+        </div>
+        <p class="hint">Brücke aus dem Katalog über den Fluss setzen – das Deck ist begehbar.
+        Neuen Verlauf: Fluss löschen und mit „Fluss setzen“ neu legen.</p>
+        ${actionButtons(false, 1)}`;
+      this.wireProps(section, (field, value) => {
+        if (field === 'name') this.host.updateRiver(ri.id, { name: value });
+        else if (field === 'width') this.host.updateRiver(ri.id, { width: Math.max(1.5, Math.min(36, num(value))) });
+        else if (field === 'depth') this.host.updateRiver(ri.id, { depth: Math.max(0.3, Math.min(6, num(value))) });
+      });
+      for (const btn of section.querySelectorAll<HTMLButtonElement>('[data-water]')) {
+        btn.addEventListener('click', () => this.host.shiftRiverWater(ri.id, Number(btn.dataset.water)));
+      }
     } else {
       section.innerHTML = `
         <div class="props-head"><span class="kind-dot kind-spawn"></span>
@@ -637,6 +749,12 @@ export class Panels {
           <button data-flatten="${i}" title="Zone löschen">✕</button></div>`).join('')}
       </div>
       <div class="btn-row"><button class="btn" id="btn-flatten-add">Zone in Bildmitte (r = 30 m)</button></div>
+      <h3 style="margin-top:16px">Flora (Gras, Büsche, Blumen)</h3>
+      <p class="hint">Automatische Streuung im Spiel: dichter im Wald, Schilf am Fluss, nichts auf Wegen.
+      Einzelne Büsche/Bäume/Blumen setzt du über den Katalog.</p>
+      <div class="form-grid">
+        ${numField('floraDensity', 'Dichte (0 = aus, 1 = normal, 2 = üppig)', map.flora?.density ?? 1, '0.1', 'data-flora')}
+      </div>
       <div class="btn-row"><button class="btn btn-danger" id="btn-discard-draft">Entwurf dieser Map verwerfen</button></div>`;
     for (const input of section.querySelectorAll<HTMLInputElement | HTMLSelectElement>('[data-map]')) {
       input.addEventListener('change', () => {
@@ -654,6 +772,10 @@ export class Panels {
         else if (field === 'heightScale') this.host.updateTerrain({ heightScale: Math.max(0, num(input.value)) });
       });
     }
+    section.querySelector('[data-flora="floraDensity"]')?.addEventListener('change', (e) => {
+      const v = num((e.target as HTMLInputElement).value);
+      this.host.updateFlora(Math.max(0, Math.min(2, v)));
+    });
     el('btn-seed').addEventListener('click', () => this.host.randomizeSeed());
     el('btn-ground-all').addEventListener('click', () => this.host.groundAllObjects());
     el('btn-flatten-add').addEventListener('click', () => this.host.addFlattenZone());

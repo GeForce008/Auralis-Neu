@@ -315,3 +315,115 @@ export function disposeFigure(group: THREE.Group): void {
     }
   });
 }
+
+// ---------- Fauna (v0.4.0): Reh, Hase, Vogel, Schmetterling ----------
+
+export interface WingedCreature extends Creature {
+  wingL: THREE.Group; wingR: THREE.Group;
+}
+
+export function makeDeer(): Creature {
+  const group = new THREE.Group();
+  const body = new THREE.Group();
+  group.add(body);
+  const fell = 0x8a6844, hell = 0xc9a877;
+  body.add(mergedMesh([
+    sph(0.46, fell, 0, 1.02, -0.05, 0.82, 0.88, 1.4),             // Leib
+    sph(0.34, hell, 0, 0.92, -0.5, 0.8, 0.8, 0.9),                // Hinterteil hell
+    cyl(0.14, 0.2, 0.72, fell, 0, 1.42, 0.52, 0.65),              // Hals
+    sph(0.21, fell, 0, 1.78, 0.78, 0.85, 0.95, 1.25),             // Kopf
+    cone(0.11, 0.34, hell, 0, 1.7, 1.05, Math.PI / 2 + 0.2),      // Schnauze
+    sph(0.045, 0x1c1611, -0.13, 1.86, 0.88),                      // Augen
+    sph(0.045, 0x1c1611, 0.13, 1.86, 0.88),
+    cone(0.09, 0.3, fell, -0.2, 1.98, 0.62, 0, 0.55),             // Ohren
+    cone(0.09, 0.3, fell, 0.2, 1.98, 0.62, 0, -0.55),
+    // Geweih (zwei Stangen mit Sprossen)
+    cyl(0.03, 0.045, 0.85, 0xd8cdb4, -0.16, 2.32, 0.6, -0.35, 0.3),
+    cyl(0.03, 0.045, 0.85, 0xd8cdb4, 0.16, 2.32, 0.6, -0.35, -0.3),
+    cyl(0.02, 0.03, 0.4, 0xd8cdb4, -0.3, 2.45, 0.72, 0.5, 0.7),
+    cyl(0.02, 0.03, 0.4, 0xd8cdb4, 0.3, 2.45, 0.72, 0.5, -0.7),
+    cone(0.13, 0.42, hell, 0, 1.12, -0.78, -0.7),                 // Wedel
+    cyl(0.055, 0.04, 0.95, fell, -0.24, 0.48, 0.42),              // Beine
+    cyl(0.055, 0.04, 0.95, fell, 0.24, 0.48, 0.42),
+    cyl(0.06, 0.04, 0.95, fell, -0.26, 0.48, -0.5),
+    cyl(0.06, 0.04, 0.95, fell, 0.26, 0.48, -0.5),
+  ]));
+  return { group, body, phase: Math.random() * 6 };
+}
+
+export function makeRabbit(): Creature {
+  const group = new THREE.Group();
+  const body = new THREE.Group();
+  group.add(body);
+  const fell = 0x9a8a76;
+  body.add(mergedMesh([
+    sph(0.26, fell, 0, 0.3, -0.05, 0.9, 0.95, 1.25),
+    sph(0.17, fell, 0, 0.48, 0.3),
+    cone(0.06, 0.42, fell, -0.09, 0.85, 0.24, -0.18, 0.14),       // Ohren
+    cone(0.06, 0.42, fell, 0.09, 0.85, 0.24, -0.18, -0.14),
+    cone(0.035, 0.3, 0xd8a8a8, -0.09, 0.84, 0.27, -0.18, 0.14),
+    cone(0.035, 0.3, 0xd8a8a8, 0.09, 0.84, 0.27, -0.18, -0.14),
+    sph(0.035, 0x1c1611, -0.1, 0.52, 0.42),
+    sph(0.035, 0x1c1611, 0.1, 0.52, 0.42),
+    sph(0.11, 0xf2ecdf, 0, 0.36, -0.38),                          // Blume
+    sph(0.13, fell, -0.18, 0.14, -0.22, 0.7, 0.6, 1.5),           // Hinterläufe
+    sph(0.13, fell, 0.18, 0.14, -0.22, 0.7, 0.6, 1.5),
+    cyl(0.04, 0.035, 0.26, fell, -0.11, 0.13, 0.24),
+    cyl(0.04, 0.035, 0.26, fell, 0.11, 0.13, 0.24),
+  ]));
+  return { group, body, phase: Math.random() * 6 };
+}
+
+export function makeBird(farbe = 0x4a5a6a, bauch = 0xe8e2d4): WingedCreature {
+  const group = new THREE.Group();
+  const body = new THREE.Group();
+  group.add(body);
+  body.add(mergedMesh([
+    sph(0.17, farbe, 0, 0, 0, 0.85, 0.8, 1.45),
+    sph(0.13, bauch, 0, -0.06, 0.08, 0.8, 0.7, 1.2),
+    sph(0.11, farbe, 0, 0.1, 0.3),
+    cone(0.045, 0.22, 0xe8a33d, 0, 0.08, 0.5, Math.PI / 2),
+    sph(0.03, 0x1c1611, -0.08, 0.14, 0.36),
+    sph(0.03, 0x1c1611, 0.08, 0.14, 0.36),
+    box(0.2, 0.03, 0.34, farbe, 0, 0.02, -0.38, 0.25),            // Schwanz
+  ]));
+  const wingGeo = (sx: number): THREE.Mesh => mergedMesh([
+    box(0.62, 0.025, 0.3, farbe, sx * 0.36, 0, -0.02, 0, sx * 0.18),
+    box(0.4, 0.02, 0.2, farbe, sx * 0.78, 0, -0.14, 0, sx * 0.35),
+  ]);
+  const wingL = new THREE.Group(); wingL.position.set(-0.1, 0.08, 0.05);
+  wingL.add(wingGeo(-1)); body.add(wingL);
+  const wingR = new THREE.Group(); wingR.position.set(0.1, 0.08, 0.05);
+  wingR.add(wingGeo(1)); body.add(wingR);
+  return { group, body, phase: Math.random() * 6, wingL, wingR };
+}
+
+export function makeButterfly(farbe = 0xe8a33d): WingedCreature {
+  const group = new THREE.Group();
+  const body = new THREE.Group();
+  group.add(body);
+  body.add(mergedMesh([
+    cyl(0.025, 0.035, 0.3, 0x2e2a26, 0, 0, 0, Math.PI / 2),
+    sph(0.045, 0x2e2a26, 0, 0.02, 0.18),
+  ]));
+  const wing = (sx: number): THREE.Group => {
+    const g = new THREE.Group();
+    g.add(mergedMesh([
+      sph(0.16, farbe, sx * 0.17, 0.02, 0.06, 1.15, 0.12, 0.85),
+      sph(0.12, farbe, sx * 0.14, 0.01, -0.13, 1.05, 0.12, 0.8),
+      sph(0.045, 0x2e2a26, sx * 0.24, 0.045, 0.1, 1, 0.3, 1),
+    ]));
+    body.add(g);
+    return g;
+  };
+  return { group, body, phase: Math.random() * 6, wingL: wing(-1), wingR: wing(1) };
+}
+
+/** Flügelschlag: Vögel ruhig gleitend, Schmetterlinge schnell. */
+export function animateWings(c: WingedCreature, dt: number, schnell = false): void {
+  c.phase += dt * (schnell ? 26 : 9);
+  const flap = Math.sin(c.phase) * (schnell ? 1.05 : 0.75);
+  c.wingL.rotation.z = flap;
+  c.wingR.rotation.z = -flap;
+  c.body.position.y = Math.sin(c.phase * (schnell ? 0.5 : 1)) * (schnell ? 0.08 : 0.05);
+}

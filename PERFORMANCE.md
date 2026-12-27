@@ -7,8 +7,18 @@ Auralis Neu wird von Anfang an auf Performance gebaut, nicht nachträglich „op
 1. **Keine Auto-Qualität.** Die Option existiert nicht. Kein heimliches Herunterschalten von Auflösung, Schatten oder Sichtweite.
 2. **Schärfe immer voll.** Native Auflösung, WebGL als fester Standard.
 3. **Texturen immer 1024 × 1024, nie 512.** Speicher wird über echtes Ausladen gelöst, nicht über kleinere Texturen.
-4. **Echtes Ausladen:** Ferne 96-m-Zellen geben Geometrie, Instanzen und Kollision frei – unsichtbar schalten zählt nicht. Der Ressourcenzähler muss es beweisen.
+4. **Echtes Ausladen:** Ferne 192-m-Zellen geben Geometrie, Instanzen und Kollision frei – unsichtbar schalten zählt nicht. Der Ressourcenzähler muss es beweisen.
 5. **Erst messen, dann optimieren.** Jede Änderung, die „schneller“ sein soll, braucht eine Zahl vorher/nachher aus dem PERF-Overlay.
+
+## Stand v0.4.0 (Eine Welt, 1792 m)
+
+192-m-Zellen, Sichtweite 205 m, Terrain in 4×4 Kacheln (Frustum-Culling),
+Flora in dieselben Zell-/Material-Buckets gemergt, NPCs < 105 m,
+Portale < 160 m, Namensschilder < 55 m. Playwright/VM (SwiftShader):
+Draw Calls Stadt-Spawn 136, Marktplatz 102, Waldweg 115, Eichenwald
+93–151 (je Blick/NPCs), Salzbucht 79–123, Keller 35; Dreiecke Stadt
+~0,6 Mio., Wald bis ~1,3 Mio.; 33 Texturen, VRAM-Schätzung 43,9 MB.
+VM-FPS ist kein GPU-Maß – echte FPS nur auf Ronnys PC.
 
 ## Budgets (Stufe 1)
 

@@ -1,18 +1,19 @@
 // Auralis Neu – Chunking: Welt in 96-m-Zellen, statische Objekte pro
 // Zelle+Material zu EINER gemergten Geometrie (Vertex-Colors = Tint).
 // Dadurch kostet die ganze Stadt nur wenige Dutzend Draw Calls statt
-// hunderte Einzelobjekte. Zellen weiter als 320 m werden ausgeblendet.
+// hunderte Einzelobjekte. Zellen weiter als 240 m werden ausgeblendet (Nebel deckt den Übergang).
 // Objekt-y ist ein Offset über dem Terrain (0 = steht auf dem Boden).
 
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { buildGeometry } from './catalog';
+import { floraSpots, pathGeometry, pathMaterialKey, riverWaterGeometry } from './landscape';
 import type { GameMap } from './mapformat';
 import type { Terrain } from './terrain';
 import type { ResourceLoader } from './loader';
 
-export const CELL_SIZE = 96;
-export const VIEW_DISTANCE = 320;
+export const CELL_SIZE = 192;
+export const VIEW_DISTANCE = 205;
 
 interface Cell {
   key: string;
@@ -27,6 +28,8 @@ export class ChunkManager {
   private loader: ResourceLoader;
   objectCount = 0;
   mergedMeshCount = 0;
+  floraCount = 0;
+  private extraMeshes: THREE.Mesh[] = [];
 
   constructor(loader: ResourceLoader) {
     this.loader = loader;
@@ -68,6 +71,41 @@ export class ChunkManager {
       this.objectCount++;
     }
 
+    // Flora-Streuung (Gras/Büsche/Blumen/Farn/Schilf/Pilze) in dieselben
+    // Zellen mergen – tausende Halme, aber keine Extra-Draw-Calls.
+    const floraKinds: Record<string, string> = {
+      gras: 'gras-bueschel', busch: 'busch', blumen: 'blumenwiese',
+      farn: 'farn', schilf: 'schilf', pilze: 'pilze',
+    };
+    for (const spot of floraSpots(map, terrain)) {
+      const cx = Math.floor((spot.x + map.size / 2) / CELL_SIZE);
+      const cz = Math.floor((spot.z + map.size / 2) / CELL_SIZE);
+      const key = `${cx},${cz}`;
+      if (!buckets.has(key)) {
+        buckets.set(key, new Map());
+        centers.set(key, new THREE.Vector3(
+          -map.size / 2 + (cx + 0.5) * CELL_SIZE, 0,
+          -map.size / 2 + (cz + 0.5) * CELL_SIZE));
+      }
+      e.set(0, spot.ry, 0); q.setFromEuler(e);
+      v.set(spot.x, spot.y - 0.04, spot.z); sc.setScalar(spot.scale);
+      m.compose(v, q, sc);
+      const byMat = buckets.get(key)!;
+      for (const part of buildGeometry(floraKinds[spot.kind])) {
+        const clone = part.geometry.clone().applyMatrix4(m);
+        // Farbvariation pro Büschel über Vertex-Colors
+        const colAttr = clone.attributes.color as THREE.BufferAttribute;
+        for (let i = 0; i < colAttr.count; i++) {
+          colAttr.setXYZ(i, colAttr.getX(i) * spot.tint,
+            colAttr.getY(i) * spot.tint, colAttr.getZ(i) * spot.tint);
+        }
+        const arr = byMat.get(part.materialKey) ?? [];
+        arr.push(clone);
+        byMat.set(part.materialKey, arr);
+      }
+      this.floraCount++;
+    }
+
     for (const [key, byMat] of buckets) {
       const cell: Cell = { key, center: centers.get(key)!, meshes: [], visible: true };
       for (const [matKey, geos] of byMat) {
@@ -76,7 +114,7 @@ export class ChunkManager {
         if (!merged) throw new Error(`Merge fehlgeschlagen: Zelle ${key}, Material ${matKey}`);
         merged.computeBoundingSphere();
         const mesh = new THREE.Mesh(merged, this.loader.material(matKey));
-        mesh.castShadow = matKey !== 'emissive';
+        mesh.castShadow = matKey !== 'emissive' && matKey !== 'flora';
         mesh.receiveShadow = true;
         mesh.name = `chunk-${key}-${matKey}`;
         cell.meshes.push(mesh);
@@ -84,6 +122,28 @@ export class ChunkManager {
         this.mergedMeshCount++;
       }
       this.cells.set(key, cell);
+    }
+
+    // Wege: Bänder auf dem Terrain (Pflaster/Dirt/Sand), je Weg 1 Mesh.
+    for (const path of map.paths ?? []) {
+      const mesh = new THREE.Mesh(
+        pathGeometry(path, terrain), this.loader.material(pathMaterialKey(path)));
+      mesh.receiveShadow = true;
+      mesh.name = `weg-${path.id}`;
+      mesh.renderOrder = 1;
+      this.group.add(mesh);
+      this.extraMeshes.push(mesh);
+      this.mergedMeshCount++;
+    }
+    // Flüsse: animierte Wasserfläche (Shader, Zeit via loader.timeUniform).
+    for (const river of map.rivers ?? []) {
+      const mesh = new THREE.Mesh(
+        riverWaterGeometry(river, terrain), this.loader.material('wasser'));
+      mesh.name = `fluss-${river.id}`;
+      mesh.renderOrder = 2;
+      this.group.add(mesh);
+      this.extraMeshes.push(mesh);
+      this.mergedMeshCount++;
     }
   }
 
@@ -116,9 +176,16 @@ export class ChunkManager {
         n++;
       }
     }
+    for (const mesh of this.extraMeshes) {
+      mesh.geometry.dispose();
+      this.group.remove(mesh);
+      n++;
+    }
+    this.extraMeshes = [];
     if (n > 0) this.loader.noteGeometryDisposed(n);
     this.cells.clear();
     this.objectCount = 0;
     this.mergedMeshCount = 0;
+    this.floraCount = 0;
   }
 }

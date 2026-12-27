@@ -1,6 +1,6 @@
 # Editor – Bedienung (Stufe 2)
 
-**Neu in Stufe 2:** Gebiete-Liste links oben (Grauwacht/Eichenwald/Salzbucht/Keller, Klick lädt die Map), Mehrfachauswahl mit Strg/Shift+Klick und Strg+A (gemeinsam ziehen, Entf, R, Pfeiltasten), Kopieren/Einfügen Strg+C/V (auch mapübergreifend), Snap-Stufen 4/2/1/0,25 m/aus (Taste G), Kategorie-Filter im Katalog, Autosave-Status mit Uhrzeit und Objektzahl.
+**Neu in v0.4.0:** Eine Welt + Dungeon links oben (Grauwacht/Eichenwald/Salzbucht sind Regionen in einer Map, Klick fliegt dorthin; Keller lädt als Dungeon). Landschaft-Werkzeuge im Katalog-Tab: „Weg malen“ und „Fluss setzen“ (Punkte klicken, Enter/Doppelklick fertig, ESC abbricht), Weg-Art/Breite und Fluss-Breite/Tiefe/Wasserhöhe in den Eigenschaften, Flora-Dichte in den Map-Einstellungen, Bäume/Büsche/Gras/Schilf/Farn/Blumen einzeln im Katalog. Weiterhin: Mehrfachauswahl, Kopieren/Einfügen, Snap-Stufen, Kategorie-Filter, Autosave-Status.
 
 Der Editor ist Ronnys Mapping-Werkzeug: Welt bauen, ohne Code anzufassen. Er arbeitet auf denselben Map-Dateien wie das Spiel (`src/maps/*.json`, Format v1) und demselben Objekt-Katalog – was du im Editor siehst, steht so im Spiel.
 

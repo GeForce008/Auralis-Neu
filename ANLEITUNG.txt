@@ -1,18 +1,21 @@
 AURALIS NEU – ANLEITUNG FUER RONNY
 ==================================
 
-Das ist der komplette Neustart von Auralis. Stufe 2 heisst:
-baubare Welt mit vier Gebieten (Grauwacht, Eichenwald,
-Salzbucht, Keller) – noch kein fertiges Spiel, kein Server,
-kein Multiplayer. Ehrlich gesagt, damit du weisst, was du
-vor dir hast.
+Das ist der komplette Neustart von Auralis. v0.4.0 heisst:
+EINE grosse Welt (Grauwacht, Eichenwald, Salzbucht in einer
+Map, Keller als Dungeon) – noch kein fertiges Spiel, kein
+Server, kein Multiplayer. Ehrlich gesagt, damit du weisst,
+was du vor dir hast.
 
-NEU IN STUFE 2:
-- Taste M: Gebiete-Menue (Reisen nach Eichenwald/Salzbucht)
-- ESC-Menue: Tageszeit + Wetter einstellen, Lautstaerke
-- Taste N: Zeit vorspulen, Sound nur im Spiel
-- Editor: Gebiete-Liste links, Strg+Klick Mehrfachauswahl,
-  Strg+C/V kopieren/einfuegen, Snap-Stufen mit Taste G
+NEU IN v0.4.0:
+- Eine Welt: von Grauwacht zu Fuss in den Eichenwald oder
+  zur Salzbucht laufen, Wege + Fluss Salzach mit Bruecken
+- Taste M: Gebiete-Menue (Reisepunkte in derselben Welt)
+- Maus wird im Spiel gefangen (Klick faengt sie),
+  F7 = Maus frei/fangen, ESC-Menue gibt sie frei
+- Bildschaerfe in Bewegung gefixt (kein Schwimmen mehr)
+- Editor: Weg malen + Fluss setzen (Punkte klicken,
+  Enter = fertig), Flora-Dichte, neue Baeume/Buesche
 
 
 1) STARTEN
@@ -47,7 +50,8 @@ Editor: die Editor-Seite (editor.html) – Adresse steht
 --------------------
 
 - Laufen:            W A S D (oder Pfeiltasten)
-- Kamera drehen:     Maus bewegen (ggf. Maustaste halten)
+- Kamera drehen:     Maus bewegen (Maus ist gefangen;
+                     F7 = Maus frei/fangen, Klick faengt)
 - Zoomen:            Mausrad
 - Interagieren:      E (NPC ansprechen, Portal benutzen)
 - Angreifen:         Mausklick / angezeigte Taste im Spiel
@@ -167,8 +171,8 @@ suchen. Screenshot + Log + zwei Saetze – fertig.
 - Das alte Auralis laeuft unveraendert weiter. Hier wird
   nichts ueberschrieben und nichts umgestellt, bis du
   es entscheidest.
-- Es gibt noch kein GitHub fuer Auralis Neu. Das kommt
-  erst, wenn du es sagst.
+- GitHub: GeForce008/Auralis-Neu, Spiel/Editor laufen
+  ueber GitHub Pages (Adressen oben).
 - Kein Fake-Multiplayer: Was du siehst, ist ehrlich
   lokales Spiel. Andere Spieler gibt es erst mit echtem
   Server (spaetere Stufe).
