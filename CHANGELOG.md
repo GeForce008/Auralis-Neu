@@ -2,6 +2,13 @@
 
 Alle nennenswerten Änderungen, neueste zuerst. Format: Version – Datum – Stufe. Jeder Eintrag sagt ehrlich, was drin ist und was noch offen ist. Einzelne Bugfixes stehen zusätzlich in [HOTFIXES.md](HOTFIXES.md).
 
+## v0.8.0 – Editor-Übersicht + Hotfix Audio/Wasser (2026-12-27)
+
+- AudioParam-NaN-Bug behoben (Arpeggio-Index außerhalb des Arrays,
+  siehe HOTFIXES HF-3), finite-Guards im Sound-System.
+- Wasser-Reflexion bei Dämmerung/Nebel gedämpft, Felsbrocken heller.
+- Editor: Tabs Objekte/Landschaft/Liste/NPC klar getrennt, Kategorie-Chips mit Anzahl, Favoriten + Zuletzt benutzt, kompakte Kacheln; Landschaft (Wege/Fluss/Bodenpinsel/Flora) eigener Tab.
+
 ## v0.7.0 – Überraschungs-Paket (2026-12-27)
 
 Ronnys Auftrag: Editor-QoL, Grafik, Sounddesign, Ambiente, Menü,

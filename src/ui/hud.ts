@@ -1,4 +1,4 @@
-// Auralis Neu – UI (deutsch, v0.7.0): Hauptmenü, HUD mit Kompass,
+// Auralis Neu – UI (deutsch, v0.8.0): Hauptmenü, HUD mit Kompass,
 // Quest-Tracker klein links, Minimap, große Karte (M, Canvas),
 // Einstellungen im ESC-Menü, Questlog (J), Inventar, Ladebildschirm
 // mit Tipps, Perf-Overlay, Debug-Log, Dialog, Admin, Tag/Nacht + Wetter.
@@ -7,7 +7,7 @@
 import { logLines, onLog } from '../engine/log';
 import type { WetterArt, ZeitPreset } from '../engine/wetter';
 
-export const SPIEL_VERSION = '0.7.0';
+export const SPIEL_VERSION = '0.8.0';
 
 export interface GebietInfo {
   id: string;

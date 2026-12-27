@@ -1130,12 +1130,12 @@ export const CATALOG: Record<string, CatalogEntry> = {
       const p = new Parts();
       const g = new THREE.IcosahedronGeometry(1.55, 0);
       g.scale(1.15, 0.78, 0.95);
-      p.add(scaleUv(g, 1.6, 1.6), 'stone', 0x8d8a84, 0, 0.95, 0, { ry: 0.6 });
+      p.add(scaleUv(g, 1.6, 1.6), 'stone', 0xcfccc2, 0, 0.95, 0, { ry: 0.6 });
       const g2 = new THREE.IcosahedronGeometry(0.85, 0);
       g2.scale(1, 0.75, 1.1);
-      p.add(scaleUv(g2, 1, 1), 'stone', 0x9b978f, 1.35, 0.45, 0.55, { ry: 2.1 });
+      p.add(scaleUv(g2, 1, 1), 'stone', 0xdbd7cc, 1.35, 0.45, 0.55, { ry: 2.1 });
       const g3 = new THREE.IcosahedronGeometry(0.55, 0);
-      p.add(g3, 'stone', 0x7f7c76, -1.25, 0.3, 0.8, { ry: 1.2 });
+      p.add(g3, 'stone', 0xbdb9ae, -1.25, 0.3, 0.8, { ry: 1.2 });
       return p.list;
     },
   },

@@ -119,8 +119,11 @@ function el<T extends HTMLElement>(id: string): T {
 
 export class Panels {
   private catalogSearch = '';
-  /** Aktiver Kategorie-Filter im Katalog ('' = alle). */
-  private catalogCategory = '';
+  /** Aktiver Kategorie-Filter ('fav'/'recent' = Favoriten/Zuletzt, '' = alle).
+   *  Standard Gebäude statt Alle – kein stundenlanges Scrollen (Ronny). */
+  private catalogCategory = 'Gebäude';
+  private catalogFavs = new Set<string>(JSON.parse(localStorage.getItem('auralis-editor-favs') ?? '[]') as string[]);
+  private catalogRecent: string[] = JSON.parse(localStorage.getItem('auralis-editor-recent') ?? '[]') as string[];
   private listSearch = '';
   private listFilter: 'all' | 'object' | 'npc' | 'portal' = 'all';
   private toastTimer: number | undefined;
@@ -137,6 +140,7 @@ export class Panels {
     this.buildMinimap();
     this.buildDayPreview();
     this.buildCatalogTab();
+    this.buildLandscapeTab();
     this.buildObjectsTab();
     this.buildActorsTab();
     this.wireTopbar();
@@ -476,8 +480,21 @@ export class Panels {
       <div id="catalog-source"></div>
       <div class="search-row"><input type="search" id="catalog-search" placeholder="Typ suchen … (z. B. Haus, Baum)" /></div>
       <div class="chips" id="catalog-chips"></div>
+      <div id="catalog-list"></div>
+      <p class="hint">Typ anklicken = Platzier-Modus. In der Welt klicken setzt das Objekt auf die Bodenhöhe.
+      <b>Shift+Klick</b> setzt mehrfach, <b>R</b> dreht die Vorschau, <b>ESC</b> bricht ab.</p>`;
+    el<HTMLInputElement>('catalog-search').addEventListener('input', (e) => {
+      this.catalogSearch = (e.target as HTMLInputElement).value.trim().toLowerCase();
+      this.refreshCatalog();
+    });
+  }
+
+  // ---------------------------------------------------------------- Landschaft (eigener Tab)
+  private buildLandscapeTab(): void {
+    const tab = el('tab-landscape');
+    tab.innerHTML = `
       <div class="landscape-tools">
-        <h3>Landschaft</h3>
+        <h3>Wege &amp; Flüsse</h3>
         <div class="btn-row">
           <button class="btn" id="btn-tool-path">🛤 Weg malen</button>
           <button class="btn" id="btn-tool-river">🌊 Fluss setzen</button>
@@ -499,9 +516,16 @@ export class Panels {
         </div>
         <div id="line-list" class="list"></div>
       </div>
-      <div id="catalog-list"></div>
-      <p class="hint">Typ anklicken = Platzier-Modus. In der Welt klicken setzt das Objekt auf die Bodenhöhe.
-      <b>Shift+Klick</b> setzt mehrfach, <b>R</b> dreht die Vorschau, <b>ESC</b> bricht ab.</p>`;
+      <div class="landscape-tools">
+        <h3>Flora</h3>
+        <p class="hint">Automatische Flora (Gras, Büsche, Blumen) auf der ganzen Map.
+        Einzelne Bäume/Büsche setzt du im Objekte-Tab unter „Natur“.</p>
+        <div class="btn-row">
+          <label>Dichte <input type="range" id="flora-range" min="0" max="2" step="0.1" value="1" /></label>
+          <span id="flora-wert">1,0</span>
+        </div>
+      </div>
+      <p class="hint">Terrain-Höhe/Seed stellst du rechts unter „Map-Einstellungen“ ein.</p>`;
     el('btn-tool-path').addEventListener('click', () => this.host.startLineTool('path'));
     el('btn-tool-river').addEventListener('click', () => this.host.startLineTool('river'));
     el('btn-tool-paint').addEventListener('click', () => {
@@ -509,11 +533,13 @@ export class Panels {
       const r = Number(el<HTMLSelectElement>('paint-radius').value) || 16;
       this.host.startGroundPaint(kind, r);
     });
-    el<HTMLInputElement>('catalog-search').addEventListener('input', (e) => {
-      this.catalogSearch = (e.target as HTMLInputElement).value.trim().toLowerCase();
-      this.refreshCatalog();
+    el<HTMLInputElement>('flora-range').addEventListener('input', (e) => {
+      const v = Number((e.target as HTMLInputElement).value);
+      el('flora-wert').textContent = fmt(v);
+      this.host.updateFlora(Math.max(0, Math.min(2, v)));
     });
   }
+
 
   refreshCatalog(): void {
     const scrollTop = el('tab-catalog').scrollTop;
@@ -551,14 +577,27 @@ export class Panels {
       ? `<div class="notice ok">Spiel-Katalog geladen (${count} Typen).</div>`
       : `<div class="notice">Fallback-Katalog aktiv (${count} Typen) – <code>src/world/catalog.ts</code> vom Spiel-Strang fehlt noch. Platzieren geht trotzdem, die Map bleibt gültig.</div>`;
 
-    // Kategorie-Filter-Chips (wirken zusammen mit der Suche).
-    const categories = [...new Set(Object.values(this.host.catalog).map((e) => e.kategorie))].sort();
-    if (this.catalogCategory && !categories.includes(this.catalogCategory)) this.catalogCategory = '';
+    // Kategorie-Chips mit Icon + Anzahl, Favoriten/Zuletzt vorn (Ronny:
+    // Übersicht statt stundenlang scrollen). Suche wirkt zusätzlich.
+    const ICONS: Record<string, string> = {
+      fav: '★ Favoriten', recent: '↺ Zuletzt', '': 'Alle',
+      'Gebäude': '🏠 Gebäude', Natur: '🌲 Natur', Hafen: '⚓ Hafen',
+      Ruinen: '🏛 Ruinen', Deko: '🪑 Deko', Befestigung: '🧱 Befestigung',
+    };
+    const counts = new Map<string, number>();
+    for (const e of Object.values(this.host.catalog)) counts.set(e.kategorie, (counts.get(e.kategorie) ?? 0) + 1);
+    const categories = [...counts.keys()].sort();
+    if (this.catalogCategory && !['fav', 'recent'].includes(this.catalogCategory)
+      && !categories.includes(this.catalogCategory)) this.catalogCategory = 'Gebäude';
     const chips = el('catalog-chips');
-    chips.innerHTML = ['', ...categories].map((cat) => `
-      <button class="chip ${this.catalogCategory === cat ? 'active' : ''}" data-category="${esc(cat)}">
-        ${cat === '' ? 'Alle' : esc(cat)}
-      </button>`).join('');
+    chips.innerHTML = ['fav', 'recent', ...categories, ''].map((cat) => {
+      const n = cat === 'fav' ? this.catalogFavs.size
+        : cat === 'recent' ? this.catalogRecent.length
+        : cat === '' ? count : (counts.get(cat) ?? 0);
+      return `<button class="chip ${this.catalogCategory === cat ? 'active' : ''}" data-category="${esc(cat)}">
+        ${ICONS[cat] ?? esc(cat)} <span class="chip-n">${n}</span>
+      </button>`;
+    }).join('');
     for (const btn of chips.querySelectorAll<HTMLButtonElement>('[data-category]')) {
       btn.addEventListener('click', () => {
         this.catalogCategory = btn.dataset.category ?? '';
@@ -569,7 +608,10 @@ export class Panels {
     const placing = this.host.placementLabel();
     const byCategory = new Map<string, [string, Catalog[string]][]>();
     for (const [type, entry] of Object.entries(this.host.catalog)) {
-      if (this.catalogCategory && entry.kategorie !== this.catalogCategory) continue;
+      if (this.catalogCategory === 'fav' && !this.catalogFavs.has(type)) continue;
+      if (this.catalogCategory === 'recent' && !this.catalogRecent.includes(type)) continue;
+      if (this.catalogCategory && !['fav', 'recent'].includes(this.catalogCategory)
+        && entry.kategorie !== this.catalogCategory) continue;
       if (this.catalogSearch) {
         const hay = `${type} ${entry.name} ${entry.kategorie}`.toLowerCase();
         if (!hay.includes(this.catalogSearch)) continue;
@@ -583,23 +625,41 @@ export class Panels {
       container.innerHTML = '<div class="empty">Kein Typ gefunden.</div>';
       return;
     }
+    if (this.catalogCategory === 'recent') {
+      for (const items of byCategory.values()) {
+        items.sort((a, b) => this.catalogRecent.indexOf(a[0]) - this.catalogRecent.indexOf(b[0]));
+      }
+    }
     container.innerHTML = [...byCategory.entries()].map(([cat, items]) => `
       <div class="catalog-cat">
         <h3>${esc(cat)} <span>${items.length}</span></h3>
         <div class="catalog-grid">
           ${items.map(([type, entry]) => `
             <button class="catalog-item ${placing === type ? 'active' : ''}" data-type="${esc(type)}"
-              title="${esc(entry.name)} platzieren">
-              <span class="ci-name">${esc(entry.name)}</span>
-              <span class="ci-meta">Ø ${fmt(entry.radius * 2)} m · Höhe ${fmt(entry.hoehe)} m</span>
-              <span class="ci-type">${esc(type)}</span>
+              title="${esc(entry.name)} platzieren · Ø ${fmt(entry.radius * 2)} m · Höhe ${fmt(entry.hoehe)} m">
+              <span class="ci-icon">${({ 'Gebäude': '🏠', Natur: '🌲', Hafen: '⚓', Ruinen: '🏛', Deko: '🪑', Befestigung: '🧱' } as Record<string, string>)[cat] ?? '📦'}</span>
+              <span class="ci-main"><span class="ci-name">${esc(entry.name)}</span>
+              <span class="ci-meta">Ø ${fmt(entry.radius * 2)} m · ${fmt(entry.hoehe)} m</span></span>
+              <span class="ci-fav ${this.catalogFavs.has(type) ? 'on' : ''}" data-fav="${esc(type)}" title="Favorit an/aus">${this.catalogFavs.has(type) ? '★' : '☆'}</span>
             </button>`).join('')}
         </div>
       </div>`).join('');
     for (const btn of container.querySelectorAll<HTMLButtonElement>('.catalog-item')) {
-      btn.addEventListener('click', () => {
+      btn.addEventListener('click', (e) => {
+        const fav = (e.target as HTMLElement).closest<HTMLElement>('[data-fav]');
+        if (fav?.dataset.fav) {
+          const t = fav.dataset.fav;
+          if (this.catalogFavs.has(t)) this.catalogFavs.delete(t); else this.catalogFavs.add(t);
+          localStorage.setItem('auralis-editor-favs', JSON.stringify([...this.catalogFavs]));
+          this.refreshCatalog();
+          return;
+        }
         const type = btn.dataset.type;
-        if (type) this.host.startPlacement(type);
+        if (type) {
+          this.catalogRecent = [type, ...this.catalogRecent.filter((t) => t !== type)].slice(0, 12);
+          localStorage.setItem('auralis-editor-recent', JSON.stringify(this.catalogRecent));
+          this.host.startPlacement(type);
+        }
       });
     }
     el('tab-catalog').scrollTop = scrollTop;

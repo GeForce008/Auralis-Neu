@@ -360,3 +360,11 @@ input[type="range"] { accent-color: var(--accent); width: 100%; cursor: pointer;
 .shortcut-table { border-collapse: collapse; width: 100%; font-size: 13px; color: var(--muted); }
 .shortcut-table td { padding: 4px 8px 4px 0; vertical-align: top; line-height: 1.45; }
 .shortcut-table td:first-child { white-space: nowrap; color: var(--text); width: 38%; }
+.chip-n { opacity: .65; font-size: 11px; }
+.catalog-item { display: flex; align-items: center; gap: 8px; text-align: left; padding: 7px 9px; }
+.catalog-item .ci-icon { font-size: 19px; flex: none; }
+.catalog-item .ci-main { flex: 1; min-width: 0; }
+.catalog-item .ci-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.catalog-item .ci-fav { flex: none; font-size: 16px; color: var(--faint); padding: 2px; }
+.catalog-item .ci-fav.on { color: #f2c14e; }
+.tabs button { flex: 1; padding: 7px 2px; font-size: 12.5px; white-space: nowrap; }

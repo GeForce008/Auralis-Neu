@@ -233,15 +233,15 @@ export class ResourceLoader {
         void main() {
           vec2 flow = vec2(vUv.x * 2.0, vUv.y * 1.0 - uTime * 0.14);
           float w = wave(flow * 3.0);
-          float sparkle = smoothstep(0.72, 0.98, wave(flow * 7.0 + 4.7));
+          float sparkle = smoothstep(0.86, 0.995, wave(flow * 7.0 + 4.7));
           vec3 viewDir = normalize(cameraPosition - vWorld);
-          float fresnel = pow(1.0 - max(viewDir.y, 0.0), 2.0);
+          float fresnel = pow(1.0 - max(viewDir.y, 0.0), 3.0);
           vec3 col = mix(uDeep, uShallow, 0.45 + w * 0.3);
-          col = mix(col, uSky, fresnel * 0.68);
+          col = mix(col, uSky, fresnel * 0.42);
           // Sonnen-Glitzern: warm getönt, bei flachem Blickwinkel stärker.
-          col += uGlanz * sparkle * (0.28 + fresnel * 0.55);
+          col += uGlanz * sparkle * (0.10 + fresnel * 0.22);
           float foam = smoothstep(0.86, 1.0, wave(flow * 11.0 + 9.1));
-          col += foam * 0.12;
+          col += foam * 0.06;
           // Ufer (v0.6.0): aEdge -0.62..0.62 quer zum Fluss. Flachwasser
           // heller/türkiser, bewegte Schaumkante, Alpha weich ausblenden –
           // keine harte Wasserlinie mehr.

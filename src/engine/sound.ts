@@ -54,7 +54,8 @@ export function regionAusGebiet(regionId: string | undefined, draussen: boolean,
 }
 
 const SPEICHER_KEY = 'auralis-neu-sound';
-const clamp01 = (w: number) => Math.min(1, Math.max(0, w));
+const endlich = (w: number, ersatz = 0): number => (Number.isFinite(w) ? w : ersatz);
+const clamp01 = (w: number) => Math.min(1, Math.max(0, endlich(w)));
 const midi = (m: number) => 440 * Math.pow(2, (m - 69) / 12);
 
 // ---------- Musik-Muster je Region ----------
@@ -367,11 +368,11 @@ export class SoundSystem {
     const quelle = ctx.createBufferSource();
     quelle.buffer = this.rauschPuffer;
     quelle.loop = true;
-    quelle.playbackRate.value = rate;
+    quelle.playbackRate.value = Math.min(4, Math.max(0.1, endlich(rate, 1)));
     const filter = ctx.createBiquadFilter();
     filter.type = filterTyp;
-    filter.frequency.value = freq;
-    filter.Q.value = q;
+    filter.frequency.value = Math.min(20000, Math.max(20, endlich(freq, 800)));
+    filter.Q.value = Math.min(20, Math.max(0.01, endlich(q, 0.8)));
     const gain = ctx.createGain();
     gain.gain.value = 0;
     quelle.connect(filter);
@@ -461,6 +462,7 @@ export class SoundSystem {
    * ohne Angabe bleibt die per setRegion() gesetzte Region.
    */
   update(dt: number, umgebung: SoundUmgebung): void {
+    dt = Math.min(0.25, Math.max(0, endlich(dt)));
     this.draussen = umgebung.draussen;
     this.tag = umgebung.tag;
     if (umgebung.region !== undefined) {
@@ -477,7 +479,7 @@ export class SoundSystem {
 
     // Loop-Zielpegel je Region/Wetter (weiche Übergänge = Crossfade).
     const ziel = (g: GainNode | null, wert: number, tau = 0.9) =>
-      g?.gain.setTargetAtTime(wert, jetzt, tau);
+      g?.gain.setTargetAtTime(clamp01(wert), jetzt, Math.max(0.01, endlich(tau, 0.9)));
     ziel(this.regenGain, this.regenAn ? 0.11 : 0, 0.6);
     ziel(this.windGain, !umgebung.draussen ? 0.005
       : r === 'wald' ? 0.042 : r === 'hafen' ? 0.034 : r === 'nacht' ? 0.02 : 0.024, 0.8);
@@ -556,7 +558,7 @@ export class SoundSystem {
       for (let i = 0; i < schritte; i++) {
         if (Math.random() > muster.arpDichte) continue;
         const idx = richtung === 0 ? i % toene.length
-          : richtung === 1 ? Math.abs(((i + toene.length) % (toene.length * 2)) - toene.length)
+          : richtung === 1 ? (toene.length - 1 - Math.abs(((i % (2 * toene.length - 2)) + toene.length - 1) % (2 * toene.length - 2) - (toene.length - 1)))
           : toene.length - 1 - (i % toene.length);
         const t = t0 + i * muster.arpSchritt + (Math.random() - 0.5) * 0.03;
         const laut = muster.arpLaut * (0.75 + Math.random() * 0.45);
@@ -573,12 +575,16 @@ export class SoundSystem {
   /** Eine Musiknote mit weicher Hülle, trocken + Hall-Anteil. */
   private note(freq: number, t0: number, dauer: number, typ: OscillatorType,
     laut: number, ziel: GainNode, attack: number, detuneCent = 0): void {
-    if (!this.ctx) return;
+    if (!this.ctx || !Number.isFinite(freq) || freq <= 0) return;
     const ctx = this.ctx;
+    t0 = endlich(t0, ctx.currentTime);
+    dauer = Math.max(0.05, endlich(dauer, 0.3));
+    laut = clamp01(laut);
+    attack = Math.max(0.005, endlich(attack, 0.02));
     const osc = ctx.createOscillator();
     osc.type = typ;
-    osc.frequency.value = freq;
-    osc.detune.value = detuneCent;
+    osc.frequency.value = Math.min(20000, Math.max(20, freq));
+    osc.detune.value = endlich(detuneCent);
     const gain = ctx.createGain();
     gain.gain.setValueAtTime(0, t0);
     gain.gain.linearRampToValueAtTime(laut, t0 + Math.max(0.01, attack));
@@ -768,6 +774,12 @@ export class SoundSystem {
     ziel: GainNode | null = this.effektBus, panWert = 0, q = 0.8): void {
     if (!this.ctx || !ziel || !this.rauschPuffer) return;
     const ctx = this.ctx;
+    dauer = Math.max(0.02, endlich(dauer, 0.1));
+    freqVon = Math.min(20000, Math.max(40, endlich(freqVon, 800)));
+    freqBis = Math.min(20000, Math.max(40, endlich(freqBis, 400)));
+    laut = clamp01(laut);
+    panWert = Math.min(1, Math.max(-1, endlich(panWert)));
+    q = Math.min(20, Math.max(0.01, endlich(q, 0.8)));
     const t0 = ctx.currentTime;
     const quelle = ctx.createBufferSource();
     quelle.buffer = this.rauschPuffer;
@@ -798,7 +810,12 @@ export class SoundSystem {
     dauer: number, laut: number, verzoegerung = 0, panWert = 0): void {
     if (!this.ctx || !this.effektBus) return;
     const ctx = this.ctx;
-    const t0 = ctx.currentTime + verzoegerung;
+    dauer = Math.max(0.02, endlich(dauer, 0.15));
+    freqVon = Math.min(20000, Math.max(30, endlich(freqVon, 440)));
+    freqBis = Math.min(20000, Math.max(30, endlich(freqBis, 440)));
+    laut = clamp01(laut);
+    panWert = Math.min(1, Math.max(-1, endlich(panWert)));
+    const t0 = ctx.currentTime + Math.max(0, endlich(verzoegerung));
     const osc = ctx.createOscillator();
     osc.type = typ;
     osc.frequency.setValueAtTime(freqVon, t0);

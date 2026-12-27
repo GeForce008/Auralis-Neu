@@ -16,6 +16,14 @@
 
 ## Einträge
 
+### HF-3: AudioParam-Fehlerbanner + Wasser-Glanz überstrahlt (v0.8.0, 2026-12-27)
+
+- **Symptom:** Ronny-Screenshot live v0.7.0: Fehlerbanner „Failed to set the 'value' property on 'AudioParam': The provided float value is non-finite.“ Zweiter Screenshot: Wasser/Ufer bei Dämmerung/Nebel mit hellem Reflexions-Streifen, dunkle Felsen.
+- **Ursache:** Arpeggio-Wellenmuster in `src/engine/sound.ts` (`taktSpielen`, Richtung 1) lieferte Index = Tonanzahl (außerhalb des Arrays) → `toene[idx]` undefined → `midi(undefined)` = NaN → `osc.frequency.value = NaN`. Wasser: Fresnel-Himmelsmischung + Sparkle bei flachem Blickwinkel zu stark; Felsbrocken-Tönung zu dunkel.
+- **Fix:** Dreieck-Index korrekt auf 0..len-1 begrenzt; defensive finite-Guards an allen variablen AudioParam-Setzungen (note/ton/rauschen/Loop-Filter/Lautstärken/dt). Wasser-Glanz gedämpft (Fresnel-Potenz 3, Himmelsanteil 0,42, Sparkle schmaler/schwächer), Felsbrocken heller getönt. Schärfe/Auto-Qualität unverändert.
+- **Beweis:** Index-Rechnung per Node für alle Richtungen/Längen geprüft (vorher i=6 → Index 6 bei Länge 6), tsc/Build/test:cloud grün, Playwright Sound an + Regionen/Nacht/Schritte ohne PageError, Wasser-Screenshot Dämmerung vorher/nachher angesehen.
+- **Offen:** Klang + Wasser-Look auf Ronnys PC/Monitor.
+
 ### HF-1: Bild „schwimmt“/wird beim Bewegen extrem unscharf (v0.4.0, 2026-12-27)
 
 - **Symptom:** Ronny, live v0.3.0: Beim Bewegen schwimmt das Bild und wird extrem unscharf.
