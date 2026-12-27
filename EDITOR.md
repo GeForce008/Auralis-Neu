@@ -1,0 +1,70 @@
+# Editor – Bedienung
+
+Der Editor ist Ronnys Mapping-Werkzeug: Welt bauen, ohne Code anzufassen. Er arbeitet auf denselben Map-Dateien wie das Spiel (`src/maps/*.json`, Format v1) und demselben Objekt-Katalog – was du im Editor siehst, steht so im Spiel.
+
+## Öffnen
+
+1. Projekt starten (`START.bat` oder `npm run dev`, siehe [ANLEITUNG.txt](ANLEITUNG.txt)).
+2. Im Browser die Editor-Seite öffnen (`editor.html`; die genaue Adresse zeigt das Startfenster).
+3. Map wählen: Oberwelt oder eine Dungeon-Map. Die Map lädt vollständig in den Editor; das Spiel bleibt davon unberührt, bis du speicherst.
+
+## Die Oberfläche
+
+- **Mitte:** 3D-Ansicht der Map. Mit der Maus drehen/zoomen, um dich umzusehen.
+- **Katalog (links):** alle platzierbaren Dinge, nach Gruppen sortiert (Häuser, Mauern, Bäume, Steine, Deko …). Jeder Eintrag zeigt Name und Vorschau.
+- **Eigenschaften (rechts):** das gerade ausgewählte Objekt – Position, Drehung, Größe, plus Löschen.
+- **Oben:** Map-Name, Speichern, Rückgängig/Wiederholen, „Im Spiel testen“, Entwurf-Status („Entwurf gesichert um …“).
+
+## Platzieren
+
+1. Im Katalog ein Objekt anklicken.
+2. Mit der Maus über die Welt fahren – eine Vorschau folgt dem Boden.
+3. Klicken setzt das Objekt ab. Es rastet auf der Geländehöhe ein; in Abflachungs-Zonen (Stadt) steht es eben.
+4. Weiter klicken setzt weitere Exemplare; `Esc` oder Rechtsklick beendet das Platzieren.
+
+Jedes gesetzte Objekt bekommt automatisch eine stabile ID. Darum musst du dich nie kümmern – und IDs werden nie wiederverwendet, auch nicht nach Löschen.
+
+## Auswählen, Verschieben, Rotieren, Größe
+
+1. Objekt in der Welt anklicken – es wird markiert, rechts erscheinen seine Werte.
+2. **Verschieben:** mit der Maus ziehen (bleibt auf dem Boden) oder Werte rechts direkt eintippen.
+3. **Rotieren:** Dreh-Griff am Objekt ziehen oder Gradzahl rechts eintippen. Feinjustierung mit gehaltener `Shift`-Taste.
+4. **Größe:** Regler rechts (1,0 = Standardgröße). Achtung: Die Kollision wächst mit – ein doppelt so großes Haus ist auch doppelt so „fest“.
+5. **Löschen:** `Entf`-Taste oder Knopf rechts. Gelöscht ist gelöscht – aber Rückgängig holt es zurück (siehe unten).
+
+## NPCs und Portale setzen
+
+- **NPCs:** im Katalog unter „Bewohner & Gegner“ wählen (Händler, Questgeber, Wache, Gegner, Tier), platzieren, dann rechts Name, Level und Patrouillenradius eintragen (0 = steht still).
+- **Portale:** Portal platzieren, Beschriftung eintragen (z. B. „Krypta betreten“) und Ziel wählen: Ziel-Map + Ziel-Portal. Portale kommen immer paarweise – der Editor warnt, wenn das Gegenportal fehlt. Beim Verlassen eines Dungeons kommst du exakt am Einstiegsportal heraus.
+
+## Rückgängig / Wiederholen (Undo)
+
+- `Strg+Z` macht den letzten Schritt rückgängig, `Strg+Y` (oder `Strg+Shift+Z`) wiederholt ihn.
+- Das gilt für Platzieren, Verschieben, Rotieren, Löschen und Wertänderungen – die ganze Sitzung, nicht nur den letzten Klick.
+
+## Speichern und Entwurf-Wiederherstellung
+
+- **Entwurf-Autosave:** Der Editor sichert deinen Arbeitsstand laufend automatisch im Browser. Stürzt der Browser ab oder lädst du die Seite neu, bietet der Editor beim Öffnen an: **„Entwurf wiederherstellen“** mit Zeitangabe. Deine Arbeit geht nicht verloren.
+- **Speichern:** Der Speichern-Knopf schreibt die Map als JSON (Format v1). Vorher prüft der Editor die Map; findet er Fehler (z. B. Portal ohne Ziel), zeigt er sie an und speichert nicht kaputt.
+- Entwurf ≠ gespeicherte Map: Erst Speichern macht den Stand fürs Spiel gültig. Der Entwurf-Status oben zeigt immer, was gerade gilt.
+
+## Im Spiel testen
+
+1. Knopf **„Im Spiel testen“** drücken.
+2. Das Spiel öffnet sich mit genau dieser Map – inklusive ungespeicherter Entwurf-Änderungen, damit du schnell prüfen kannst.
+3. Durchlaufen, Kollision prüfen (gegen Wände laufen, durch Türen gehen), Portal benutzen und prüfen, ob du exakt am Gegenportal herauskommst.
+4. Zurück im Editor weiterbauen. Gefällt es, speichern.
+
+## Dungeon-Maps bauen
+
+1. Neue Map anlegen oder vorhandene Dungeon-Map öffnen (z. B. `dungeon-krypta`).
+2. Dungeons sind eigene Maps ohne Oberwelt: flacher Boden, eigene Räume, eigene Gegner.
+3. Ausgangs-Portal setzen und als Ziel das Einstiegsportal der Oberwelt wählen – und umgekehrt in der Oberwelt das Eingangs-Portal auf den Dungeon-Ausgang zeigen lassen.
+4. Mit „Im Spiel testen“ beide Richtungen prüfen: hinein und exakt am Eingang wieder heraus.
+
+## Wenn etwas schiefgeht
+
+- **Falsches Objekt gesetzt/gelöscht:** `Strg+Z`.
+- **Browser abgestürzt:** Editor neu öffnen, Entwurf wiederherstellen.
+- **Fehlermeldung beim Speichern:** Meldung lesen (sie sagt, welches Objekt/Portal gemeint ist), Ursache beheben, erneut speichern. Meldung nie wegklicken und „irgendwie“ weitermachen.
+- **Etwas sieht im Spiel anders aus als im Editor:** Screenshot von beiden machen und mit Map-Name melden – das ist ein Bug, kein Bedienfehler.

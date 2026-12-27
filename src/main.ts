@@ -1,0 +1,865 @@
+// Auralis Neu – Spiel-Einstieg (Stufe 1 Vertical Slice).
+// Boot + Ladebildschirm, Map laden/wechseln (Portal, echtes Ausladen),
+// Steuerung (WASD kamera-relativ, Maus-Orbit, Zoom, Sprint, Sprung),
+// Kampf, Quest „Ratten im Keller“, Inventar, Admin, Test-Hooks.
+// Logik läuft mit festem Zeitschritt (60 Hz), Rendering pro Frame.
+
+import * as THREE from 'three';
+import { validateMap, type GameMap, type MapNpc, type MapPortal } from './world/mapformat';
+import { textureSetsForTypes, catalogStats } from './world/catalog';
+import { ResourceLoader } from './world/loader';
+import { Terrain } from './world/terrain';
+import { ChunkManager } from './world/chunks';
+import { CollisionWorld } from './world/collision';
+import {
+  makeFigure, animateFigure, makeRat, makeWolf, makeSheep, makeChicken,
+  animateCreature, makeNameSprite, HpBar, disposeFigure,
+  type Figure, type Creature, type FigureStyle,
+} from './entities/figures';
+import { Hud } from './ui/hud';
+import { log } from './engine/log';
+import { LocalTransport, type Transport } from './net/transport';
+import grauwachtText from './maps/grauwacht.json?raw';
+import kellerText from './maps/keller.json?raw';
+
+const MAP_TEXTS: Record<string, string> = { grauwacht: grauwachtText, keller: kellerText };
+
+// ---------- Renderer / Szene ----------
+const app = document.getElementById('app')!;
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFShadowMap; // PCFSoft gibt es in three 0.188 nicht mehr
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.08;
+app.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x87b5d9);
+scene.fog = new THREE.Fog(0x9dbfd9, 170, 430);
+const camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.1, 900);
+
+const hemi = new THREE.HemisphereLight(0xcfe6ff, 0x5c6b4a, 0.95);
+scene.add(hemi);
+const sun = new THREE.DirectionalLight(0xfff1d6, 2.4);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.camera.left = -58; sun.shadow.camera.right = 58;
+sun.shadow.camera.top = 58; sun.shadow.camera.bottom = -58;
+sun.shadow.camera.near = 5; sun.shadow.camera.far = 190;
+sun.shadow.bias = -0.0006;
+scene.add(sun); scene.add(sun.target);
+
+const loader = new ResourceLoader(renderer);
+const chunks = new ChunkManager(loader);
+scene.add(chunks.group);
+
+// ---------- Transport (Einzelspieler, siehe net/transport.ts) ----------
+const transport: Transport = new LocalTransport(20);
+transport.onMessage((msg) => log.info(`Server-Bestätigung: ${msg.type}`));
+
+// ---------- Spieler-Zustand ----------
+interface Item { id: string; name: string; count: number; hint: string }
+const player = {
+  pos: new THREE.Vector3(0, 0, 42),
+  vy: 0, grounded: true, yaw: Math.PI, speedNow: 0,
+  hp: 100, maxHp: 100, xp: 0, level: 1, gold: 25,
+  swingT: -1, swingCooldown: 0, fly: false, flyY: 0,
+  items: [
+    { id: 'schwert', name: '⚔ Eisenschwert', count: 1, hint: 'Linksklick: Schwertschlag' },
+    { id: 'trank', name: '🧪 Heiltrank', count: 2, hint: 'Taste Q: heilt 45 HP' },
+    { id: 'brot', name: '🍞 Brot', count: 1, hint: 'Für unterwegs (noch ohne Wirkung)' },
+  ] as Item[],
+};
+const xpNext = () => 100 * player.level;
+const potion = () => player.items.find((i) => i.id === 'trank')!;
+
+const playerFig: Figure = makeFigure({
+  skin: 0xe8b48c, shirt: 0x3f6d8e, pants: 0x4a4038, cloak: 0x7a2e35,
+  hair: 0x3a2a1c, weapon: true,
+});
+scene.add(playerFig.group);
+
+// ---------- Quest ----------
+type QuestState = 'sprich' | 'ratten' | 'abgabe' | 'fertig';
+const quest = { state: 'sprich' as QuestState, kills: 0, needed: 3 };
+
+// ---------- NPCs ----------
+interface RuntimeNpc {
+  def: MapNpc;
+  group: THREE.Group;
+  fig: Figure | null;
+  creature: Creature | null;
+  pos: THREE.Vector3;
+  home: THREE.Vector3;
+  target: THREE.Vector3;
+  yaw: number;
+  hp: number; maxHp: number;
+  alive: boolean; respawnT: number;
+  waitT: number; attackCd: number; speedNow: number;
+  hpBar: HpBar;
+}
+let npcs: RuntimeNpc[] = [];
+let portalVisuals: { def: MapPortal; group: THREE.Group; ring: THREE.Mesh }[] = [];
+let mapLights: THREE.PointLight[] = [];
+let lastTravelAt = 0;
+
+let map: GameMap | null = null;
+let terrain: Terrain | null = null;
+let collision: CollisionWorld | null = null;
+let started = false;
+let paused = false;
+let traveling = false;
+let ready = false;
+
+const hud = new Hud(document.getElementById('ui')!, {
+  onPlay: () => { started = true; paused = false; hud.showMenu(false); log.info('Spiel gestartet'); },
+  onResume: () => { paused = false; hud.showEsc(false); },
+  onMainMenu: () => { paused = true; hud.showEsc(false); hud.showMenu(true); started = false; },
+  onDialogClose: () => hud.hideDialog(),
+  onTeleport: (label, x, z) => { teleport(x, z); hud.toast(`Teleport: ${label}`); log.info(`Admin-Teleport nach ${label} (${x}, ${z})`); },
+  onToggleFly: () => toggleFly(),
+});
+
+function toggleFly(): void {
+  player.fly = !player.fly;
+  player.flyY = player.pos.y;
+  player.vy = 0;
+  hud.toast(player.fly ? 'Fliegen AN (Leertaste hoch, C runter)' : 'Fliegen AUS');
+  log.info(`Admin: Fliegen ${player.fly ? 'an' : 'aus'}`);
+}
+
+function teleport(x: number, z: number): void {
+  player.pos.x = x; player.pos.z = z;
+  player.pos.y = terrain ? terrain.heightAt(x, z) : 0;
+  player.flyY = player.pos.y;
+  player.vy = 0;
+  chunks.updateVisibility(player.pos);
+}
+
+function npcStyle(def: MapNpc): FigureStyle {
+  const base = { skin: 0xe8b48c, hair: 0x3a2a1c };
+  if (def.name.includes('Bürgermeisterin')) return { ...base, shirt: 0x5b3a7a, pants: 0x3c2c50, cloak: 0x7a4fa3, hair: 0xd8d3c8 };
+  if (def.kind === 'wache') return { ...base, shirt: 0x5a6470, pants: 0x3a4048, cloak: 0x2e4a7a, weapon: true, hood: false };
+  if (def.name.includes('Schmied')) return { ...base, shirt: 0x6e4a33, pants: 0x453729, cloak: 0x3d332a, hair: 0x1f1a16 };
+  if (def.name.includes('Wirtin')) return { ...base, shirt: 0x8e3b3b, pants: 0x5c4038, cloak: 0xa6533a, hair: 0x7a4a26 };
+  return { ...base, shirt: 0x4d7c3a, pants: 0x5c4a33, cloak: 0x6b8f45 };
+}
+
+function spawnNpcs(m: GameMap, terr: Terrain): void {
+  for (const def of m.npcs) {
+    const group = new THREE.Group();
+    let fig: Figure | null = null;
+    let creature: Creature | null = null;
+    if (def.kind === 'tier') {
+      creature = def.name.includes('Huhn') ? makeChicken() : makeSheep();
+      group.add(creature.group);
+    } else if (def.kind === 'gegner') {
+      creature = def.name.includes('Wolf') ? makeWolf() : makeRat();
+      group.add(creature.group);
+    } else {
+      fig = makeFigure(npcStyle(def));
+      group.add(fig.group);
+    }
+    const nameColor = def.kind === 'gegner' ? '#ff9a8a'
+      : def.kind === 'questgeber' ? '#ffd75e' : def.kind === 'tier' ? '#d8d3c8' : '#ffffff';
+    const label = quest.state !== 'fertig' && def.kind === 'questgeber'
+      ? `❗ ${def.name}` : def.name;
+    const sprite = makeNameSprite(label, nameColor);
+    sprite.position.y = def.kind === 'tier' || def.name.toLowerCase().includes('ratte') ? 1.25 : 2.35;
+    group.add(sprite);
+    const hpBar = new HpBar();
+    hpBar.sprite.position.y = sprite.position.y - 0.42;
+    group.add(hpBar.sprite);
+
+    const y = terr.heightAt(def.x, def.z);
+    const pos = new THREE.Vector3(def.x, y, def.z);
+    group.position.copy(pos);
+    group.rotation.y = def.ry;
+    scene.add(group);
+    const maxHp = def.kind === 'gegner' ? (def.name.includes('Wolf') ? 55 : 30) : 999;
+    npcs.push({
+      def, group, fig, creature, pos, home: pos.clone(), target: pos.clone(),
+      yaw: def.ry, hp: maxHp, maxHp, alive: true, respawnT: 0,
+      waitT: Math.random() * 3, attackCd: 0, speedNow: 0, hpBar,
+    });
+  }
+}
+
+function spawnPortals(m: GameMap, terr: Terrain): void {
+  for (const def of m.portals) {
+    const group = new THREE.Group();
+    const y = terr.heightAt(def.x, def.z);
+    group.position.set(def.x, y, def.z);
+    group.rotation.y = def.ry;
+    const ringMat = new THREE.MeshStandardMaterial({
+      color: 0x3a2a5e, emissive: 0x8a5cff, emissiveIntensity: 1.5, roughness: 0.4,
+    });
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(1.35, 0.13, 10, 28), ringMat);
+    ring.position.y = 1.7;
+    group.add(ring);
+    const disc = new THREE.Mesh(
+      new THREE.CircleGeometry(1.28, 28),
+      new THREE.MeshBasicMaterial({ color: 0x6a4fd0, transparent: true, opacity: 0.4, side: THREE.DoubleSide }),
+    );
+    disc.position.y = 1.7;
+    group.add(disc);
+    const label = makeNameSprite(`🌀 ${def.label}`, '#cdb8ff');
+    label.scale.set(2.1, 0.525, 1);
+    label.position.y = 3.55;
+    group.add(label);
+    scene.add(group);
+    portalVisuals.push({ def, group, ring });
+  }
+}
+
+function clearWorld(): void {
+  for (const n of npcs) { scene.remove(n.group); disposeFigure(n.group); n.hpBar.dispose(); }
+  npcs = [];
+  for (const p of portalVisuals) { scene.remove(p.group); disposeFigure(p.group); }
+  portalVisuals = [];
+  for (const l of mapLights) scene.remove(l);
+  mapLights = [];
+  chunks.dispose();
+  if (terrain?.mesh) scene.remove(terrain.mesh);
+  terrain?.dispose();
+  terrain = null;
+}
+
+// ---------- Map laden / wechseln ----------
+async function loadMap(id: string, arrivalPortalId?: string): Promise<void> {
+  const text = MAP_TEXTS[id];
+  if (!text) throw new Error(`Map unbekannt: ${id}`);
+  hud.showLoading(`Map „${id}“ wird geladen …`, 0.05);
+  clearWorld();
+  const freed = loader.disposeAll();
+  if (freed.textures > 0) {
+    log.info(`Ausgeladen: ${freed.textures} Texturen, ${freed.materials} Materialien freigegeben`);
+  }
+  const parsed: unknown = JSON.parse(text);
+  const check = validateMap(parsed);
+  if (!check.ok) throw new Error(`Map ${id} ungültig: ${check.errors.join('; ')}`);
+  map = check.map;
+  terrain = new Terrain(map);
+  collision = new CollisionWorld(map);
+
+  const sets = new Set<string>([map.terrain.texture, ...textureSetsForTypes(map.objects.map((o) => o.type))]);
+  await loader.loadSets([...sets], (done, total, label) => {
+    hud.showLoading(`${label} (${done}/${total})`, 0.1 + 0.7 * (total ? done / total : 1));
+  });
+  hud.showLoading('Welt wird gebaut …', 0.88);
+  // Kurz Luft holen, damit der Ladebalken sichtbar aktualisiert
+  await new Promise((r) => setTimeout(r, 10));
+
+  const terrMesh = terrain.buildMesh(loader.terrainMaterial(map.terrain.texture));
+  scene.add(terrMesh);
+  chunks.build(map, terrain);
+  spawnNpcs(map, terrain);
+  spawnPortals(map, terrain);
+
+  // Umgebung je Map (Keller = dunkel, aber mit echtem Laternenlicht)
+  const dark = map.id === 'keller';
+  scene.background = new THREE.Color(dark ? 0x241c16 : 0x87b5d9);
+  scene.fog = new THREE.Fog(dark ? 0x241c16 : 0x9dbfd9, dark ? 42 : 170, dark ? 130 : 430);
+  hemi.intensity = dark ? 0.85 : 0.95;
+  sun.intensity = dark ? 0.9 : 2.4;
+  if (dark) {
+    for (const o of map.objects.filter((x) => x.type === 'lampe').slice(0, 6)) {
+      const light = new THREE.PointLight(0xffb84d, 60, 26, 1.8);
+      light.position.set(o.x, terrain.heightAt(o.x, o.z) + 3.4, o.z);
+      scene.add(light);
+      mapLights.push(light);
+    }
+  }
+  camDist = dark ? 6.5 : 9.5;
+  lastTravelAt = performance.now();
+
+  // Spieler platzieren: exakt am Zielportal (2,6 m davor) oder am Spawn
+  const arrival = arrivalPortalId ? map.portals.find((p) => p.id === arrivalPortalId) : undefined;
+  if (arrival) {
+    const fx = Math.sin(arrival.ry), fz = Math.cos(arrival.ry);
+    player.pos.set(arrival.x + fx * 3.6, 0, arrival.z + fz * 3.6);
+    player.yaw = arrival.ry;
+    camYaw = arrival.ry;
+  } else {
+    player.pos.set(map.spawn.x, 0, map.spawn.z);
+    player.yaw = map.spawn.yaw;
+    camYaw = map.spawn.yaw;
+  }
+  player.pos.y = terrain.heightAt(player.pos.x, player.pos.z);
+  player.flyY = player.pos.y;
+  player.vy = 0;
+  chunks.updateVisibility(player.pos);
+
+  const cs = chunks.stats();
+  const rs = loader.stats();
+  log.info(`Map „${map.name}“ geladen: ${cs.objects} Objekte, ${cs.cells} Zellen, ` +
+    `${cs.mergedMeshes} gemergte Meshes, ${rs.textures} Texturen (${rs.vramEstimateMB} MB VRAM-Schätzung)`);
+  hud.showLoading('Fertig!', 1);
+  hud.hideLoading();
+  updateQuestHud();
+  updateStatsHud();
+}
+
+async function travelThrough(portal: MapPortal): Promise<void> {
+  if (traveling) return;
+  traveling = true;
+  try {
+    log.info(`Portal: ${portal.label} → ${portal.toMap}/${portal.toPortal}`);
+    transport.send({ type: 'portal', payload: { from: map?.id, to: portal.toMap } });
+    await loadMap(portal.toMap, portal.toPortal);
+    hud.toast(`📍 ${map?.name}`);
+  } catch (err) {
+    showFatal(err);
+  } finally {
+    traveling = false;
+  }
+}
+
+// ---------- HUD-Helfer ----------
+function updateStatsHud(): void {
+  hud.setStats(player.hp, player.maxHp, player.xp, xpNext(), player.level, player.gold);
+}
+function updateQuestHud(): void {
+  if (quest.state === 'sprich') hud.setQuest('Quest: Ratten im Keller', 'Sprich mit Bürgermeisterin Elna auf dem Marktplatz.');
+  else if (quest.state === 'ratten') hud.setQuest('Quest: Ratten im Keller', `Besiege 3 Ratten im Keller der Taverne. (${quest.kills}/3)`);
+  else if (quest.state === 'abgabe') hud.setQuest('Quest: Ratten im Keller', 'Kehre zu Bürgermeisterin Elna zurück.');
+  else hud.setQuest('', '');
+}
+
+function gainXp(amount: number): void {
+  player.xp += amount;
+  while (player.xp >= xpNext()) {
+    player.xp -= xpNext();
+    player.level++;
+    player.maxHp += 12;
+    player.hp = player.maxHp;
+    hud.toast(`⭐ Stufe ${player.level} erreicht! HP aufgefüllt.`);
+    log.info(`Stufenaufstieg: Stufe ${player.level}`);
+  }
+  updateStatsHud();
+}
+
+// ---------- Interaktion / Dialoge ----------
+function nearestNpc(maxDist: number): RuntimeNpc | null {
+  let best: RuntimeNpc | null = null, bestD = maxDist;
+  for (const n of npcs) {
+    if (!n.alive) continue;
+    const d = n.pos.distanceTo(player.pos);
+    if (d < bestD) { bestD = d; best = n; }
+  }
+  return best;
+}
+
+function talkTo(n: RuntimeNpc): void {
+  const name = n.def.name;
+  n.yaw = Math.atan2(player.pos.x - n.pos.x, player.pos.z - n.pos.z);
+  if (n.def.kind === 'tier') { hud.toast(name === 'Huhn' ? '🐔 Gack gack.' : '🐑 Mäh.'); return; }
+  if (n.def.kind === 'gegner') return;
+  let text = '';
+  if (n.def.kind === 'questgeber') {
+    if (quest.state === 'sprich') {
+      quest.state = 'ratten';
+      text = 'Gut, dass Ihr da seid! In Wirtin Marlas Keller wimmelt es von Ratten, ' +
+        'sie fressen ihre Vorräte. Besiegt 3 von ihnen – der Eingang ist bei der Taverne, ' +
+        'südöstlich vom Marktplatz. Es gibt 50 Gold Belohnung!';
+      hud.toast('📜 Neue Quest: Besiege 3 Ratten im Keller');
+      transport.send({ type: 'quest-accept', payload: { quest: 'ratten' } });
+    } else if (quest.state === 'ratten') {
+      text = `Die Ratten sind noch im Keller (${quest.kills}/3 erledigt). ` +
+        'Der Eingang ist bei der Taverne, südöstlich vom Marktplatz. Ihr schafft das!';
+    } else if (quest.state === 'abgabe') {
+      quest.state = 'fertig';
+      player.gold += 50;
+      gainXp(60);
+      potion().count += 1;
+      text = 'Ihr habt es geschafft! Marla kann wieder ruhig schlafen. ' +
+        'Hier sind 50 Gold und ein Heiltrank. Grauwacht dankt Euch!';
+      hud.toast('✅ Quest abgeschlossen: +50 Gold, +60 XP, +1 Heiltrank');
+      transport.send({ type: 'quest-complete', payload: { quest: 'ratten' } });
+      updateStatsHud();
+    } else {
+      text = 'Grauwacht ist Euch dankbar. Genießt den Markttag!';
+    }
+    updateQuestHud();
+  } else if (name.includes('Händler')) {
+    if (player.gold >= 15) {
+      player.gold -= 15;
+      potion().count += 1;
+      text = 'Ein Heiltrank für 15 Gold – gute Wahl! Taste Q, wenn es eng wird. Kommt gern wieder.';
+      hud.toast('🧪 Heiltrank gekauft (−15 Gold)');
+      updateStatsHud();
+    } else {
+      text = 'Heiltränke kosten 15 Gold, Freund. Ihr habt nicht genug dabei – ' +
+        'die Bürgermeisterin sucht übrigens Hilfe, das bringt Gold.';
+    }
+  } else if (name.includes('Wirtin')) {
+    text = 'Mein Keller ist gleich hier neben der Taverne – aber Vorsicht, ' +
+      'da unten sind Ratten groß wie Katzen! Das Portal führt direkt hinunter.';
+  } else if (name.includes('Schmied')) {
+    text = 'Euer Schwert sieht gut aus. Linksklick und die Ratten haben nichts zu lachen, ha!';
+  } else if (n.def.kind === 'wache') {
+    text = 'Alles ruhig in Grauwacht. Draußen vor den Mauern streifen Wölfe umher – seid wachsam.';
+  } else {
+    text = 'Ein schöner Tag in Grauwacht, nicht wahr?';
+  }
+  hud.showDialog(name, text);
+  log.info(`Dialog: ${name}`);
+}
+
+function interact(): void {
+  if (hud.dialogOpen) { hud.hideDialog(); return; }
+  const npc = nearestNpc(3.4);
+  // Kurz nach Ankunft kein Portal (nicht versehentlich sofort zurück)
+  const portal = map && collision && performance.now() - lastTravelAt > 1200
+    ? collision.portalNear(player.pos, map.portals, 3.4) : null;
+  const npcDist = npc ? npc.pos.distanceTo(player.pos) : Infinity;
+  const portalDist = portal ? Math.hypot(player.pos.x - portal.x, player.pos.z - portal.z) : Infinity;
+  // Was näher ist, gewinnt (Portal neben NPC bleibt benutzbar)
+  if (portal && portalDist <= npcDist) { void travelThrough(portal); return; }
+  if (npc && npc.def.kind !== 'gegner') { talkTo(npc); return; }
+  if (portal) void travelThrough(portal);
+}
+
+// ---------- Kampf ----------
+function attack(): void {
+  if (player.swingCooldown > 0 || hud.dialogOpen) return;
+  player.swingCooldown = 0.45;
+  player.swingT = 0;
+  const fx = Math.sin(player.yaw), fz = Math.cos(player.yaw);
+  for (const n of npcs) {
+    if (!n.alive || n.def.kind !== 'gegner') continue;
+    const dx = n.pos.x - player.pos.x, dz = n.pos.z - player.pos.z;
+    const d = Math.hypot(dx, dz);
+    if (d > 3.0) continue;
+    const dot = d > 0.01 ? (dx * fx + dz * fz) / d : 1;
+    if (dot < 0.25 && d > 1.4) continue;
+    const dmg = Math.round(14 + Math.random() * 8 + player.level * 2);
+    n.hp -= dmg;
+    n.hpBar.set(Math.max(0, n.hp / n.maxHp));
+    // Rückstoß
+    if (d > 0.01) { n.pos.x += (dx / d) * 0.55; n.pos.z += (dz / d) * 0.55; }
+    transport.send({ type: 'attack', payload: { target: n.def.id, dmg } });
+    log.info(`Treffer: ${n.def.name} −${dmg} HP (${Math.max(0, n.hp)}/${n.maxHp})`);
+    if (n.hp <= 0) killNpc(n);
+  }
+}
+
+function killNpc(n: RuntimeNpc): void {
+  n.alive = false;
+  n.respawnT = 25;
+  n.group.visible = false;
+  const isRat = n.def.name.toLowerCase().includes('ratte');
+  const xp = isRat ? 25 : 45;
+  const gold = isRat ? 4 + Math.floor(Math.random() * 6) : 10 + Math.floor(Math.random() * 9);
+  player.gold += gold;
+  gainXp(xp);
+  hud.toast(`⚔ ${n.def.name} besiegt: +${xp} XP, +${gold} Gold`);
+  log.info(`${n.def.name} besiegt (+${xp} XP, +${gold} Gold), Respawn in 25 s`);
+  if (isRat && quest.state === 'ratten') {
+    quest.kills++;
+    if (quest.kills >= quest.needed) {
+      quest.state = 'abgabe';
+      hud.toast('📜 Quest: Kehre zu Bürgermeisterin Elna zurück');
+    } else {
+      hud.toast(`📜 Ratten: ${quest.kills}/${quest.needed}`);
+    }
+    updateQuestHud();
+  }
+  updateStatsHud();
+}
+
+function hurtPlayer(dmg: number, from: string): void {
+  player.hp -= dmg;
+  updateStatsHud();
+  log.warn(`${from} trifft dich: −${dmg} HP (${Math.max(0, Math.ceil(player.hp))}/${player.maxHp})`);
+  if (player.hp <= 0) {
+    player.hp = player.maxHp;
+    if (map) teleport(map.spawn.x, map.spawn.z);
+    hud.toast('💀 Du wurdest besiegt und wachst am Spawn wieder auf.');
+    log.warn('Spieler besiegt → Respawn am Spawn');
+    updateStatsHud();
+  }
+}
+
+function usePotion(): void {
+  const p = potion();
+  if (p.count <= 0) { hud.toast('🧪 Keine Heiltränke mehr! Händler Tammo verkauft welche.'); return; }
+  if (player.hp >= player.maxHp) { hud.toast('HP ist schon voll.'); return; }
+  p.count--;
+  player.hp = Math.min(player.maxHp, player.hp + 45);
+  hud.toast(`🧪 Heiltrank benutzt (+45 HP, noch ${p.count})`);
+  updateStatsHud();
+}
+
+// ---------- Eingabe ----------
+const keys = new Set<string>();
+let camYaw = Math.PI;
+let camPitch = 0.38;
+let camDist = 9.5;
+let dragging = false;
+let dragMoved = 0;
+let downTime = 0;
+let lastMouse = { x: 0, y: 0 };
+
+window.addEventListener('keydown', (ev) => {
+  if (ev.code === 'F1') { ev.preventDefault(); hud.toggleAdmin(adminInfo()); return; }
+  if (ev.code === 'Space') ev.preventDefault();
+  if (ev.repeat) return;
+  keys.add(ev.code);
+  if (!started) return;
+  if (ev.code === 'Escape') {
+    if (hud.dialogOpen) hud.hideDialog();
+    else if (hud.inventoryOpen) hud.toggleInventory(player.items, player.gold);
+    else { paused = !paused; hud.showEsc(paused); }
+  }
+  if (paused) return;
+  if (ev.code === 'KeyE') interact();
+  else if (ev.code === 'KeyQ') usePotion();
+  else if (ev.code === 'KeyI') hud.toggleInventory(player.items, player.gold);
+  else if (ev.code === 'KeyL') hud.toggleLog();
+  else if (ev.code === 'KeyF') {
+    if (hud.adminOpen) toggleFly();
+    else hud.toast('Fliegen geht über das Admin-Menü (F1, dann F).');
+  }
+});
+window.addEventListener('keyup', (ev) => keys.delete(ev.code));
+window.addEventListener('blur', () => keys.clear());
+
+renderer.domElement.addEventListener('pointerdown', (ev) => {
+  dragging = true; dragMoved = 0; downTime = performance.now();
+  lastMouse = { x: ev.clientX, y: ev.clientY };
+});
+window.addEventListener('pointermove', (ev) => {
+  if (!dragging) return;
+  const dx = ev.clientX - lastMouse.x, dy = ev.clientY - lastMouse.y;
+  lastMouse = { x: ev.clientX, y: ev.clientY };
+  dragMoved += Math.abs(dx) + Math.abs(dy);
+  if (started && !paused) {
+    camYaw -= dx * 0.0052;
+    camPitch = THREE.MathUtils.clamp(camPitch + dy * 0.0042, -0.08, 1.3);
+  }
+});
+window.addEventListener('pointerup', (ev) => {
+  const wasDrag = dragMoved > 7 || performance.now() - downTime > 400;
+  dragging = false;
+  if (!wasDrag && ev.button === 0 && started && !paused && ev.target === renderer.domElement) attack();
+});
+window.addEventListener('wheel', (ev) => {
+  if (!started) return;
+  camDist = THREE.MathUtils.clamp(camDist + Math.sign(ev.deltaY) * 1.1, 4, 18);
+}, { passive: true });
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+function adminInfo(): string {
+  const rs = loader.stats();
+  return `Map: ${map?.name ?? '-'} (${map?.id ?? '-'})\n` +
+    `Pos: ${player.pos.x.toFixed(1)}, ${player.pos.y.toFixed(1)}, ${player.pos.z.toFixed(1)}\n` +
+    `Fliegen: ${player.fly ? 'AN' : 'aus'} · Quest: ${quest.state} (${quest.kills}/${quest.needed})\n` +
+    `Texturen: ${rs.textures} · Geometrien entsorgt: ${rs.geometriesDisposed}`;
+}
+
+// ---------- Logik-Schritt (fester Zeitschritt) ----------
+const _move = new THREE.Vector3();
+function logicStep(dt: number): void {
+  if (!map || !terrain || !collision) return;
+  player.swingCooldown = Math.max(0, player.swingCooldown - dt);
+  if (player.swingT >= 0) {
+    player.swingT += dt / 0.38;
+    if (player.swingT >= 1) player.swingT = -1;
+  }
+
+  // Bewegung kamera-relativ
+  const fwd = _move.set(Math.sin(camYaw), 0, Math.cos(camYaw));
+  // rechts = vorwärts × oben (Kontrolle: Blick -Z → fwd=(0,0,-1), right=+X)
+  const right = new THREE.Vector3(-fwd.z, 0, fwd.x);
+  const wish = new THREE.Vector3();
+  if (started) {
+    if (keys.has('KeyW') || keys.has('ArrowUp')) wish.add(fwd);
+    if (keys.has('KeyS') || keys.has('ArrowDown')) wish.sub(fwd);
+    if (keys.has('KeyD') || keys.has('ArrowRight')) wish.add(right);
+    if (keys.has('KeyA') || keys.has('ArrowLeft')) wish.sub(right);
+  }
+
+  const sprint = keys.has('ShiftLeft') || keys.has('ShiftRight');
+  const speed = player.fly ? 15 : sprint ? 8.6 : 5.2;
+  if (wish.lengthSq() > 0) {
+    wish.normalize();
+    player.pos.addScaledVector(wish, speed * dt);
+    const targetYaw = Math.atan2(wish.x, wish.z);
+    let diff = targetYaw - player.yaw;
+    while (diff > Math.PI) diff -= Math.PI * 2;
+    while (diff < -Math.PI) diff += Math.PI * 2;
+    player.yaw += diff * Math.min(1, dt * 14);
+    player.speedNow = speed;
+  } else {
+    player.speedNow = 0;
+  }
+  if (!player.fly) collision.resolve(player.pos, 0.45);
+
+  const groundY = terrain.heightAt(player.pos.x, player.pos.z);
+  if (player.fly) {
+    if (keys.has('Space')) player.flyY += 9 * dt;
+    if (keys.has('KeyC')) player.flyY -= 9 * dt;
+    player.flyY = Math.max(groundY, player.flyY);
+    player.pos.y = player.flyY;
+    player.grounded = false;
+  } else {
+    if (keys.has('Space') && player.grounded) { player.vy = 7.6; player.grounded = false; }
+    player.vy -= 21 * dt;
+    player.pos.y += player.vy * dt;
+    if (player.pos.y <= groundY) {
+      player.pos.y = groundY;
+      player.vy = 0;
+      player.grounded = true;
+    }
+  }
+  playerFig.group.position.copy(player.pos);
+  playerFig.group.rotation.y = player.yaw;
+  animateFigure(playerFig, dt, player.grounded || player.fly ? player.speedNow : 0, player.swingT);
+
+  // NPCs
+  for (const n of npcs) {
+    if (!n.alive) {
+      n.respawnT -= dt;
+      if (n.respawnT <= 0) {
+        n.alive = true;
+        n.hp = n.maxHp;
+        n.pos.copy(n.home);
+        n.hpBar.set(1);
+        n.group.visible = true;
+        log.info(`${n.def.name} ist wieder da (Respawn)`);
+      }
+      continue;
+    }
+    n.attackCd = Math.max(0, n.attackCd - dt);
+    const distToPlayer = n.pos.distanceTo(player.pos);
+    let moveSpeed = 0;
+    if (n.def.kind === 'gegner' && distToPlayer < 11 && started) {
+      // Aggro: verfolgen und angreifen
+      n.yaw = Math.atan2(player.pos.x - n.pos.x, player.pos.z - n.pos.z);
+      if (distToPlayer > 1.55) {
+        moveSpeed = n.def.name.includes('Wolf') ? 4.4 : 3.4;
+        n.pos.x += Math.sin(n.yaw) * moveSpeed * dt;
+        n.pos.z += Math.cos(n.yaw) * moveSpeed * dt;
+        collision.resolve(n.pos, 0.4);
+      } else if (n.attackCd <= 0) {
+        n.attackCd = 1.3;
+        hurtPlayer(n.def.name.includes('Wolf') ? 11 : 6, n.def.name);
+      }
+    } else if ((n.def.patrol ?? 0) > 0) {
+      // Patrouille um den Heimatpunkt
+      const dTarget = Math.hypot(n.target.x - n.pos.x, n.target.z - n.pos.z);
+      if (dTarget < 0.6) {
+        n.waitT -= dt;
+        if (n.waitT <= 0) {
+          const a = Math.random() * Math.PI * 2;
+          const r = Math.random() * (n.def.patrol ?? 0);
+          n.target.set(n.home.x + Math.sin(a) * r, 0, n.home.z + Math.cos(a) * r);
+          n.waitT = 1.5 + Math.random() * 3.5;
+        }
+      } else {
+        n.yaw = Math.atan2(n.target.x - n.pos.x, n.target.z - n.pos.z);
+        moveSpeed = n.def.kind === 'tier' ? 1.1 : 1.7;
+        n.pos.x += Math.sin(n.yaw) * moveSpeed * dt;
+        n.pos.z += Math.cos(n.yaw) * moveSpeed * dt;
+        if (n.def.kind !== 'tier') collision.resolve(n.pos, 0.4);
+      }
+    }
+    n.speedNow = moveSpeed;
+    n.pos.y = terrain.heightAt(n.pos.x, n.pos.z);
+    n.group.position.copy(n.pos);
+    n.group.rotation.y = n.yaw;
+    if (n.fig) animateFigure(n.fig, dt, moveSpeed);
+    if (n.creature) animateCreature(n.creature, dt, moveSpeed);
+  }
+}
+
+// ---------- Kamera / Frame ----------
+const camTarget = new THREE.Vector3();
+function updateCamera(dt: number): void {
+  camTarget.copy(player.pos).add(new THREE.Vector3(0, 1.7, 0));
+  const fx = Math.sin(camYaw) * Math.cos(camPitch);
+  const fz = Math.cos(camYaw) * Math.cos(camPitch);
+  const desired = new THREE.Vector3(
+    camTarget.x - fx * camDist,
+    camTarget.y + Math.sin(camPitch) * camDist,
+    camTarget.z - fz * camDist,
+  );
+  const minY = (terrain ? terrain.heightAt(desired.x, desired.z) : 0) + 0.6;
+  desired.y = Math.max(desired.y, minY);
+  const k = 1 - Math.exp(-dt * 22);
+  camera.position.lerp(desired, camera.position.lengthSq() === 0 ? 1 : k);
+  camera.lookAt(camTarget);
+  // Sonne folgt dem Spieler (Schattenkamera bleibt scharf)
+  sun.position.set(player.pos.x + 55, player.pos.y + 80, player.pos.z + 30);
+  sun.target.position.copy(player.pos);
+}
+
+let lastPerf = { fps: 0, drawCalls: 0, triangles: 0 };
+let fpsEma = 60;
+let uiTimer = 0;
+let visTimer = 0;
+
+function frame(now: number, prev: number): void {
+  requestAnimationFrame((t) => frame(t, now));
+  const dt = Math.min(0.1, (now - prev) / 1000 || 0.016);
+  if (dt > 0) fpsEma = fpsEma * 0.94 + (1 / dt) * 0.06;
+
+  if (started && !paused && !traveling) {
+    accumulator += dt;
+    const step = 1 / 60;
+    let guard = 0;
+    while (accumulator >= step && guard < 10) {
+      logicStep(step);
+      accumulator -= step;
+      guard++;
+    }
+    if (guard >= 10) accumulator = 0;
+  } else if (map) {
+    // Im Menü: Welt lebt (NPCs patrouillieren), Spieler steht
+    logicStepMenu(dt);
+  }
+
+  // Portal-Animation
+  const t = now / 1000;
+  for (const p of portalVisuals) {
+    p.ring.rotation.z = t * 0.7;
+    const s = 1 + Math.sin(t * 2.4) * 0.045;
+    p.ring.scale.setScalar(s);
+  }
+
+  visTimer -= dt;
+  if (visTimer <= 0) { visTimer = 0.3; chunks.updateVisibility(player.pos); }
+
+  updateCamera(dt);
+  renderer.render(scene, camera);
+  lastPerf = {
+    fps: Math.round(fpsEma),
+    drawCalls: renderer.info.render.calls,
+    triangles: renderer.info.render.triangles,
+  };
+
+  uiTimer -= dt;
+  if (uiTimer <= 0 && map) {
+    uiTimer = 0.15;
+    const cs = chunks.stats();
+    const rs = loader.stats();
+    hud.setPerf(
+      `<b>${lastPerf.fps} FPS</b> · ${lastPerf.drawCalls} Draw Calls<br>` +
+      `${(lastPerf.triangles / 1000).toFixed(0)}k Dreiecke · Zellen ${cs.activeCells}/${cs.cells}<br>` +
+      `Texturen ${rs.textures} · VRAM ≈ ${rs.vramEstimateMB} MB<br>` +
+      `Objekte ${cs.objects} → ${cs.mergedMeshes} Meshes`);
+    hud.setCoords(player.pos.x, player.pos.y, player.pos.z, map.name);
+    hud.setAdminInfo(adminInfo());
+    const dots = [
+      ...npcs.filter((n) => n.alive).map((n) => ({
+        x: n.pos.x, z: n.pos.z,
+        color: n.def.kind === 'gegner' ? '#ff6a5e' : n.def.kind === 'questgeber' ? '#ffd75e'
+          : n.def.kind === 'tier' ? '#e8e2d4' : '#7fd67f',
+        r: n.def.kind === 'questgeber' ? 3.6 : 2.4,
+      })),
+      ...map.portals.map((p) => ({ x: p.x, z: p.z, color: '#b48ce0', r: 3.4 })),
+    ];
+    hud.drawMinimap(map.size, { x: player.pos.x, z: player.pos.z, yaw: player.yaw }, dots);
+
+    // Interaktions-Hinweis
+    if (started && !paused && !hud.dialogOpen) {
+      const npc = nearestNpc(3.4);
+      const portal = performance.now() - lastTravelAt > 1200
+        ? collision?.portalNear(player.pos, map.portals, 3.4) : null;
+      if (npc && npc.def.kind !== 'gegner') hud.setPrompt(`E – Mit ${npc.def.name} sprechen`);
+      else if (portal) hud.setPrompt(`E – ${portal.label} betreten`);
+      else hud.setPrompt(null);
+    } else {
+      hud.setPrompt(null);
+    }
+  }
+}
+let accumulator = 0;
+function logicStepMenu(dt: number): void {
+  // Nur NPC-Patrouille + Spieler-Idle, keine Eingabe
+  const wasStarted = started;
+  started = false;
+  logicStep(Math.min(dt, 1 / 30));
+  started = wasStarted;
+}
+
+// ---------- Fehler sichtbar machen ----------
+function showFatal(err: unknown): void {
+  const msg = err instanceof Error ? err.message : String(err);
+  log.error(msg);
+  hud.showError(msg);
+  hud.hideLoading();
+}
+window.addEventListener('error', (ev) => showFatal(ev.error ?? ev.message));
+window.addEventListener('unhandledrejection', (ev) => showFatal(ev.reason));
+
+// ---------- Test-Hooks (Playwright) ----------
+interface AuralisHooks {
+  ready: boolean;
+  perf: () => { fps: number; drawCalls: number; triangles: number; activeCells: number; textures: number; vramEstimateMB: number };
+  teleport: (x: number, z: number) => void;
+  mapId: () => string | null;
+  questState: () => string;
+  playerPos: () => { x: number; y: number; z: number };
+}
+const hooks: AuralisHooks = {
+  get ready() { return ready; },
+  perf: () => {
+    const cs = chunks.stats();
+    const rs = loader.stats();
+    return { ...lastPerf, activeCells: cs.activeCells, textures: rs.textures, vramEstimateMB: rs.vramEstimateMB };
+  },
+  teleport: (x, z) => teleport(x, z),
+  mapId: () => map?.id ?? null,
+  questState: () => quest.state,
+  playerPos: () => ({ x: player.pos.x, y: player.pos.y, z: player.pos.z }),
+};
+(window as unknown as { __auralis: AuralisHooks }).__auralis = hooks;
+
+// ---------- Boot ----------
+async function boot(): Promise<void> {
+  const cat = catalogStats();
+  log.info(`Auralis Neu startet · Katalog: ${cat.types} Typen`);
+  // Editor-Testmap: ?testmap=1 liest den Entwurf aus localStorage (Editor-Knopf „Im Spiel testen“)
+  const bootParams = new URLSearchParams(window.location.search);
+  let startMap = 'grauwacht';
+  if (bootParams.get('testmap') === '1') {
+    try {
+      const raw = localStorage.getItem('auralis-neu-testmap');
+      if (raw) {
+        const parsed: unknown = JSON.parse(raw);
+        const check = validateMap(parsed);
+        if (check.ok) {
+          MAP_TEXTS[check.map.id] = raw;
+          startMap = check.map.id;
+          log.info(`Testmap aus Editor geladen: ${check.map.name} (${check.map.id})`);
+        } else {
+          log.error(`Testmap ungültig, lade Grauwacht: ${check.errors.join('; ')}`);
+        }
+      }
+    } catch (err) {
+      log.error(`Testmap konnte nicht gelesen werden, lade Grauwacht: ${String(err)}`);
+    }
+  }
+  hud.showLoading('Welt wird geladen …', 0.02);
+  await loadMap(startMap);
+  ready = true;
+  updateQuestHud();
+  updateStatsHud();
+  const params = new URLSearchParams(window.location.search);
+  if (params.get('autostart') === '1') {
+    started = true;
+    hud.showMenu(false);
+    log.info('Autostart (Testmodus)');
+  }
+  log.info('Bereit. Hauptmenü sichtbar – „Spielen“ startet.');
+}
+boot().catch(showFatal);
+requestAnimationFrame((t) => frame(t, t));

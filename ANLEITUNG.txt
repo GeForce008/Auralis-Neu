@@ -1,0 +1,150 @@
+AURALIS NEU – ANLEITUNG FUER RONNY
+==================================
+
+Das ist der komplette Neustart von Auralis. Stufe 1 heisst:
+spielbares Fundament zum Testen – noch kein fertiges Spiel,
+kein Server, kein Multiplayer. Ehrlich gesagt, damit du
+weisst, was du vor dir hast.
+
+
+1) STARTEN
+----------
+
+1. ZIP-Datei entpacken (Rechtsklick -> "Alle extrahieren").
+   Wichtig: nicht direkt aus der ZIP heraus starten.
+2. In den entpackten Ordner gehen.
+3. START.bat doppelt anklicken.
+4. Es oeffnet sich ein Fenster und danach der Browser.
+   Das schwarze Fenster offen lassen, solange du testest.
+   Zum Beenden: Fenster schliessen.
+
+Falls der Browser nicht von allein aufgeht: Im schwarzen
+Fenster steht eine Adresse (etwas wie http://localhost:5173).
+Diese Adresse im Browser eingeben.
+
+Spiel:  die Startseite (index.html)
+Editor: die Editor-Seite (editor.html) – Adresse steht
+        ebenfalls im Startfenster bzw. als Link im Spiel.
+
+
+2) SPIEL – STEUERUNG
+--------------------
+
+- Laufen:            W A S D (oder Pfeiltasten)
+- Kamera drehen:     Maus bewegen (ggf. Maustaste halten)
+- Zoomen:            Mausrad
+- Interagieren:      E (NPC ansprechen, Portal benutzen)
+- Angreifen:         Mausklick / angezeigte Taste im Spiel
+- PERF-Anzeige:      Taste, die im Spiel eingeblendet wird
+                     (Leistungs-Anzeige, siehe Punkt 4)
+- Debug-Log:         wird im Spiel angezeigt, Fehler
+                     stehen dort sichtbar – nichts wird
+                     heimlich versteckt
+
+Die genaue Tastenbelegung steht auch im Spiel selbst.
+Wenn eine Taste anders ist als hier: Das Spiel hat recht,
+und sag Bescheid, dann wird diese Anleitung korrigiert.
+
+
+3) EDITOR – KURZ
+----------------
+
+- Links ein Ding auswaehlen (Haus, Baum, Mauer ...),
+  dann in die Welt klicken = hinstellen.
+- Ding anklicken = auswaehlen. Ziehen = verschieben.
+  Rechts stehen Drehung und Groesse zum Eintippen.
+- Falsch gesetzt? Strg+Z macht es rueckgaengig.
+- Der Editor sichert deinen Entwurf automatisch. Browser
+  abgestuerzt? Editor neu oeffnen, "Entwurf wiederherstellen"
+  anklicken – deine Arbeit ist noch da.
+- "Im Spiel testen" zeigt genau deinen Stand im Spiel.
+- Erst "Speichern" macht den Stand fest.
+
+Ausfuehrlich steht alles in EDITOR.md.
+
+
+4) WAS DU PRUEFEN UND MESSEN SOLLST
+-----------------------------------
+
+Das ist der wichtigste Teil. Stufe 1 muss beweisen, dass
+die Stadt fluessig laeuft – auf DEINEM PC, nicht auf dem
+Papier.
+
+a) FPS in der Stadt
+   - Ins Spiel gehen, in die Stadt laufen.
+   - PERF-Anzeige einblenden.
+   - Eine Runde durch die Stadt drehen und auf die
+     FPS-Zahl schauen. Ziel: 60. Minimum: 30 ohne
+     Ruckler-Einbrueche.
+   - Screenshot machen, auf dem die PERF-Zeile zu sehen ist.
+
+b) Die PERF-Zeile ablesen
+   Sie sieht ungefaehr so aus:
+
+   FPS 58 | Bild 17,2 ms | Draw Calls 112 | Dreiecke 640k |
+   Zellen 9/64 | Geometrien 210 | Texturen 24
+
+   Fuer dich zaehlen zwei Zahlen:
+   - FPS: hoeher = fluessiger.
+   - Draw Calls: muss in der Stadt unter 150 bleiben.
+   Den Rest kannst du einfach mit fotografieren.
+
+c) Ausladen pruefen (Speicher)
+   - In der Stadt PERF-Zeile merken (Geometrien/Texturen).
+   - Weit in die Landschaft laufen, kurz warten.
+   - Zurueck in die Stadt laufen.
+   - Die Zahlen muessen wieder ungefaehr wie am Anfang
+     sein – nicht immer groesser. Waechst es staendig,
+     ist das ein Fehler. Screenshot machen.
+
+d) Dungeon-Portal
+   - In den Dungeon hineingehen.
+   - Wieder herausgehen.
+   - Du musst EXAKT am Eingang herauskommen, wo du
+     hineingegangen bist. Nicht am Startpunkt, nicht
+     irgendwo daneben.
+
+e) Kollision
+   - Gegen Hauswaende laufen: Du darfst nicht durch.
+   - Durch Tueren/Oeffnungen gehen: Das muss gehen.
+   - Unsichtbare Waende in der Luft = Fehler (genau das
+     gab es im alten Auralis, hier darf es das nicht geben).
+
+f) Bildschaerfe
+   - Das Bild muss immer scharf sein. Es gibt absichtlich
+     KEINE Auto-Qualitaet und keine kleinen Texturen.
+     Wird es matschig, ist das ein Fehler.
+
+
+5) FEHLER MELDEN
+----------------
+
+Damit ich Fehler schnell finde, brauche ich von dir:
+
+1. Screenshot, auf dem man den Fehler sieht.
+   Wenn es um Leistung geht: PERF-Zeile mit drauf.
+2. Das Debug-Log: Screenshot davon oder Text kopieren.
+   Fehler stehen dort mit Ursache.
+3. Kurz dazu: Was hast du gemacht, was ist passiert,
+   was haettest du erwartet? Zwei Saetze reichen.
+4. Bei Editor-Fehlern: Welche Map war offen?
+
+Nicht noetig: lange Erklaerungen, Videos, Log-Dateien
+suchen. Screenshot + Log + zwei Saetze – fertig.
+
+
+6) WICHTIG ZU WISSEN
+--------------------
+
+- Das alte Auralis laeuft unveraendert weiter. Hier wird
+  nichts ueberschrieben und nichts umgestellt, bis du
+  es entscheidest.
+- Es gibt noch kein GitHub fuer Auralis Neu. Das kommt
+  erst, wenn du es sagst.
+- Kein Fake-Multiplayer: Was du siehst, ist ehrlich
+  lokales Spiel. Andere Spieler gibt es erst mit echtem
+  Server (spaetere Stufe).
+- Deine Editor-Arbeit geht nicht verloren: Entwurf wird
+  automatisch gesichert.
+
+Viel Spass beim Testen – und her mit den Screenshots.

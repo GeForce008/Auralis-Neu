@@ -1,0 +1,139 @@
+#!/usr/bin/env python3
+"""Prozedurale 1024-PBR-Texturen fuer Auralis Neu (eigene Arbeit, keine Lizenzfragen).
+Erzeugt diff/nor/rough je Set als PNG nach tools/texturen-src/, danach KTX2 via toktx.
+Nahtlos kachelbar durch periodisches Value-Noise (Wrap)."""
+import math, os, random
+from PIL import Image, ImageDraw, ImageFilter
+
+S = 1024
+OUT = os.path.join(os.path.dirname(__file__), "..", "public", "texturen-src")
+os.makedirs(OUT, exist_ok=True)
+
+def noise_layer(cells, seed):
+    rnd = random.Random(seed)
+    grid = [[rnd.random() for _ in range(cells)] for _ in range(cells)]
+    img = Image.new("L", (S, S))
+    px = img.load()
+    for y in range(S):
+        gy = y / S * cells
+        y0, fy = int(gy) % cells, gy - int(gy)
+        y1 = (y0 + 1) % cells
+        sy = fy * fy * (3 - 2 * fy)
+        for x in range(S):
+            gx = x / S * cells
+            x0, fx = int(gx) % cells, gx - int(gx)
+            x1 = (x0 + 1) % cells
+            sx = fx * fx * (3 - 2 * fx)
+            v = (grid[y0][x0] * (1 - sx) + grid[y0][x1] * sx) * (1 - sy) + \
+                (grid[y1][x0] * (1 - sx) + grid[y1][x1] * sx) * sy
+            px[x, y] = int(v * 255)
+    return img
+
+def fbm(seed, octaves=(4, 8, 16, 32, 64)):
+    acc = None
+    amp, total = 1.0, 0.0
+    for i, c in enumerate(octaves):
+        layer = noise_layer(c, seed + i * 101)
+        if acc is None:
+            acc = [float(v) * amp for v in layer.getdata()]
+        else:
+            acc = [a + float(v) * amp for a, v in zip(acc, layer.getdata())]
+        total += amp; amp *= 0.55
+    img = Image.new("L", (S, S))
+    img.putdata([max(0, min(255, int(v / total))) for v in acc])
+    return img
+
+def colorize(gray, stops):
+    """stops: [(pos0..1,(r,g,b)),...]"""
+    lut = []
+    for i in range(256):
+        t = i / 255
+        for j in range(len(stops) - 1):
+            p0, c0 = stops[j]; p1, c1 = stops[j + 1]
+            if p0 <= t <= p1:
+                f = 0 if p1 == p0 else (t - p0) / (p1 - p0)
+                lut.append(tuple(int(c0[k] + (c1[k] - c0[k]) * f) for k in range(3)))
+                break
+        else:
+            lut.append(stops[-1][1])
+    img = Image.new("RGB", (S, S))
+    img.putdata([lut[v] for v in gray.getdata()])
+    return img
+
+def normal_from_height(h, strength=2.0):
+    px = h.load()
+    img = Image.new("RGB", (S, S)); out = img.load()
+    for y in range(S):
+        for x in range(S):
+            dx = (px[(x + 1) % S, y] - px[(x - 1) % S, y]) / 255 * strength
+            dy = (px[x, (y + 1) % S] - px[x, (y - 1) % S]) / 255 * strength
+            inv = 1 / math.sqrt(dx * dx + dy * dy + 1)
+            out[x, y] = (int((-dx * inv * 0.5 + 0.5) * 255),
+                         int((dy * inv * 0.5 + 0.5) * 255),  # OpenGL-Gruen
+                         int((inv * 0.5 + 0.5) * 255))
+    return img
+
+def bricks(seed, bw, bh, mortar, palette, jitter=0.12):
+    rnd = random.Random(seed)
+    img = Image.new("RGB", (S, S), mortar); d = ImageDraw.Draw(img)
+    hgt = Image.new("L", (S, S), 40); dh = ImageDraw.Draw(hgt)
+    rows = S // bh
+    for r in range(rows + 1):
+        off = (bw // 2) if r % 2 else 0
+        for cx in range(-1, S // bw + 1):
+            x0 = cx * bw + off; y0 = r * bh
+            base = palette[rnd.randrange(len(palette))]
+            f = 1 + rnd.uniform(-jitter, jitter)
+            col = tuple(max(0, min(255, int(c * f))) for c in base)
+            d.rectangle([x0 + 3, y0 + 3, x0 + bw - 4, y0 + bh - 4], fill=col)
+            dh.rectangle([x0 + 3, y0 + 3, x0 + bw - 4, y0 + bh - 4], fill=200)
+    grain = fbm(seed + 7, (32, 64, 128))
+    img = Image.blend(img, colorize(grain, [(0, (40, 40, 40)), (1, (215, 215, 215))]), 0.18)
+    hgt = Image.blend(hgt, grain, 0.25)
+    return img, hgt
+
+def planks(seed):
+    rnd = random.Random(seed)
+    img = Image.new("RGB", (S, S), (52, 36, 22)); d = ImageDraw.Draw(img)
+    hgt = Image.new("L", (S, S), 60); dh = ImageDraw.Draw(hgt)
+    pw = S // 6
+    for i in range(6):
+        base = (128 + rnd.randint(-18, 18), 92 + rnd.randint(-14, 14), 58 + rnd.randint(-10, 10))
+        d.rectangle([i * pw + 2, 0, (i + 1) * pw - 3, S], fill=base)
+        dh.rectangle([i * pw + 2, 0, (i + 1) * pw - 3, S], fill=190)
+        for _ in range(46):  # Maserung
+            x = i * pw + rnd.randint(6, pw - 8)
+            shade = tuple(max(0, c - rnd.randint(18, 44)) for c in base)
+            d.line([(x, 0), (x + rnd.randint(-6, 6), S)], fill=shade, width=2)
+    grain = fbm(seed + 3, (64, 128))
+    img = Image.blend(img, colorize(grain, [(0, (60, 60, 60)), (1, (200, 200, 200))]), 0.15)
+    return img, Image.blend(hgt, grain, 0.2)
+
+def save_set(name, diff, height, rough_base=210):
+    diff.save(f"{OUT}/{name}_diff.png")
+    normal_from_height(height).save(f"{OUT}/{name}_nor.png")
+    rough = Image.blend(Image.new("L", (S, S), rough_base), height, 0.18)
+    rough.convert("RGB").save(f"{OUT}/{name}_rough.png")
+    print("Set", name)
+
+# Gras
+g = fbm(11); save_set("grass", colorize(g, [(0, (38, 66, 26)), (0.5, (74, 116, 44)), (1, (128, 158, 74))]), g)
+# Erde
+g = fbm(23); save_set("dirt", colorize(g, [(0, (58, 42, 28)), (0.5, (96, 72, 48)), (1, (138, 110, 78))]), g)
+# Kopfsteinpflaster (Ziegelraster, grau)
+d, h = bricks(31, 128, 128, (46, 46, 50), [(104, 106, 112), (92, 94, 102), (118, 118, 124), (84, 88, 96)], 0.16)
+save_set("cobble", d, h)
+# Steinwand
+d, h = bricks(41, 256, 128, (52, 50, 48), [(118, 114, 108), (102, 98, 94), (130, 126, 118)], 0.1)
+save_set("stone", d, h)
+# Ziegel
+d, h = bricks(53, 170, 64, (150, 138, 124), [(148, 72, 52), (162, 84, 58), (134, 64, 48)], 0.14)
+save_set("brick", d, h)
+# Putz
+g = fbm(67, (4, 8, 16, 64)); save_set("plaster", colorize(g, [(0, (168, 152, 128)), (0.5, (204, 190, 164)), (1, (228, 216, 192))]), g)
+# Holzplanken
+d, h = planks(71); save_set("planks", d, h)
+# Dachschindeln
+d, h = bricks(83, 128, 96, (40, 32, 30), [(110, 58, 44), (96, 50, 40), (122, 66, 50)], 0.15)
+save_set("roof", d, h)
+print("fertig ->", OUT)

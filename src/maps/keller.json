@@ -1,0 +1,540 @@
+{
+ "version": 1,
+ "id": "keller",
+ "name": "Keller der Taverne",
+ "size": 96,
+ "spawn": {
+  "x": 0,
+  "z": 16,
+  "yaw": 3.1416
+ },
+ "terrain": {
+  "seed": 7,
+  "heightScale": 0,
+  "texture": "stone"
+ },
+ "objects": [
+  {
+   "id": "mauer-1",
+   "type": "mauer",
+   "x": -17.2,
+   "y": 0,
+   "z": 21,
+   "ry": 3.142,
+   "s": 1.0
+  },
+  {
+   "id": "mauer-2",
+   "type": "mauer",
+   "x": -8.6,
+   "y": 0,
+   "z": 21,
+   "ry": 3.142,
+   "s": 1.0
+  },
+  {
+   "id": "mauer-3",
+   "type": "mauer",
+   "x": 0.0,
+   "y": 0,
+   "z": 21,
+   "ry": 3.142,
+   "s": 1.0
+  },
+  {
+   "id": "mauer-4",
+   "type": "mauer",
+   "x": 8.6,
+   "y": 0,
+   "z": 21,
+   "ry": 3.142,
+   "s": 1.0
+  },
+  {
+   "id": "mauer-5",
+   "type": "mauer",
+   "x": 17.2,
+   "y": 0,
+   "z": 21,
+   "ry": 3.142,
+   "s": 1.0
+  },
+  {
+   "id": "mauer-6",
+   "type": "mauer",
+   "x": -17.2,
+   "y": 0,
+   "z": -21,
+   "ry": 0,
+   "s": 1.0
+  },
+  {
+   "id": "mauer-7",
+   "type": "mauer",
+   "x": -8.6,
+   "y": 0,
+   "z": -21,
+   "ry": 0,
+   "s": 1.0
+  },
+  {
+   "id": "mauer-8",
+   "type": "mauer",
+   "x": 0.0,
+   "y": 0,
+   "z": -21,
+   "ry": 0,
+   "s": 1.0
+  },
+  {
+   "id": "mauer-9",
+   "type": "mauer",
+   "x": 8.6,
+   "y": 0,
+   "z": -21,
+   "ry": 0,
+   "s": 1.0
+  },
+  {
+   "id": "mauer-10",
+   "type": "mauer",
+   "x": 17.2,
+   "y": 0,
+   "z": -21,
+   "ry": 0,
+   "s": 1.0
+  },
+  {
+   "id": "mauer-11",
+   "type": "mauer",
+   "x": 21,
+   "y": 0,
+   "z": -17.2,
+   "ry": 1.571,
+   "s": 1.0
+  },
+  {
+   "id": "mauer-12",
+   "type": "mauer",
+   "x": 21,
+   "y": 0,
+   "z": -8.6,
+   "ry": 1.571,
+   "s": 1.0
+  },
+  {
+   "id": "mauer-13",
+   "type": "mauer",
+   "x": 21,
+   "y": 0,
+   "z": 0.0,
+   "ry": 1.571,
+   "s": 1.0
+  },
+  {
+   "id": "mauer-14",
+   "type": "mauer",
+   "x": 21,
+   "y": 0,
+   "z": 8.6,
+   "ry": 1.571,
+   "s": 1.0
+  },
+  {
+   "id": "mauer-15",
+   "type": "mauer",
+   "x": 21,
+   "y": 0,
+   "z": 17.2,
+   "ry": 1.571,
+   "s": 1.0
+  },
+  {
+   "id": "mauer-16",
+   "type": "mauer",
+   "x": -21,
+   "y": 0,
+   "z": -17.2,
+   "ry": -1.571,
+   "s": 1.0
+  },
+  {
+   "id": "mauer-17",
+   "type": "mauer",
+   "x": -21,
+   "y": 0,
+   "z": -8.6,
+   "ry": -1.571,
+   "s": 1.0
+  },
+  {
+   "id": "mauer-18",
+   "type": "mauer",
+   "x": -21,
+   "y": 0,
+   "z": 0.0,
+   "ry": -1.571,
+   "s": 1.0
+  },
+  {
+   "id": "mauer-19",
+   "type": "mauer",
+   "x": -21,
+   "y": 0,
+   "z": 8.6,
+   "ry": -1.571,
+   "s": 1.0
+  },
+  {
+   "id": "mauer-20",
+   "type": "mauer",
+   "x": -21,
+   "y": 0,
+   "z": 17.2,
+   "ry": -1.571,
+   "s": 1.0
+  },
+  {
+   "id": "kiste-1",
+   "type": "kiste",
+   "x": -14,
+   "y": 0,
+   "z": -14,
+   "ry": 0.131,
+   "s": 0.99
+  },
+  {
+   "id": "kiste-2",
+   "type": "kiste",
+   "x": -12.6,
+   "y": 0,
+   "z": -14.2,
+   "ry": 1.3,
+   "s": 1.23
+  },
+  {
+   "id": "kiste-3",
+   "type": "kiste",
+   "x": -13.4,
+   "y": 0,
+   "z": -12.7,
+   "ry": 2.901,
+   "s": 1.06
+  },
+  {
+   "id": "kiste-4",
+   "type": "kiste",
+   "x": 14,
+   "y": 0,
+   "z": -13,
+   "ry": 1.219,
+   "s": 1.12
+  },
+  {
+   "id": "kiste-5",
+   "type": "kiste",
+   "x": 15.4,
+   "y": 0,
+   "z": -12.5,
+   "ry": 1.889,
+   "s": 1.16
+  },
+  {
+   "id": "kiste-6",
+   "type": "kiste",
+   "x": -15,
+   "y": 0,
+   "z": 8,
+   "ry": 1.751,
+   "s": 1.06
+  },
+  {
+   "id": "kiste-7",
+   "type": "kiste",
+   "x": -13.6,
+   "y": 0,
+   "z": 8.4,
+   "ry": 1.365,
+   "s": 1.11
+  },
+  {
+   "id": "kiste-8",
+   "type": "kiste",
+   "x": 13,
+   "y": 0,
+   "z": 10,
+   "ry": 0.651,
+   "s": 1.08
+  },
+  {
+   "id": "kiste-9",
+   "type": "kiste",
+   "x": 14.4,
+   "y": 0,
+   "z": 9.6,
+   "ry": 0.144,
+   "s": 1.18
+  },
+  {
+   "id": "kiste-10",
+   "type": "kiste",
+   "x": -6,
+   "y": 0,
+   "z": -16,
+   "ry": 1.669,
+   "s": 1.01
+  },
+  {
+   "id": "kiste-11",
+   "type": "kiste",
+   "x": 7,
+   "y": 0,
+   "z": -15,
+   "ry": 2.362,
+   "s": 1.07
+  },
+  {
+   "id": "kiste-12",
+   "type": "kiste",
+   "x": 0,
+   "y": 0,
+   "z": -10,
+   "ry": 0.915,
+   "s": 0.99
+  },
+  {
+   "id": "kiste-13",
+   "type": "kiste",
+   "x": -16,
+   "y": 0,
+   "z": -2,
+   "ry": 1.396,
+   "s": 1.1
+  },
+  {
+   "id": "kiste-14",
+   "type": "kiste",
+   "x": 16,
+   "y": 0,
+   "z": 0,
+   "ry": 0.471,
+   "s": 1.06
+  },
+  {
+   "id": "fass-1",
+   "type": "fass",
+   "x": -11,
+   "y": 0,
+   "z": -15,
+   "ry": 1.213,
+   "s": 1.0
+  },
+  {
+   "id": "fass-2",
+   "type": "fass",
+   "x": 12,
+   "y": 0,
+   "z": -14.5,
+   "ry": 0.448,
+   "s": 1.0
+  },
+  {
+   "id": "fass-3",
+   "type": "fass",
+   "x": -14.5,
+   "y": 0,
+   "z": 10.5,
+   "ry": 2.293,
+   "s": 1.0
+  },
+  {
+   "id": "fass-4",
+   "type": "fass",
+   "x": 11,
+   "y": 0,
+   "z": 12,
+   "ry": 0.144,
+   "s": 1.0
+  },
+  {
+   "id": "fass-5",
+   "type": "fass",
+   "x": -4,
+   "y": 0,
+   "z": 14,
+   "ry": 0.425,
+   "s": 1.0
+  },
+  {
+   "id": "fass-6",
+   "type": "fass",
+   "x": 5,
+   "y": 0,
+   "z": 15,
+   "ry": 1.699,
+   "s": 1.0
+  },
+  {
+   "id": "fass-7",
+   "type": "fass",
+   "x": 16,
+   "y": 0,
+   "z": -6,
+   "ry": 0.532,
+   "s": 1.0
+  },
+  {
+   "id": "fass-8",
+   "type": "fass",
+   "x": -16,
+   "y": 0,
+   "z": 4,
+   "ry": 0.041,
+   "s": 1.0
+  },
+  {
+   "id": "fass-9",
+   "type": "fass",
+   "x": 3,
+   "y": 0,
+   "z": -16.5,
+   "ry": 2.732,
+   "s": 1.0
+  },
+  {
+   "id": "lampe-1",
+   "type": "lampe",
+   "x": -10,
+   "y": 0,
+   "z": 14,
+   "ry": 0.0,
+   "s": 1.0
+  },
+  {
+   "id": "lampe-2",
+   "type": "lampe",
+   "x": 10,
+   "y": 0,
+   "z": 14,
+   "ry": 0.0,
+   "s": 1.0
+  },
+  {
+   "id": "lampe-3",
+   "type": "lampe",
+   "x": -10,
+   "y": 0,
+   "z": -8,
+   "ry": 0.0,
+   "s": 1.0
+  },
+  {
+   "id": "lampe-4",
+   "type": "lampe",
+   "x": 10,
+   "y": 0,
+   "z": -8,
+   "ry": 0.0,
+   "s": 1.0
+  },
+  {
+   "id": "fels-1",
+   "type": "fels",
+   "x": -17,
+   "y": 0,
+   "z": -17,
+   "ry": 2.161,
+   "s": 0.8
+  },
+  {
+   "id": "fels-2",
+   "type": "fels",
+   "x": 17,
+   "y": 0,
+   "z": 16,
+   "ry": 2.683,
+   "s": 0.8
+  },
+  {
+   "id": "fels-3",
+   "type": "fels",
+   "x": -8,
+   "y": 0,
+   "z": 17,
+   "ry": 0.643,
+   "s": 0.8
+  },
+  {
+   "id": "tor-1",
+   "type": "tor",
+   "x": 0,
+   "y": 0,
+   "z": 20.5,
+   "ry": 3.142,
+   "s": 1.0
+  }
+ ],
+ "npcs": [
+  {
+   "id": "gegner-ratte-1",
+   "kind": "gegner",
+   "name": "Kellerratte",
+   "x": -8,
+   "z": -6,
+   "ry": 0,
+   "level": 1,
+   "patrol": 6
+  },
+  {
+   "id": "gegner-ratte-2",
+   "kind": "gegner",
+   "name": "Kellerratte",
+   "x": 6,
+   "z": -11,
+   "ry": 0,
+   "level": 1,
+   "patrol": 6
+  },
+  {
+   "id": "gegner-ratte-3",
+   "kind": "gegner",
+   "name": "Kellerratte",
+   "x": 0,
+   "z": 2,
+   "ry": 0,
+   "level": 1,
+   "patrol": 6
+  },
+  {
+   "id": "gegner-ratte-4",
+   "kind": "gegner",
+   "name": "Kellerratte",
+   "x": -12,
+   "z": 4,
+   "ry": 0,
+   "level": 1,
+   "patrol": 6
+  },
+  {
+   "id": "gegner-ratte-5",
+   "kind": "gegner",
+   "name": "Kellerratte",
+   "x": 11,
+   "z": -3,
+   "ry": 0,
+   "level": 1,
+   "patrol": 6
+  }
+ ],
+ "portals": [
+  {
+   "id": "eingang",
+   "x": 0,
+   "z": 17,
+   "ry": 3.1416,
+   "label": "Hinauf in die Taverne",
+   "toMap": "grauwacht",
+   "toPortal": "keller-portal"
+  }
+ ]
+}

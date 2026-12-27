@@ -1,0 +1,82 @@
+# Auralis Neu
+
+Kompletter Neustart von Ronnys Browser-MMORPG **Auralis** – sauber modular gebaut statt als eine riesige Datei. Ziel ist ein 3D-MMORPG im Browser, das auch in einer dichten Stadt flüssig läuft.
+
+> **Ehrlicher Stand: Stufe 1, Vertical Slice (v0.1.0).** Das ist ein spielbares Fundament zum Prüfen von Welt, Editor und Performance – **kein fertiges MMORPG**. Es gibt noch keinen Server, kein echtes Multiplayer, keine fertige Quest-Kampagne und kein Live-Spiel. Was Stufe 1 beweisen muss, steht in [ROADMAP.md](ROADMAP.md).
+
+## Was Stufe 1 enthält
+
+- Spiel (`index.html`) und Editor (`editor.html`) als getrennte Einstiege, die dieselben Map-Dateien und denselben Objekt-Katalog nutzen.
+- Eine Oberwelt-Map und mindestens eine Dungeon-Map als eigene Instanz-Map (Ausstieg exakt am Einstiegsportal).
+- Laufen, Kamera, Kollision, einfache NPCs/Gegner, Kampf-, Quest- und Inventar-Grundgerüste im lokalen Modus (kein Fake-Multiplayer, keine Bots als „Spieler“).
+- Performance-Architektur von Anfang an: 96-m-Chunk-Zellen, Merging/Instancing, KTX2-Texturen in 1024, echtes Ausladen weit entfernter Zellen, PERF-Overlay zum Messen. Details: [PERFORMANCE.md](PERFORMANCE.md).
+- Eigene, prozedural erzeugte PBR-Textur-Sets (grass, dirt, cobble, stone, brick, plaster, planks, roof) – keine fremden Assets mit unklarer Lizenz. Details: [LIZENZEN.md](LIZENZEN.md).
+
+## Starten
+
+**Für Ronny (Windows):** ZIP entpacken, `START.bat` doppelklicken, dann im Browser Spiel oder Editor öffnen. Schritt für Schritt und ohne Technik-Wörter: [ANLEITUNG.txt](ANLEITUNG.txt).
+
+**Für Entwickler / KI:**
+
+```bash
+npm install
+npm run dev      # Vite-Dev-Server, Spiel + Editor
+npm run build    # TypeScript-Prüfung (tsc --noEmit) + Produktions-Build
+npm run preview  # gebauten Stand lokal ansehen
+```
+
+Voraussetzung: Node.js (aktuelle LTS). Es wird kein API-Key und kein Konto gebraucht.
+
+## Technik
+
+| Bereich | Wahl |
+|---|---|
+| Build | Vite 6 |
+| Sprache | TypeScript 5.7 (strikt, Module statt Monolith) |
+| 3D | Three.js 0.188, WebGL (fester Standard, kein Auto-Qualitätswechsel) |
+| Texturen | KTX2 (Basis Universal), immer 1024 × 1024, nie 512 |
+| Maps | JSON, Format v1 – Vertrag in `src/world/mapformat.ts`, erklärt in [MAP-FORMAT.md](MAP-FORMAT.md) |
+| Netzwerk | Transport-Abstraktion, Stufe 1 nur lokaler Modus; Zielbild server-autoritativ ([ARCHITEKTUR.md](ARCHITEKTUR.md)) |
+
+## Projektstruktur
+
+```
+auralis-neu/
+├─ index.html          Spiel-Einstieg
+├─ editor.html         Editor-Einstieg
+├─ START.bat           Start für Ronny (Windows)
+├─ src/
+│  ├─ engine/          Renderer, Kamera, Eingabe, Chunk-/Ressourcen-Verwaltung
+│  ├─ world/           Map-Format (mapformat.ts), Katalog (catalog.ts), Terrain, Kollision
+│  ├─ entities/        Spieler, NPCs, Gegner, Kampf, Quests, Inventar (Grundgerüste)
+│  ├─ net/             Transport-Abstraktion (lokal; Server später)
+│  ├─ ui/              HUD, Menüs, PERF-Overlay, Debug-Log (deutsch)
+│  ├─ editor/          Editor-Logik (Platzieren, Undo, Entwurf-Autosave)
+│  └─ maps/            Map-JSONs, z. B. oberwelt.json, dungeon-*.json
+├─ public/
+│  ├─ texturen/        KTX2-Texturen 1024 (wird ausgeliefert)
+│  ├─ texturen-src/    PNG-Quellen der eigenen Texturen
+│  └─ basis/           KTX2-Transcoder (Basis Universal)
+├─ tools/
+│  └─ texturen-generieren.py   Erzeugt die eigenen Texturen prozedural
+└─ *.md                Diese Dokumentation
+```
+
+## Dokumentation
+
+- [ANLEITUNG.txt](ANLEITUNG.txt) – für Ronny: Starten, Testen, Messen, Fehler melden.
+- [KI-ANLEITUNG.md](KI-ANLEITUNG.md) – verbindliche Regeln für jede KI, die mitbaut. **Zuerst lesen.**
+- [ARCHITEKTUR.md](ARCHITEKTUR.md) – Module, Datenfluss, Erweiterungsregeln.
+- [MAP-FORMAT.md](MAP-FORMAT.md) – Map-JSON v1 vollständig.
+- [EDITOR.md](EDITOR.md) – Editor-Bedienung Schritt für Schritt.
+- [PERFORMANCE.md](PERFORMANCE.md) – Budgets, Messung, Verbote (keine Auto-Qualität, keine 512-Texturen).
+- [ROADMAP.md](ROADMAP.md) – Stufen 1–5 mit Erfolgskriterien.
+- [CHANGELOG.md](CHANGELOG.md) / [HOTFIXES.md](HOTFIXES.md) – Änderungen und jeder Fix, eingetragen.
+- [CONTRIBUTING.md](CONTRIBUTING.md) – Zusammenarbeit: Ronny + zwei KIs ohne Überschreiben.
+- [LIZENZEN.md](LIZENZEN.md) – Lizenzen aller Bestandteile und Regel für neue Assets.
+
+## Status und Grenzen
+
+- Lokal in `~/workspace/auralis-neu/`; ein GitHub-Repo gibt es erst, wenn Ronny es entscheidet.
+- Das alte Auralis bleibt unverändert live, bis Ronny einen Umzug ausdrücklich entscheidet (Roadmap Stufe 5).
+- Performance-Zahlen gelten erst als bewiesen, wenn sie auf Ronnys PC gemessen wurden (FPS + PERF-Zeile). Alles andere ist ein Modell, kein Beweis.
