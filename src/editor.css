@@ -83,7 +83,7 @@ select:focus, input:focus { border-color: var(--accent); box-shadow: 0 0 0 2px r
 .segmented { display: flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
 .segmented button {
   background: #0e141f; border: 0; border-right: 1px solid var(--border-soft);
-  color: var(--muted); padding: 7px 10px; cursor: pointer; font-size: 12.5px;
+  color: var(--muted); padding: 7px 8px; cursor: pointer; font-size: 12.5px;
 }
 .segmented button:last-child { border-right: 0; }
 .segmented button.active { background: var(--accent); color: var(--accent-ink); font-weight: 700; }
@@ -109,6 +109,23 @@ select:focus, input:focus { border-color: var(--accent); box-shadow: 0 0 0 2px r
 .collapse-right { right: var(--right-w); border-radius: 8px 0 0 8px; border-right: 0; }
 body.left-collapsed .collapse-left { left: 0; }
 body.right-collapsed .collapse-right { right: 0; }
+
+/* ---------- Gebiete-Liste (links oben) ---------- */
+#gebiete-section { padding: 12px 12px 10px; border-bottom: 1px solid var(--border); flex: none; }
+.gebiete-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
+.gebiet-card {
+  text-align: left; background: var(--panel-2); border: 1px solid var(--border-soft);
+  border-radius: var(--radius); padding: 8px 10px; cursor: pointer;
+  transition: border-color .12s, background .12s;
+}
+.gebiet-card:hover { border-color: #43536e; background: #202a3c; }
+.gebiet-card.active {
+  border-color: var(--accent); background: #2a2415; cursor: default;
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.gebiet-name { font-weight: 700; font-size: 13.5px; display: block; }
+.gebiet-card.active .gebiet-name { color: var(--accent-2); }
+.gebiet-meta { color: var(--muted); font-size: 11.5px; display: block; margin-top: 1px; }
 
 .tabs { display: flex; border-bottom: 1px solid var(--border); flex: none; }
 .tabs button {
@@ -160,7 +177,11 @@ body.right-collapsed .collapse-right { right: 0; }
   padding: 7px 9px; cursor: pointer; font-size: 13px;
 }
 .list-row:hover { background: var(--panel-2); }
-.list-row.selected { background: #2a2415; border-color: var(--accent); }
+/* Mehrfachauswahl: türkis = mit ausgewählt, gold = primäre Auswahl. */
+.list-row.selected { background: #122b29; border-color: var(--teal); }
+.list-row.selected.primary { background: #2a2415; border-color: var(--accent); }
+.multi-notice { border-color: #1f4a46; background: #0e2422; color: #bfe8e2; }
+.multi-notice b { color: var(--text); }
 .list-row .lr-main { flex: 1; min-width: 0; }
 .list-row .lr-name { display: block; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .list-row .lr-sub { display: block; color: var(--muted); font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -252,8 +273,13 @@ body.right-collapsed .collapse-right { right: 0; }
 .help-grid b { color: var(--text); }
 .help-grid code { color: var(--teal); }
 
-@media (max-width: 1180px) {
+@media (max-width: 1450px) {
   .toggles { display: none; }
+  .brand-text { display: none; }
+  #topbar { gap: 9px; }
+  .btn { padding: 7px 9px; }
+}
+@media (max-width: 1180px) {
   :root { --left-w: 256px; --right-w: 280px; }
 }
 

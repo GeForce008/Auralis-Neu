@@ -1,10 +1,18 @@
 AURALIS NEU – ANLEITUNG FUER RONNY
 ==================================
 
-Das ist der komplette Neustart von Auralis. Stufe 1 heisst:
-spielbares Fundament zum Testen – noch kein fertiges Spiel,
-kein Server, kein Multiplayer. Ehrlich gesagt, damit du
-weisst, was du vor dir hast.
+Das ist der komplette Neustart von Auralis. Stufe 2 heisst:
+baubare Welt mit vier Gebieten (Grauwacht, Eichenwald,
+Salzbucht, Keller) – noch kein fertiges Spiel, kein Server,
+kein Multiplayer. Ehrlich gesagt, damit du weisst, was du
+vor dir hast.
+
+NEU IN STUFE 2:
+- Taste M: Gebiete-Menue (Reisen nach Eichenwald/Salzbucht)
+- ESC-Menue: Tageszeit + Wetter einstellen, Lautstaerke
+- Taste N: Zeit vorspulen, Sound nur im Spiel
+- Editor: Gebiete-Liste links, Strg+Klick Mehrfachauswahl,
+  Strg+C/V kopieren/einfuegen, Snap-Stufen mit Taste G
 
 
 1) STARTEN

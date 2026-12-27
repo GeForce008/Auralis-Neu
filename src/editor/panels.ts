@@ -3,7 +3,7 @@
 // die eigentliche Logik liegt im Editor (EditorHost).
 
 import type { GameMap, MapNpc, MapObject, MapPortal } from '../world/mapformat';
-import type { Catalog, Selection, SnapMode } from './types';
+import type { Catalog, GebietInfo, Selection, SnapMode } from './types';
 
 export interface PortalTargetInfo {
   mapId: string;
@@ -27,6 +27,11 @@ export interface EditorHost {
   textureSetNames(): string[];
   getMap(): GameMap;
   getSelection(): Selection | null;
+  /** Alle ausgewählten Einträge (Mehrfachauswahl), primäre Auswahl zuerst. */
+  getSelectionSet(): Selection[];
+  /** Strg-/Shift+Klick in einer Liste: Auswahl hinzufügen/herausnehmen. */
+  selectToggle(sel: Selection): void;
+  gebiete(): GebietInfo[];
   placementLabel(): string | null;
   startPlacement(type: string): void;
   startNpcPlacement(): void;
@@ -91,11 +96,14 @@ function el<T extends HTMLElement>(id: string): T {
 
 export class Panels {
   private catalogSearch = '';
+  /** Aktiver Kategorie-Filter im Katalog ('' = alle). */
+  private catalogCategory = '';
   private listSearch = '';
   private listFilter: 'all' | 'object' | 'npc' | 'portal' = 'all';
   private toastTimer: number | undefined;
 
   constructor(private readonly host: EditorHost) {
+    this.buildGebiete();
     this.buildCatalogTab();
     this.buildObjectsTab();
     this.buildActorsTab();
@@ -163,17 +171,44 @@ export class Panels {
 
   setMapSelect(currentId: string, currentName: string, builtinAvailable: Record<string, boolean>): void {
     const select = el<HTMLSelectElement>('map-select');
-    const options: { value: string; label: string }[] = [
-      { value: 'grauwacht', label: builtinAvailable.grauwacht ? 'Grauwacht' : 'Grauwacht (Platzhalter)' },
-      { value: 'keller', label: builtinAvailable.keller ? 'Keller (Dungeon)' : 'Keller (Platzhalter)' },
-    ];
-    if (currentId !== 'grauwacht' && currentId !== 'keller') {
+    const options: { value: string; label: string }[] = this.host.gebiete().map((g) => ({
+      value: g.id,
+      label: builtinAvailable[g.id] ? `${g.label} (${g.art})` : `${g.label} (Platzhalter)`,
+    }));
+    if (!options.some((o) => o.value === currentId)) {
       options.unshift({ value: '__current', label: `${currentName} (${currentId})` });
     }
     select.innerHTML = options
       .map((o) => `<option value="${esc(o.value)}">${esc(o.label)}</option>`)
       .join('');
     select.value = options.some((o) => o.value === currentId) ? currentId : '__current';
+    this.refreshGebiete();
+  }
+
+  // ---------------------------------------------------------------- Gebiete
+  private buildGebiete(): void {
+    const section = el('gebiete-section');
+    section.innerHTML = `
+      <h2>Gebiete &amp; Dungeons</h2>
+      <div id="gebiete-list" class="gebiete-grid"></div>`;
+  }
+
+  /** Sichtbare Gebiete-/Dungeon-Liste links oben; Klick lädt die Map. */
+  refreshGebiete(): void {
+    const container = document.getElementById('gebiete-list');
+    if (!container) return;
+    container.innerHTML = this.host.gebiete().map((g) => `
+      <button class="gebiet-card ${g.active ? 'active' : ''}" data-gebiet="${esc(g.id)}"
+        title="${esc(g.label)} (${esc(g.art)}) laden${g.beschreibung ? ` – ${esc(g.beschreibung)}` : ''}${g.hasDraft ? ' · lokaler Entwurf vorhanden' : ''}${g.available ? '' : ' · Map-Datei fehlt noch, Platzhalter'}">
+        <span class="gebiet-name">${esc(g.label)}</span>
+        <span class="gebiet-meta">${esc(g.art)}${g.objectCount !== null ? ` · ${g.objectCount} Objekte` : ''}${g.hasDraft ? ' · Entwurf' : ''}${g.available ? '' : ' · Platzhalter'}</span>
+      </button>`).join('');
+    for (const btn of container.querySelectorAll<HTMLButtonElement>('[data-gebiet]')) {
+      btn.addEventListener('click', () => {
+        const id = btn.dataset.gebiet;
+        if (id && !btn.classList.contains('active')) this.host.loadBuiltin(id);
+      });
+    }
   }
 
   refreshTopbarState(): void {
@@ -191,6 +226,7 @@ export class Panels {
     tab.innerHTML = `
       <div id="catalog-source"></div>
       <div class="search-row"><input type="search" id="catalog-search" placeholder="Typ suchen … (z. B. Haus, Baum)" /></div>
+      <div class="chips" id="catalog-chips"></div>
       <div id="catalog-list"></div>
       <p class="hint">Typ anklicken = Platzier-Modus. In der Welt klicken setzt das Objekt auf die Bodenhöhe.
       <b>Shift+Klick</b> setzt mehrfach, <b>R</b> dreht die Vorschau, <b>ESC</b> bricht ab.</p>`;
@@ -208,9 +244,25 @@ export class Panels {
       ? `<div class="notice ok">Spiel-Katalog geladen (${count} Typen).</div>`
       : `<div class="notice">Fallback-Katalog aktiv (${count} Typen) – <code>src/world/catalog.ts</code> vom Spiel-Strang fehlt noch. Platzieren geht trotzdem, die Map bleibt gültig.</div>`;
 
+    // Kategorie-Filter-Chips (wirken zusammen mit der Suche).
+    const categories = [...new Set(Object.values(this.host.catalog).map((e) => e.kategorie))].sort();
+    if (this.catalogCategory && !categories.includes(this.catalogCategory)) this.catalogCategory = '';
+    const chips = el('catalog-chips');
+    chips.innerHTML = ['', ...categories].map((cat) => `
+      <button class="chip ${this.catalogCategory === cat ? 'active' : ''}" data-category="${esc(cat)}">
+        ${cat === '' ? 'Alle' : esc(cat)}
+      </button>`).join('');
+    for (const btn of chips.querySelectorAll<HTMLButtonElement>('[data-category]')) {
+      btn.addEventListener('click', () => {
+        this.catalogCategory = btn.dataset.category ?? '';
+        this.refreshCatalog();
+      });
+    }
+
     const placing = this.host.placementLabel();
     const byCategory = new Map<string, [string, Catalog[string]][]>();
     for (const [type, entry] of Object.entries(this.host.catalog)) {
+      if (this.catalogCategory && entry.kategorie !== this.catalogCategory) continue;
       if (this.catalogSearch) {
         const hay = `${type} ${entry.name} ${entry.kategorie}`.toLowerCase();
         if (!hay.includes(this.catalogSearch)) continue;
@@ -258,7 +310,9 @@ export class Panels {
         <button class="chip" data-filter="portal">Portale</button>
       </div>
       <div id="entity-list" class="list"></div>
-      <p class="hint" style="margin-top:10px">Klick in der Liste = auswählen und hinfliegen.</p>`;
+      <p class="hint" style="margin-top:10px">Klick = auswählen und hinfliegen.
+      <b>Strg+Klick</b> oder <b>Shift+Klick</b> = zur Mehrfachauswahl hinzufügen/herausnehmen.
+      <b>Strg+A</b> wählt alles, <b>ESC</b> hebt die Auswahl auf.</p>`;
     el<HTMLInputElement>('list-search').addEventListener('input', (e) => {
       this.listSearch = (e.target as HTMLInputElement).value.trim().toLowerCase();
       this.refreshList();
@@ -272,10 +326,17 @@ export class Panels {
     });
   }
 
+  /** CSS-Klassen einer Listen-Zeile: ausgewählt (Menge) + primär (gold). */
+  private rowClass(kind: Selection['kind'], id: string): string {
+    const primary = this.host.getSelection();
+    const inSet = this.host.getSelectionSet().some((s) => s.kind === kind && s.id === id);
+    if (!inSet) return '';
+    return primary && primary.kind === kind && primary.id === id ? 'selected primary' : 'selected';
+  }
+
   refreshList(): void {
     const scrollTop = el('tab-objects').scrollTop;
     const map = this.host.getMap();
-    const sel = this.host.getSelection();
     type Row = { kind: 'object' | 'npc' | 'portal'; id: string; name: string; sub: string; x: number; z: number };
     const rows: Row[] = [];
     if (this.listFilter === 'all' || this.listFilter === 'object') {
@@ -306,17 +367,19 @@ export class Panels {
       return;
     }
     container.innerHTML = filtered.map((r) => `
-      <button class="list-row ${sel && sel.kind === r.kind && sel.id === r.id ? 'selected' : ''}"
+      <button class="list-row ${this.rowClass(r.kind, r.id)}"
         data-kind="${r.kind}" data-id="${esc(r.id)}">
         <span class="kind-dot kind-${r.kind}"></span>
         <span class="lr-main"><span class="lr-name">${esc(r.name)}</span><span class="lr-sub">${esc(r.sub)}</span></span>
         <span class="lr-coord">${fmt(r.x, 0)}, ${fmt(r.z, 0)}</span>
       </button>`).join('');
     for (const btn of container.querySelectorAll<HTMLButtonElement>('.list-row')) {
-      btn.addEventListener('click', () => {
+      btn.addEventListener('click', (e) => {
         const kind = btn.dataset.kind as Row['kind'];
         const id = btn.dataset.id;
-        if (id) this.host.select({ kind, id }, true);
+        if (!id) return;
+        if (e.ctrlKey || e.metaKey || e.shiftKey) this.host.selectToggle({ kind, id });
+        else this.host.select({ kind, id }, true);
       });
     }
     el('tab-objects').scrollTop = scrollTop;
@@ -343,35 +406,42 @@ export class Panels {
 
   refreshActors(): void {
     const map = this.host.getMap();
-    const sel = this.host.getSelection();
     const npcList = el('npc-list');
     npcList.innerHTML = map.npcs.length === 0
       ? '<div class="empty">Noch keine NPCs.</div>'
       : map.npcs.map((n) => `
-        <button class="list-row ${sel?.kind === 'npc' && sel.id === n.id ? 'selected' : ''}" data-npc="${esc(n.id)}">
+        <button class="list-row ${this.rowClass('npc', n.id)}" data-npc="${esc(n.id)}">
           <span class="kind-dot kind-npc"></span>
           <span class="lr-main"><span class="lr-name">${esc(n.name)}</span>
           <span class="lr-sub">${esc(npcKindLabel(n.kind))} · Stufe ${n.level}</span></span>
           <span class="lr-coord">${fmt(n.x, 0)}, ${fmt(n.z, 0)}</span>
         </button>`).join('');
     for (const btn of npcList.querySelectorAll<HTMLButtonElement>('[data-npc]')) {
-      btn.addEventListener('click', () => { if (btn.dataset.npc) this.host.select({ kind: 'npc', id: btn.dataset.npc }, true); });
+      btn.addEventListener('click', (e) => {
+        if (!btn.dataset.npc) return;
+        if (e.ctrlKey || e.metaKey || e.shiftKey) this.host.selectToggle({ kind: 'npc', id: btn.dataset.npc });
+        else this.host.select({ kind: 'npc', id: btn.dataset.npc }, true);
+      });
     }
     const portalList = el('portal-list');
     portalList.innerHTML = map.portals.length === 0
       ? '<div class="empty">Noch keine Portale.</div>'
       : map.portals.map((p) => `
-        <button class="list-row ${sel?.kind === 'portal' && sel.id === p.id ? 'selected' : ''}" data-portal="${esc(p.id)}">
+        <button class="list-row ${this.rowClass('portal', p.id)}" data-portal="${esc(p.id)}">
           <span class="kind-dot kind-portal"></span>
           <span class="lr-main"><span class="lr-name">${esc(p.label || 'Portal')}</span>
           <span class="lr-sub">${esc(p.id)} → ${esc(p.toMap)} / ${esc(p.toPortal)}</span></span>
           <span class="lr-coord">${fmt(p.x, 0)}, ${fmt(p.z, 0)}</span>
         </button>`).join('');
     for (const btn of portalList.querySelectorAll<HTMLButtonElement>('[data-portal]')) {
-      btn.addEventListener('click', () => { if (btn.dataset.portal) this.host.select({ kind: 'portal', id: btn.dataset.portal }, true); });
+      btn.addEventListener('click', (e) => {
+        if (!btn.dataset.portal) return;
+        if (e.ctrlKey || e.metaKey || e.shiftKey) this.host.selectToggle({ kind: 'portal', id: btn.dataset.portal });
+        else this.host.select({ kind: 'portal', id: btn.dataset.portal }, true);
+      });
     }
     el('spawn-info').innerHTML = `
-      <button class="list-row ${sel?.kind === 'spawn' ? 'selected' : ''}" id="spawn-row">
+      <button class="list-row ${this.rowClass('spawn', 'spawn')}" id="spawn-row">
         <span class="kind-dot kind-spawn"></span>
         <span class="lr-main"><span class="lr-name">Spawn</span>
         <span class="lr-sub">Blickrichtung ${fmt(((map.spawn.yaw * 180) / Math.PI % 360 + 360) % 360, 0)}°</span></span>
@@ -391,7 +461,9 @@ export class Panels {
         <p class="hint">Nichts ausgewählt. Objekt, NPC oder Portal in der Welt anklicken –
         oder links im Katalog etwas Neues platzieren.</p>
         <p class="hint"><b>Ziehen</b> dreht die Kamera, <b>Ziehen auf einem Objekt</b> verschiebt es,
-        <b>R</b> dreht, <b>Entf</b> löscht, <b>Strg+D</b> dupliziert, <b>F</b> fliegt hin.
+        <b>R</b> dreht, <b>Entf</b> löscht, <b>Strg+D</b> dupliziert, <b>F</b> fliegt hin.</p>
+        <p class="hint"><b>Strg+Klick</b> wählt mehrere aus, <b>Strg+A</b> alles,
+        <b>Strg+C</b>/<b>Strg+V</b> kopiert und fügt ein, auch über Maps hinweg.
         Alle Tasten stehen hinter dem <b>?</b> oben rechts.</p>`;
       return;
     }
@@ -403,6 +475,7 @@ export class Panels {
         .map(([t, e]) => `<option value="${esc(t)}" ${t === o.type ? 'selected' : ''}>${esc(e.name)} (${esc(t)})</option>`)
         .join('');
       section.innerHTML = `
+        ${this.multiBanner()}
         <div class="props-head"><span class="kind-dot kind-object"></span>
           <div><div class="ph-title">${esc(entry?.name ?? o.type)}</div>
           <div class="ph-sub">${entry ? `Ø ${fmt(entry.radius * 2)} m · Höhe ${fmt(entry.hoehe)} m · ${esc(entry.kategorie)}` : 'Typ nicht im Katalog!'}</div></div></div>
@@ -413,7 +486,7 @@ export class Panels {
           ${numField('y', 'Y-Offset über Boden', o.y)}${numField('ryDeg', 'Rotation (°)', rad2deg(o.ry))}
           ${numField('s', 'Skalierung', o.s, '0.05')}
         </div>
-        ${actionButtons(true)}`;
+        ${actionButtons(true, this.host.getSelectionSet().length)}`;
       this.wireProps(section, (field, value) => {
         if (field === 'type') this.host.updateObject(o.id, { type: value });
         else if (field === 'ryDeg') this.host.updateObject(o.id, { ry: deg2rad(num(value)) });
@@ -424,6 +497,7 @@ export class Panels {
       const n = map.npcs.find((x) => x.id === sel.id);
       if (!n) { section.innerHTML = '<h2>Eigenschaften</h2><p class="hint">NPC nicht gefunden.</p>'; return; }
       section.innerHTML = `
+        ${this.multiBanner()}
         <div class="props-head"><span class="kind-dot kind-npc"></span>
           <div><div class="ph-title">${esc(n.name)}</div><div class="ph-sub">${esc(npcKindLabel(n.kind))} · Stufe ${n.level}</div></div></div>
         <div class="form-grid">
@@ -436,7 +510,7 @@ export class Panels {
           ${numField('ryDeg', 'Rotation (°)', rad2deg(n.ry))}${numField('patrol', 'Patrouille (m, 0 = steht)', n.patrol ?? 0, '1')}
           <label class="field wide">ID<span class="readonly">${esc(n.id)}</span></label>
         </div>
-        ${actionButtons(false)}`;
+        ${actionButtons(false, this.host.getSelectionSet().length)}`;
       this.wireProps(section, (field, value) => {
         if (field === 'name') this.host.updateNpc(n.id, { name: value });
         else if (field === 'kind') this.host.updateNpc(n.id, { kind: value as MapNpc['kind'] });
@@ -449,6 +523,7 @@ export class Panels {
       if (!p) { section.innerHTML = '<h2>Eigenschaften</h2><p class="hint">Portal nicht gefunden.</p>'; return; }
       const targets = this.host.portalTargets();
       section.innerHTML = `
+        ${this.multiBanner()}
         <div class="props-head"><span class="kind-dot kind-portal"></span>
           <div><div class="ph-title">${esc(p.label || 'Portal')}</div>
           <div class="ph-sub">${esc(p.id)} → ${esc(p.toMap)} / ${esc(p.toPortal)}</div></div></div>
@@ -463,7 +538,7 @@ export class Panels {
         </div>
         <datalist id="portal-map-list">${targets.map((t) => `<option value="${esc(t.mapId)}">${esc(t.label)}</option>`).join('')}</datalist>
         <datalist id="portal-id-list"></datalist>
-        ${actionButtons(false)}`;
+        ${actionButtons(false, this.host.getSelectionSet().length)}`;
       const fillPortalIds = () => {
         const toMap = section.querySelector<HTMLInputElement>('[data-field="toMap"]')?.value ?? '';
         const info = targets.find((t) => t.mapId === toMap);
@@ -492,6 +567,15 @@ export class Panels {
         else this.host.updateSpawn({ [field]: num(value) } as Partial<GameMap['spawn']>);
       });
     }
+  }
+
+  /** Hinweis über den Eigenschaften, wenn mehrere Einträge ausgewählt sind. */
+  private multiBanner(): string {
+    const count = this.host.getSelectionSet().length;
+    if (count <= 1) return '';
+    return `<div class="notice multi-notice"><b>${count} Einträge ausgewählt.</b>
+      Die Werte unten zeigen die primäre Auswahl (gold markiert).
+      Ziehen, <b>R</b>, Pfeiltasten, <b>Entf</b>, <b>Strg+C/V/D</b> wirken auf alle.</div>`;
   }
 
   private wireProps(section: HTMLElement, onField: (field: string, value: string) => void): void {
@@ -603,6 +687,7 @@ export class Panels {
   }
 
   refreshDynamic(): void {
+    this.refreshGebiete();
     this.refreshTopbarState();
     this.refreshCatalog();
     this.refreshList();
@@ -647,12 +732,13 @@ export class Panels {
 function numField(field: string, label: string, value: number, step = '0.25', attr = 'data-field'): string {
   return `<label class="field">${esc(label)}<input type="number" step="${step}" ${attr}="${field}" value="${round2(value)}" /></label>`;
 }
-function actionButtons(withGround: boolean): string {
+function actionButtons(withGround: boolean, count = 1): string {
+  const suffix = count > 1 ? ` (${count})` : '';
   return `<div class="btn-row">
-    <button class="btn" data-action="duplicate">Duplizieren</button>
+    <button class="btn" data-action="duplicate">Duplizieren${suffix}</button>
     <button class="btn" data-action="focus">Hinsehen</button>
     ${withGround ? '<button class="btn" data-action="ground">Auf Boden</button>' : ''}
-    <button class="btn btn-danger" data-action="delete">Löschen</button>
+    <button class="btn btn-danger" data-action="delete">Löschen${suffix}</button>
   </div>`;
 }
 function num(value: string): number {

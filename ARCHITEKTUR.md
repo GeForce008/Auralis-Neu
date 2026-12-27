@@ -1,6 +1,6 @@
 # Architektur – Auralis Neu
 
-Stufe 1 (v0.1.0, Vertical Slice). Diese Datei beschreibt den gebauten Rahmen und die Regeln, nach denen erweitert wird. Sie verspricht keine Features, die es noch nicht gibt – der Stufenplan steht in [ROADMAP.md](ROADMAP.md).
+Stufe 2 (v0.3.0, Welt- und Editor-Ausbau; Stufe 1 war v0.1.0). Vier Maps (Grauwacht/Eichenwald/Salzbucht/Keller, Registry `src/maps/registry.ts`), 46 Katalog-Typen, 11 Textur-Sets, Wetter `src/engine/wetter.ts`, Sound `src/engine/sound.ts` (nur Spiel). Diese Datei beschreibt den gebauten Rahmen und die Regeln, nach denen erweitert wird. Sie verspricht keine Features, die es noch nicht gibt – der Stufenplan steht in [ROADMAP.md](ROADMAP.md).
 
 ## Grundidee
 

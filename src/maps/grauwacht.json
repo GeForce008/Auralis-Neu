@@ -1791,6 +1791,24 @@
    "label": "Keller der Taverne",
    "toMap": "keller",
    "toPortal": "eingang"
+  },
+  {
+   "id": "portal-grauwacht-wald",
+   "x": 0,
+   "z": 66,
+   "ry": 3.1416,
+   "label": "In den Eichenwald",
+   "toMap": "wald",
+   "toPortal": "portal-wald-grauwacht"
+  },
+  {
+   "id": "portal-grauwacht-hafen",
+   "x": 0,
+   "z": -66,
+   "ry": 0,
+   "label": "Zur Salzbucht",
+   "toMap": "hafen",
+   "toPortal": "portal-hafen-grauwacht"
   }
  ]
 }

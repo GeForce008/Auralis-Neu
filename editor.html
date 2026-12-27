@@ -12,7 +12,7 @@
     <header id="topbar">
       <div class="brand">
         <span class="brand-mark">A</span>
-        <span class="brand-text">AURALIS&nbsp;NEU<small>Editor · Stufe 1</small></span>
+        <span class="brand-text">AURALIS&nbsp;NEU<small>Editor · Stufe 2</small></span>
       </div>
 
       <label class="top-field">
@@ -40,6 +40,8 @@
       <div class="top-group snap-group" title="Rasterfang beim Verschieben und Platzieren (G wechselt)">
         <span class="top-label">Snap</span>
         <div class="segmented" id="snap-segmented">
+          <button data-snap="4">4 m</button>
+          <button data-snap="2">2 m</button>
           <button data-snap="1">1 m</button>
           <button data-snap="0.25">0,25 m</button>
           <button data-snap="0">Aus</button>
@@ -57,6 +59,7 @@
     </header>
 
     <aside id="panel-left" class="panel">
+      <section id="gebiete-section"></section>
       <nav class="tabs" id="left-tabs">
         <button data-tab="catalog" class="active">Katalog</button>
         <button data-tab="objects">Objekte</button>
@@ -108,18 +111,27 @@
             <li><b>F</b>: zur Auswahl fliegen</li>
           </ul></div>
           <div><h3>Bauen</h3><ul>
-            <li>Katalog-Typ anklicken, dann in der Welt klicken = setzen</li>
+            <li>Katalog-Typ anklicken, dann in der Welt klicken = setzen (Katalog oben nach Kategorie filterbar)</li>
             <li><b>Shift + Klick</b>: mehrfach setzen, <b>ESC</b>: abbrechen</li>
             <li><b>R</b>: drehen 15° (<b>Shift+R</b>: 45°)</li>
             <li>Objekt anklicken = auswählen, ziehen = verschieben</li>
             <li><b>Pfeiltasten</b>: fein verschieben (<b>Shift</b>: 1 m)</li>
             <li><b>Strg+D</b>: duplizieren, <b>Entf</b>: löschen</li>
-            <li><b>G</b>: Snap wechseln (1 m / 0,25 m / aus)</li>
+            <li><b>G</b>: Snap wechseln (4 m / 2 m / 1 m / 0,25 m / aus) – das feine Raster folgt dem Snap, 4-m-Hauptlinien bleiben immer sichtbar</li>
+          </ul></div>
+          <div><h3>Mehrfachauswahl &amp; Kopieren</h3><ul>
+            <li><b>Strg+Klick</b> (Welt oder Liste) bzw. <b>Shift+Klick</b> (Liste): Eintrag zur Auswahl hinzufügen/herausnehmen</li>
+            <li><b>Strg+A</b>: alles auswählen (Objekte, NPCs, Portale – ohne Spawn), <b>ESC</b>: Auswahl aufheben</li>
+            <li>Ziehen, Pfeiltasten, <b>Entf</b> wirken auf alle Ausgewählten; Abstände bleiben erhalten, Snap gilt für die primäre (goldene) Auswahl</li>
+            <li><b>R</b> dreht jeden Eintrag um seinen eigenen Mittelpunkt</li>
+            <li><b>Strg+C / Strg+V</b>: kopieren/einfügen – geht auch auf einer anderen Map, eingefügte Einträge bekommen neue IDs und Versatz</li>
+            <li><b>Strg+D</b>: Auswahl duplizieren. Alles ist je ein Rückgängig-Schritt (<b>Strg+Z</b>)</li>
           </ul></div>
           <div><h3>Map</h3><ul>
+            <li><b>Gebiete &amp; Dungeons</b> links oben: Grauwacht, Eichenwald, Salzbucht, Keller – Klick lädt die Map (Entwurf wird vorher gesichert und beim Zurückkehren wieder geladen)</li>
             <li><b>Strg+Z / Strg+Y</b>: Rückgängig / Wiederholen</li>
             <li><b>Strg+S</b>: JSON speichern, <b>Strg+O</b>: öffnen</li>
-            <li>Jede Änderung wird automatisch als Entwurf im Browser gesichert und beim Start wiederhergestellt.</li>
+            <li>Jede Änderung wird sofort automatisch als Entwurf im Browser gesichert (Statuszeile unten rechts: Uhrzeit + Objektzahl) und beim Start wiederhergestellt.</li>
             <li><b>Im Spiel testen</b> legt den Entwurf unter <code>auralis-neu-testmap</code> ab und öffnet das Spiel mit <code>?testmap=1</code>.</li>
           </ul></div>
           <div><h3>Portale &amp; Dungeons</h3><ul>

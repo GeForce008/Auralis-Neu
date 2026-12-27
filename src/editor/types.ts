@@ -28,7 +28,26 @@ export interface Selection {
 }
 
 /** Rasterfang in Metern, 0 = aus. */
-export type SnapMode = 1 | 0.25 | 0;
+export type SnapMode = 4 | 2 | 1 | 0.25 | 0;
+
+/** Ein Gebiet/eine Map in der Gebiete-Liste des Editors. */
+export interface GebietInfo {
+  id: string;
+  /** Anzeigename, z. B. „Eichenwald“. */
+  label: string;
+  /** Art, z. B. „Stadt“, „Gebiet“, „Dungeon“. */
+  art: string;
+  /** Kurze Beschreibung aus der Registry (für den Tooltip). */
+  beschreibung?: string;
+  /** Diese Map ist gerade im Editor geladen. */
+  active: boolean;
+  /** Echte Map-Datei (oder Cloud-Stand) vorhanden, kein Platzhalter. */
+  available: boolean;
+  /** Es gibt einen lokalen Entwurf, der vom Original abweicht. */
+  hasDraft: boolean;
+  /** Objektzahl, wenn bekannt (aktive Map, Entwurf oder Original), sonst null. */
+  objectCount: number | null;
+}
 
 export interface EditorHooks {
   ready: boolean;
@@ -38,6 +57,16 @@ export interface EditorHooks {
   select: (id: string) => boolean;
   undo: () => boolean;
   saveJson: () => string;
+  /** Anzahl der aktuell ausgewählten Einträge (Mehrfachauswahl). */
+  selectionCount: () => number;
+  /** Auswahl kopieren (Objekte/NPCs/Portale, kein Spawn). Rückgabe: kopierte Anzahl. */
+  copySelection: () => number;
+  /** Zwischenablage einfügen (neue IDs, Versatz). Rückgabe: eingefügte Anzahl. */
+  pasteClipboard: () => number;
+  /** Map per ID laden (Entwurf-Logik wie Gebiete-Liste). false = unbekannte ID. */
+  loadMapById: (id: string) => boolean;
+  /** Alle dem Editor bekannten Map-IDs. */
+  mapIds: () => string[];
 }
 
 declare global {

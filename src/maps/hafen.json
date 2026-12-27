@@ -1,0 +1,1786 @@
+{
+ "version": 1,
+ "id": "hafen",
+ "name": "Salzbucht",
+ "size": 512,
+ "spawn": {
+  "x": -45,
+  "z": 18,
+  "yaw": -1.5708
+ },
+ "terrain": {
+  "seed": 777,
+  "heightScale": 7,
+  "texture": "sand",
+  "flatten": [
+   {
+    "x": -45,
+    "z": 0,
+    "r": 98
+   },
+   {
+    "x": -126,
+    "z": -158,
+    "r": 28
+   },
+   {
+    "x": 135,
+    "z": 115,
+    "r": 36
+   },
+   {
+    "x": 125,
+    "z": -95,
+    "r": 32
+   },
+   {
+    "x": 192,
+    "z": 0,
+    "r": 22
+   },
+   {
+    "x": 170,
+    "z": 150,
+    "r": 22
+   },
+   {
+    "x": 60,
+    "z": 60,
+    "r": 55
+   },
+   {
+    "x": 60,
+    "z": -60,
+    "r": 55
+   }
+  ]
+ },
+ "objects": [
+  {
+   "id": "steg-1",
+   "type": "steg",
+   "x": -88,
+   "y": 0,
+   "z": -60,
+   "ry": -1.571,
+   "s": 1.55
+  },
+  {
+   "id": "steg-2",
+   "type": "steg",
+   "x": -88,
+   "y": 0,
+   "z": 0,
+   "ry": -1.571,
+   "s": 1.55
+  },
+  {
+   "id": "steg-3",
+   "type": "steg",
+   "x": -88,
+   "y": 0,
+   "z": 60,
+   "ry": -1.571,
+   "s": 1.55
+  },
+  {
+   "id": "boot-1",
+   "type": "boot",
+   "x": -99,
+   "y": 0,
+   "z": -47,
+   "ry": 3.142,
+   "s": 1.0
+  },
+  {
+   "id": "boot-2",
+   "type": "boot",
+   "x": -99,
+   "y": 0,
+   "z": -73,
+   "ry": 0.06,
+   "s": 1.0
+  },
+  {
+   "id": "boot-3",
+   "type": "boot",
+   "x": -101,
+   "y": 0,
+   "z": 13,
+   "ry": 3.092,
+   "s": 1.0
+  },
+  {
+   "id": "boot-4",
+   "type": "boot",
+   "x": -97,
+   "y": 0,
+   "z": 73,
+   "ry": 3.142,
+   "s": 1.0
+  },
+  {
+   "id": "boot-5",
+   "type": "boot",
+   "x": -95,
+   "y": 0,
+   "z": -13,
+   "ry": 0.1,
+   "s": 0.82
+  },
+  {
+   "id": "wellenbrecher-1",
+   "type": "wellenbrecher",
+   "x": -126,
+   "y": 0,
+   "z": -138,
+   "ry": 1.571,
+   "s": 1.05
+  },
+  {
+   "id": "wellenbrecher-2",
+   "type": "wellenbrecher",
+   "x": -126,
+   "y": 0,
+   "z": -124,
+   "ry": 1.571,
+   "s": 1.05
+  },
+  {
+   "id": "wellenbrecher-3",
+   "type": "wellenbrecher",
+   "x": -126,
+   "y": 0,
+   "z": -110,
+   "ry": 1.571,
+   "s": 1.05
+  },
+  {
+   "id": "wellenbrecher-4",
+   "type": "wellenbrecher",
+   "x": -126,
+   "y": 0,
+   "z": -96,
+   "ry": 1.571,
+   "s": 1.05
+  },
+  {
+   "id": "wellenbrecher-5",
+   "type": "wellenbrecher",
+   "x": -126,
+   "y": 0,
+   "z": -82,
+   "ry": 1.571,
+   "s": 1.05
+  },
+  {
+   "id": "wellenbrecher-6",
+   "type": "wellenbrecher",
+   "x": -126,
+   "y": 0,
+   "z": -68,
+   "ry": 1.571,
+   "s": 1.05
+  },
+  {
+   "id": "wellenbrecher-7",
+   "type": "wellenbrecher",
+   "x": -126,
+   "y": 0,
+   "z": -54,
+   "ry": 1.571,
+   "s": 1.05
+  },
+  {
+   "id": "wellenbrecher-8",
+   "type": "wellenbrecher",
+   "x": -126,
+   "y": 0,
+   "z": -40,
+   "ry": 1.571,
+   "s": 1.05
+  },
+  {
+   "id": "wellenbrecher-9",
+   "type": "wellenbrecher",
+   "x": -126,
+   "y": 0,
+   "z": -26,
+   "ry": 1.571,
+   "s": 1.05
+  },
+  {
+   "id": "wellenbrecher-10",
+   "type": "wellenbrecher",
+   "x": -126,
+   "y": 0,
+   "z": -12,
+   "ry": 1.571,
+   "s": 1.05
+  },
+  {
+   "id": "wellenbrecher-11",
+   "type": "wellenbrecher",
+   "x": -126,
+   "y": 0,
+   "z": 16,
+   "ry": 1.571,
+   "s": 1.05
+  },
+  {
+   "id": "wellenbrecher-12",
+   "type": "wellenbrecher",
+   "x": -126,
+   "y": 0,
+   "z": 30,
+   "ry": 1.571,
+   "s": 1.05
+  },
+  {
+   "id": "wellenbrecher-13",
+   "type": "wellenbrecher",
+   "x": -126,
+   "y": 0,
+   "z": 44,
+   "ry": 1.571,
+   "s": 1.05
+  },
+  {
+   "id": "wellenbrecher-14",
+   "type": "wellenbrecher",
+   "x": -126,
+   "y": 0,
+   "z": 58,
+   "ry": 1.571,
+   "s": 1.05
+  },
+  {
+   "id": "wellenbrecher-15",
+   "type": "wellenbrecher",
+   "x": -126,
+   "y": 0,
+   "z": 72,
+   "ry": 1.571,
+   "s": 1.05
+  },
+  {
+   "id": "wellenbrecher-16",
+   "type": "wellenbrecher",
+   "x": -126,
+   "y": 0,
+   "z": 86,
+   "ry": 1.571,
+   "s": 1.05
+  },
+  {
+   "id": "wellenbrecher-17",
+   "type": "wellenbrecher",
+   "x": -126,
+   "y": 0,
+   "z": 100,
+   "ry": 1.571,
+   "s": 1.05
+  },
+  {
+   "id": "wellenbrecher-18",
+   "type": "wellenbrecher",
+   "x": -126,
+   "y": 0,
+   "z": 114,
+   "ry": 1.571,
+   "s": 1.05
+  },
+  {
+   "id": "wellenbrecher-19",
+   "type": "wellenbrecher",
+   "x": -126,
+   "y": 0,
+   "z": 128,
+   "ry": 1.571,
+   "s": 1.05
+  },
+  {
+   "id": "wellenbrecher-20",
+   "type": "wellenbrecher",
+   "x": -126,
+   "y": 0,
+   "z": 142,
+   "ry": 1.571,
+   "s": 1.05
+  },
+  {
+   "id": "leuchtturm-1",
+   "type": "leuchtturm",
+   "x": -126,
+   "y": 0,
+   "z": -158,
+   "ry": 0.5,
+   "s": 1.0
+  },
+  {
+   "id": "wellenbrecher-21",
+   "type": "wellenbrecher",
+   "x": -114,
+   "y": 0,
+   "z": -150,
+   "ry": 0.9,
+   "s": 0.95
+  },
+  {
+   "id": "fels-1",
+   "type": "fels",
+   "x": -138,
+   "y": 0,
+   "z": -146,
+   "ry": 1.2,
+   "s": 1.3
+  },
+  {
+   "id": "kran-1",
+   "type": "kran",
+   "x": -71,
+   "y": 0,
+   "z": -26,
+   "ry": -1.571,
+   "s": 1.0
+  },
+  {
+   "id": "kran-2",
+   "type": "kran",
+   "x": -71,
+   "y": 0,
+   "z": 38,
+   "ry": -1.421,
+   "s": 1.0
+  },
+  {
+   "id": "scheune-1",
+   "type": "scheune",
+   "x": -38,
+   "y": 0,
+   "z": -56,
+   "ry": 1.571,
+   "s": 1.0
+  },
+  {
+   "id": "scheune-2",
+   "type": "scheune",
+   "x": -38,
+   "y": 0,
+   "z": 56,
+   "ry": 1.571,
+   "s": 0.94
+  },
+  {
+   "id": "haus2-1",
+   "type": "haus2",
+   "x": -30,
+   "y": 0,
+   "z": 0,
+   "ry": 1.571,
+   "s": 1.0
+  },
+  {
+   "id": "haus-1",
+   "type": "haus",
+   "x": -4,
+   "y": 0,
+   "z": -72,
+   "ry": 0.25,
+   "s": 1.0
+  },
+  {
+   "id": "haus-2",
+   "type": "haus",
+   "x": 16,
+   "y": 0,
+   "z": -46,
+   "ry": -0.4,
+   "s": 1.0
+  },
+  {
+   "id": "haus-3",
+   "type": "haus",
+   "x": 2,
+   "y": 0,
+   "z": 34,
+   "ry": 2.85,
+   "s": 1.0
+  },
+  {
+   "id": "haus-klein-1",
+   "type": "haus-klein",
+   "x": 6,
+   "y": 0,
+   "z": 78,
+   "ry": -1.85,
+   "s": 1.0
+  },
+  {
+   "id": "haus-klein-2",
+   "type": "haus-klein",
+   "x": 30,
+   "y": 0,
+   "z": 90,
+   "ry": -2.2,
+   "s": 1.0
+  },
+  {
+   "id": "haus-klein-3",
+   "type": "haus-klein",
+   "x": -14,
+   "y": 0,
+   "z": 96,
+   "ry": -1.35,
+   "s": 1.0
+  },
+  {
+   "id": "windmuehle-1",
+   "type": "windmuehle",
+   "x": 125,
+   "y": 0,
+   "z": -95,
+   "ry": -0.7,
+   "s": 1.0
+  },
+  {
+   "id": "schmiede-1",
+   "type": "schmiede",
+   "x": 24,
+   "y": 0,
+   "z": -8,
+   "ry": -1.2,
+   "s": 1.0
+  },
+  {
+   "id": "marktstand-1",
+   "type": "marktstand",
+   "x": -54,
+   "y": 0,
+   "z": -14,
+   "ry": 1.571,
+   "s": 1.0
+  },
+  {
+   "id": "marktstand-2",
+   "type": "marktstand",
+   "x": -54,
+   "y": 0,
+   "z": 16,
+   "ry": 1.571,
+   "s": 1.0
+  },
+  {
+   "id": "marktstand-3",
+   "type": "marktstand",
+   "x": -47,
+   "y": 0,
+   "z": 86,
+   "ry": 2.4,
+   "s": 1.0
+  },
+  {
+   "id": "brunnen-klein-1",
+   "type": "brunnen-klein",
+   "x": -44,
+   "y": 0,
+   "z": 1,
+   "ry": 0.0,
+   "s": 1.0
+  },
+  {
+   "id": "wegweiser-1",
+   "type": "wegweiser",
+   "x": -40,
+   "y": 0,
+   "z": 22,
+   "ry": -0.8,
+   "s": 1.0
+  },
+  {
+   "id": "netzgestell-1",
+   "type": "netzgestell",
+   "x": -66,
+   "y": 0,
+   "z": -82,
+   "ry": 1.471,
+   "s": 1.0
+  },
+  {
+   "id": "netzgestell-2",
+   "type": "netzgestell",
+   "x": -66,
+   "y": 0,
+   "z": 78,
+   "ry": 1.691,
+   "s": 1.0
+  },
+  {
+   "id": "netzgestell-3",
+   "type": "netzgestell",
+   "x": -60,
+   "y": 0,
+   "z": 30,
+   "ry": 1.691,
+   "s": 1.0
+  },
+  {
+   "id": "netzgestell-4",
+   "type": "netzgestell",
+   "x": -62,
+   "y": 0,
+   "z": -42,
+   "ry": 1.471,
+   "s": 1.0
+  },
+  {
+   "id": "karren-1",
+   "type": "karren",
+   "x": -64,
+   "y": 0,
+   "z": -6,
+   "ry": 0.4,
+   "s": 1.0
+  },
+  {
+   "id": "karren-2",
+   "type": "karren",
+   "x": -58,
+   "y": 0,
+   "z": 48,
+   "ry": 1.9,
+   "s": 1.0
+  },
+  {
+   "id": "karren-3",
+   "type": "karren",
+   "x": -20,
+   "y": 0,
+   "z": 64,
+   "ry": 2.8,
+   "s": 1.0
+  },
+  {
+   "id": "kiste-1",
+   "type": "kiste",
+   "x": -66,
+   "y": 0,
+   "z": -34,
+   "ry": -4.62,
+   "s": 1.0
+  },
+  {
+   "id": "kiste-2",
+   "type": "kiste",
+   "x": -64.75,
+   "y": 0,
+   "z": -33.4,
+   "ry": -1.7,
+   "s": 0.88
+  },
+  {
+   "id": "fass-1",
+   "type": "fass",
+   "x": -67.2,
+   "y": 0,
+   "z": -33.1,
+   "ry": 0.0,
+   "s": 1.0
+  },
+  {
+   "id": "fass-2",
+   "type": "fass",
+   "x": -66.4,
+   "y": 0,
+   "z": -32.25,
+   "ry": 0.0,
+   "s": 1.0
+  },
+  {
+   "id": "kiste-3",
+   "type": "kiste",
+   "x": -66,
+   "y": 0,
+   "z": 24,
+   "ry": -4.62,
+   "s": 1.0
+  },
+  {
+   "id": "kiste-4",
+   "type": "kiste",
+   "x": -64.75,
+   "y": 0,
+   "z": 24.6,
+   "ry": 1.2,
+   "s": 0.88
+  },
+  {
+   "id": "fass-3",
+   "type": "fass",
+   "x": -67.2,
+   "y": 0,
+   "z": 24.9,
+   "ry": 0.0,
+   "s": 1.0
+  },
+  {
+   "id": "fass-4",
+   "type": "fass",
+   "x": -66.4,
+   "y": 0,
+   "z": 25.75,
+   "ry": 0.0,
+   "s": 1.0
+  },
+  {
+   "id": "kiste-5",
+   "type": "kiste",
+   "x": -52,
+   "y": 0,
+   "z": -28,
+   "ry": -3.64,
+   "s": 1.0
+  },
+  {
+   "id": "kiste-6",
+   "type": "kiste",
+   "x": -50.75,
+   "y": 0,
+   "z": -27.4,
+   "ry": -1.4,
+   "s": 0.88
+  },
+  {
+   "id": "fass-5",
+   "type": "fass",
+   "x": -53.2,
+   "y": 0,
+   "z": -27.1,
+   "ry": 0.0,
+   "s": 1.0
+  },
+  {
+   "id": "fass-6",
+   "type": "fass",
+   "x": -52.4,
+   "y": 0,
+   "z": -26.25,
+   "ry": 0.0,
+   "s": 1.0
+  },
+  {
+   "id": "kiste-7",
+   "type": "kiste",
+   "x": -52,
+   "y": 0,
+   "z": 34,
+   "ry": -3.64,
+   "s": 1.0
+  },
+  {
+   "id": "kiste-8",
+   "type": "kiste",
+   "x": -50.75,
+   "y": 0,
+   "z": 34.6,
+   "ry": 1.7,
+   "s": 0.88
+  },
+  {
+   "id": "fass-7",
+   "type": "fass",
+   "x": -53.2,
+   "y": 0,
+   "z": 34.9,
+   "ry": 0.0,
+   "s": 1.0
+  },
+  {
+   "id": "fass-8",
+   "type": "fass",
+   "x": -52.4,
+   "y": 0,
+   "z": 35.75,
+   "ry": 0.0,
+   "s": 1.0
+  },
+  {
+   "id": "kiste-9",
+   "type": "kiste",
+   "x": -34,
+   "y": 0,
+   "z": -34,
+   "ry": -2.38,
+   "s": 1.0
+  },
+  {
+   "id": "kiste-10",
+   "type": "kiste",
+   "x": -32.75,
+   "y": 0,
+   "z": -33.4,
+   "ry": -1.7,
+   "s": 0.88
+  },
+  {
+   "id": "fass-9",
+   "type": "fass",
+   "x": -35.2,
+   "y": 0,
+   "z": -33.1,
+   "ry": 0.0,
+   "s": 1.0
+  },
+  {
+   "id": "fass-10",
+   "type": "fass",
+   "x": -34.4,
+   "y": 0,
+   "z": -32.25,
+   "ry": 0.0,
+   "s": 1.0
+  },
+  {
+   "id": "kiste-11",
+   "type": "kiste",
+   "x": -34,
+   "y": 0,
+   "z": 36,
+   "ry": -2.38,
+   "s": 1.0
+  },
+  {
+   "id": "kiste-12",
+   "type": "kiste",
+   "x": -32.75,
+   "y": 0,
+   "z": 36.6,
+   "ry": 1.8,
+   "s": 0.88
+  },
+  {
+   "id": "fass-11",
+   "type": "fass",
+   "x": -35.2,
+   "y": 0,
+   "z": 36.9,
+   "ry": 0.0,
+   "s": 1.0
+  },
+  {
+   "id": "fass-12",
+   "type": "fass",
+   "x": -34.4,
+   "y": 0,
+   "z": 37.75,
+   "ry": 0.0,
+   "s": 1.0
+  },
+  {
+   "id": "kiste-13",
+   "type": "kiste",
+   "x": -58,
+   "y": 0,
+   "z": -70,
+   "ry": -4.06,
+   "s": 1.0
+  },
+  {
+   "id": "kiste-14",
+   "type": "kiste",
+   "x": -56.75,
+   "y": 0,
+   "z": -69.4,
+   "ry": -3.5,
+   "s": 0.88
+  },
+  {
+   "id": "fass-13",
+   "type": "fass",
+   "x": -59.2,
+   "y": 0,
+   "z": -69.1,
+   "ry": 0.0,
+   "s": 1.0
+  },
+  {
+   "id": "fass-14",
+   "type": "fass",
+   "x": -58.4,
+   "y": 0,
+   "z": -68.25,
+   "ry": 0.0,
+   "s": 1.0
+  },
+  {
+   "id": "kiste-15",
+   "type": "kiste",
+   "x": -58,
+   "y": 0,
+   "z": 70,
+   "ry": -4.06,
+   "s": 1.0
+  },
+  {
+   "id": "kiste-16",
+   "type": "kiste",
+   "x": -56.75,
+   "y": 0,
+   "z": 70.6,
+   "ry": 3.5,
+   "s": 0.88
+  },
+  {
+   "id": "fass-15",
+   "type": "fass",
+   "x": -59.2,
+   "y": 0,
+   "z": 70.9,
+   "ry": 0.0,
+   "s": 1.0
+  },
+  {
+   "id": "fass-16",
+   "type": "fass",
+   "x": -58.4,
+   "y": 0,
+   "z": 71.75,
+   "ry": 0.0,
+   "s": 1.0
+  },
+  {
+   "id": "bank-1",
+   "type": "bank",
+   "x": -68,
+   "y": 0,
+   "z": -48,
+   "ry": -1.571,
+   "s": 1.0
+  },
+  {
+   "id": "bank-2",
+   "type": "bank",
+   "x": -68,
+   "y": 0,
+   "z": 52,
+   "ry": -1.571,
+   "s": 1.0
+  },
+  {
+   "id": "bank-3",
+   "type": "bank",
+   "x": -46,
+   "y": 0,
+   "z": -44,
+   "ry": -1.571,
+   "s": 1.0
+  },
+  {
+   "id": "lampe-1",
+   "type": "lampe",
+   "x": -69,
+   "y": 0,
+   "z": -90,
+   "ry": 0.0,
+   "s": 1.0
+  },
+  {
+   "id": "lampe-2",
+   "type": "lampe",
+   "x": -69,
+   "y": 0,
+   "z": -45,
+   "ry": 0.0,
+   "s": 1.0
+  },
+  {
+   "id": "lampe-3",
+   "type": "lampe",
+   "x": -69,
+   "y": 0,
+   "z": 45,
+   "ry": 0.0,
+   "s": 1.0
+  },
+  {
+   "id": "lampe-4",
+   "type": "lampe",
+   "x": -69,
+   "y": 0,
+   "z": 90,
+   "ry": 0.0,
+   "s": 1.0
+  },
+  {
+   "id": "lampe-5",
+   "type": "lampe",
+   "x": -42,
+   "y": 0,
+   "z": -18,
+   "ry": 0.0,
+   "s": 1.0
+  },
+  {
+   "id": "lampe-6",
+   "type": "lampe",
+   "x": -42,
+   "y": 0,
+   "z": 20,
+   "ry": 0.0,
+   "s": 1.0
+  },
+  {
+   "id": "fackelstaender-1",
+   "type": "fackelstaender",
+   "x": -76,
+   "y": 0,
+   "z": -18,
+   "ry": 0.0,
+   "s": 1.0
+  },
+  {
+   "id": "fackelstaender-2",
+   "type": "fackelstaender",
+   "x": -76,
+   "y": 0,
+   "z": 20,
+   "ry": 0.0,
+   "s": 1.0
+  },
+  {
+   "id": "zaun-1",
+   "type": "zaun",
+   "x": -18.0,
+   "y": 0,
+   "z": 108,
+   "ry": 0,
+   "s": 1.0
+  },
+  {
+   "id": "zaun-2",
+   "type": "zaun",
+   "x": -13.85,
+   "y": 0,
+   "z": 108,
+   "ry": 0,
+   "s": 1.0
+  },
+  {
+   "id": "zaun-3",
+   "type": "zaun",
+   "x": -9.7,
+   "y": 0,
+   "z": 108,
+   "ry": 0,
+   "s": 1.0
+  },
+  {
+   "id": "zaun-4",
+   "type": "zaun",
+   "x": -5.55,
+   "y": 0,
+   "z": 108,
+   "ry": 0,
+   "s": 1.0
+  },
+  {
+   "id": "heuballen-1",
+   "type": "heuballen",
+   "x": -24,
+   "y": 0,
+   "z": 52,
+   "ry": 0.6,
+   "s": 1.0
+  },
+  {
+   "id": "heuballen-2",
+   "type": "heuballen",
+   "x": 38,
+   "y": 0,
+   "z": 66,
+   "ry": 1.9,
+   "s": 1.0
+  },
+  {
+   "id": "blumenbeet-1",
+   "type": "blumenbeet",
+   "x": -20,
+   "y": 0,
+   "z": -58,
+   "ry": 0.0,
+   "s": 1.0
+  },
+  {
+   "id": "blumenbeet-2",
+   "type": "blumenbeet",
+   "x": 14,
+   "y": 0,
+   "z": 58,
+   "ry": 0,
+   "s": 0.9
+  },
+  {
+   "id": "blumenbeet-3",
+   "type": "blumenbeet",
+   "x": -48,
+   "y": 0,
+   "z": -6,
+   "ry": 0,
+   "s": 0.85
+  },
+  {
+   "id": "bruecke-1",
+   "type": "bruecke",
+   "x": -62,
+   "y": 0,
+   "z": 132,
+   "ry": 1.571,
+   "s": 0.95
+  },
+  {
+   "id": "ruine-mauer-1",
+   "type": "ruine-mauer",
+   "x": 132,
+   "y": 0,
+   "z": 104,
+   "ry": 0.5,
+   "s": 1.0
+  },
+  {
+   "id": "ruine-mauer-2",
+   "type": "ruine-mauer",
+   "x": 148,
+   "y": 0,
+   "z": 124,
+   "ry": -0.85,
+   "s": 0.9
+  },
+  {
+   "id": "ruine-bogen-1",
+   "type": "ruine-bogen",
+   "x": 124,
+   "y": 0,
+   "z": 122,
+   "ry": 2.25,
+   "s": 1.0
+  },
+  {
+   "id": "ruine-saeule-1",
+   "type": "ruine-saeule",
+   "x": 142,
+   "y": 0,
+   "z": 112,
+   "ry": 0.8,
+   "s": 1.0
+  },
+  {
+   "id": "ruine-saeule-2",
+   "type": "ruine-saeule",
+   "x": 130,
+   "y": 0,
+   "z": 132,
+   "ry": 2.4,
+   "s": 0.82
+  },
+  {
+   "id": "steinkreis-1",
+   "type": "steinkreis",
+   "x": 152,
+   "y": 0,
+   "z": 96,
+   "ry": 0.2,
+   "s": 0.72
+  },
+  {
+   "id": "grabstein-1",
+   "type": "grabstein",
+   "x": 120,
+   "y": 0,
+   "z": 108,
+   "ry": 0.4,
+   "s": 1.0
+  },
+  {
+   "id": "grabstein-2",
+   "type": "grabstein",
+   "x": 138,
+   "y": 0,
+   "z": 136,
+   "ry": -0.3,
+   "s": 1.0
+  },
+  {
+   "id": "grabstein-3",
+   "type": "grabstein",
+   "x": 156,
+   "y": 0,
+   "z": 118,
+   "ry": 1.0,
+   "s": 1.0
+  },
+  {
+   "id": "pilze-1",
+   "type": "pilze",
+   "x": 136,
+   "y": 0,
+   "z": 120,
+   "ry": 0,
+   "s": 1.25
+  },
+  {
+   "id": "busch-1",
+   "type": "busch",
+   "x": 146,
+   "y": 0,
+   "z": 106,
+   "ry": 1.4,
+   "s": 1.2
+  },
+  {
+   "id": "kiefer-1",
+   "type": "kiefer",
+   "x": 78.9,
+   "y": 0,
+   "z": 8.25,
+   "ry": 3.073,
+   "s": 0.89
+  },
+  {
+   "id": "kiefer-2",
+   "type": "kiefer",
+   "x": 97.94,
+   "y": 0,
+   "z": 191.28,
+   "ry": 4.581,
+   "s": 0.91
+  },
+  {
+   "id": "kiefer-3",
+   "type": "kiefer",
+   "x": 29.4,
+   "y": 0,
+   "z": -35.58,
+   "ry": 3.935,
+   "s": 0.87
+  },
+  {
+   "id": "kiefer-4",
+   "type": "kiefer",
+   "x": 40.7,
+   "y": 0,
+   "z": 142.16,
+   "ry": 0.806,
+   "s": 0.95
+  },
+  {
+   "id": "kiefer-5",
+   "type": "kiefer",
+   "x": 58.86,
+   "y": 0,
+   "z": -29.1,
+   "ry": 4.05,
+   "s": 1.15
+  },
+  {
+   "id": "kiefer-6",
+   "type": "kiefer",
+   "x": -9.45,
+   "y": 0,
+   "z": -217.2,
+   "ry": 0.912,
+   "s": 0.9
+  },
+  {
+   "id": "kiefer-7",
+   "type": "kiefer",
+   "x": -18.56,
+   "y": 0,
+   "z": 132.26,
+   "ry": 0.984,
+   "s": 1.12
+  },
+  {
+   "id": "kiefer-8",
+   "type": "kiefer",
+   "x": 211.09,
+   "y": 0,
+   "z": 141.22,
+   "ry": 1.747,
+   "s": 0.96
+  },
+  {
+   "id": "kiefer-9",
+   "type": "kiefer",
+   "x": 158.71,
+   "y": 0,
+   "z": -131.27,
+   "ry": 2.129,
+   "s": 0.91
+  },
+  {
+   "id": "kiefer-10",
+   "type": "kiefer",
+   "x": 89.45,
+   "y": 0,
+   "z": 212.18,
+   "ry": 2.57,
+   "s": 0.91
+  },
+  {
+   "id": "birke-1",
+   "type": "birke",
+   "x": 110.2,
+   "y": 0,
+   "z": 192.33,
+   "ry": 2.036,
+   "s": 1.13
+  },
+  {
+   "id": "birke-2",
+   "type": "birke",
+   "x": 22.01,
+   "y": 0,
+   "z": -100.21,
+   "ry": 1.462,
+   "s": 1.17
+  },
+  {
+   "id": "birke-3",
+   "type": "birke",
+   "x": 81.07,
+   "y": 0,
+   "z": 74.37,
+   "ry": 1.085,
+   "s": 1.06
+  },
+  {
+   "id": "birke-4",
+   "type": "birke",
+   "x": 34.87,
+   "y": 0,
+   "z": 132.95,
+   "ry": 1.813,
+   "s": 1.14
+  },
+  {
+   "id": "birke-5",
+   "type": "birke",
+   "x": 15.75,
+   "y": 0,
+   "z": 98.98,
+   "ry": 1.569,
+   "s": 0.96
+  },
+  {
+   "id": "birke-6",
+   "type": "birke",
+   "x": 83.25,
+   "y": 0,
+   "z": -32.8,
+   "ry": 4.663,
+   "s": 1.15
+  },
+  {
+   "id": "birke-7",
+   "type": "birke",
+   "x": 37.18,
+   "y": 0,
+   "z": 13.11,
+   "ry": 3.932,
+   "s": 1.14
+  },
+  {
+   "id": "birke-8",
+   "type": "birke",
+   "x": 5.76,
+   "y": 0,
+   "z": 234.83,
+   "ry": 2.283,
+   "s": 0.95
+  },
+  {
+   "id": "busch-2",
+   "type": "busch",
+   "x": 221.6,
+   "y": 0,
+   "z": -163.44,
+   "ry": 5.33,
+   "s": 1.12
+  },
+  {
+   "id": "busch-3",
+   "type": "busch",
+   "x": 161.54,
+   "y": 0,
+   "z": -163.53,
+   "ry": 5.351,
+   "s": 1.27
+  },
+  {
+   "id": "busch-4",
+   "type": "busch",
+   "x": 28.88,
+   "y": 0,
+   "z": -65.86,
+   "ry": 4.126,
+   "s": 0.93
+  },
+  {
+   "id": "busch-5",
+   "type": "busch",
+   "x": 133.17,
+   "y": 0,
+   "z": -144.65,
+   "ry": 2.082,
+   "s": 0.84
+  },
+  {
+   "id": "busch-6",
+   "type": "busch",
+   "x": 37.1,
+   "y": 0,
+   "z": -148.27,
+   "ry": 3.025,
+   "s": 1.15
+  },
+  {
+   "id": "busch-7",
+   "type": "busch",
+   "x": -37.55,
+   "y": 0,
+   "z": 114.69,
+   "ry": 0.644,
+   "s": 1.28
+  },
+  {
+   "id": "busch-8",
+   "type": "busch",
+   "x": 177.29,
+   "y": 0,
+   "z": 120.03,
+   "ry": 3.154,
+   "s": 0.85
+  },
+  {
+   "id": "busch-9",
+   "type": "busch",
+   "x": 67.47,
+   "y": 0,
+   "z": -110.65,
+   "ry": 3.299,
+   "s": 0.85
+  },
+  {
+   "id": "busch-10",
+   "type": "busch",
+   "x": 165.78,
+   "y": 0,
+   "z": -21.85,
+   "ry": 0.681,
+   "s": 0.86
+  },
+  {
+   "id": "busch-11",
+   "type": "busch",
+   "x": -5.06,
+   "y": 0,
+   "z": -208.21,
+   "ry": 4.901,
+   "s": 0.8
+  },
+  {
+   "id": "busch-12",
+   "type": "busch",
+   "x": 231.75,
+   "y": 0,
+   "z": 182.17,
+   "ry": 2.604,
+   "s": 0.85
+  },
+  {
+   "id": "busch-13",
+   "type": "busch",
+   "x": -45.3,
+   "y": 0,
+   "z": -145.02,
+   "ry": 2.695,
+   "s": 1.27
+  },
+  {
+   "id": "busch-14",
+   "type": "busch",
+   "x": 169.19,
+   "y": 0,
+   "z": -54.81,
+   "ry": 6.207,
+   "s": 1.06
+  },
+  {
+   "id": "busch-15",
+   "type": "busch",
+   "x": -48.71,
+   "y": 0,
+   "z": 96.77,
+   "ry": 6.075,
+   "s": 0.91
+  },
+  {
+   "id": "fels-2",
+   "type": "fels",
+   "x": 186.15,
+   "y": 0,
+   "z": 27.96,
+   "ry": 4.162,
+   "s": 0.91
+  },
+  {
+   "id": "fels-3",
+   "type": "fels",
+   "x": 96.79,
+   "y": 0,
+   "z": -68.7,
+   "ry": 2.221,
+   "s": 1.11
+  },
+  {
+   "id": "fels-4",
+   "type": "fels",
+   "x": 234.95,
+   "y": 0,
+   "z": -189.69,
+   "ry": 0.943,
+   "s": 0.91
+  },
+  {
+   "id": "fels-5",
+   "type": "fels",
+   "x": 77.41,
+   "y": 0,
+   "z": 114.14,
+   "ry": 5.723,
+   "s": 1.19
+  },
+  {
+   "id": "fels-6",
+   "type": "fels",
+   "x": 183.05,
+   "y": 0,
+   "z": -180.23,
+   "ry": 1.19,
+   "s": 1.19
+  },
+  {
+   "id": "fels-7",
+   "type": "fels",
+   "x": 49.47,
+   "y": 0,
+   "z": -134.75,
+   "ry": 3.249,
+   "s": 0.85
+  },
+  {
+   "id": "fels-8",
+   "type": "fels",
+   "x": 94.37,
+   "y": 0,
+   "z": -30.86,
+   "ry": 2.136,
+   "s": 1.3
+  },
+  {
+   "id": "fels-9",
+   "type": "fels",
+   "x": 169.31,
+   "y": 0,
+   "z": 223.02,
+   "ry": 2.981,
+   "s": 1.34
+  },
+  {
+   "id": "fels-10",
+   "type": "fels",
+   "x": -68.73,
+   "y": 0,
+   "z": -199.94,
+   "ry": 4.975,
+   "s": 1.14
+  },
+  {
+   "id": "fels-11",
+   "type": "fels",
+   "x": 144.82,
+   "y": 0,
+   "z": -166.22,
+   "ry": 3.341,
+   "s": 0.88
+  },
+  {
+   "id": "blumenbeet-4",
+   "type": "blumenbeet",
+   "x": 205.44,
+   "y": 0,
+   "z": 118.13,
+   "ry": 4.629,
+   "s": 1.03
+  },
+  {
+   "id": "blumenbeet-5",
+   "type": "blumenbeet",
+   "x": 59.72,
+   "y": 0,
+   "z": -207.87,
+   "ry": 0.334,
+   "s": 0.94
+  },
+  {
+   "id": "blumenbeet-6",
+   "type": "blumenbeet",
+   "x": -35.29,
+   "y": 0,
+   "z": -200.37,
+   "ry": 4.023,
+   "s": 1.03
+  },
+  {
+   "id": "blumenbeet-7",
+   "type": "blumenbeet",
+   "x": 68.25,
+   "y": 0,
+   "z": 226.85,
+   "ry": 3.897,
+   "s": 1.02
+  },
+  {
+   "id": "blumenbeet-8",
+   "type": "blumenbeet",
+   "x": 65.61,
+   "y": 0,
+   "z": 165.61,
+   "ry": 1.268,
+   "s": 1.05
+  },
+  {
+   "id": "pilze-2",
+   "type": "pilze",
+   "x": 213.51,
+   "y": 0,
+   "z": 227.73,
+   "ry": 3.038,
+   "s": 1.08
+  },
+  {
+   "id": "pilze-3",
+   "type": "pilze",
+   "x": 212.77,
+   "y": 0,
+   "z": -182.09,
+   "ry": 5.823,
+   "s": 1.19
+  },
+  {
+   "id": "pilze-4",
+   "type": "pilze",
+   "x": 84.45,
+   "y": 0,
+   "z": -230.06,
+   "ry": 2.577,
+   "s": 1.38
+  },
+  {
+   "id": "pilze-5",
+   "type": "pilze",
+   "x": 97.51,
+   "y": 0,
+   "z": 106.29,
+   "ry": 0.833,
+   "s": 1.04
+  },
+  {
+   "id": "pilze-6",
+   "type": "pilze",
+   "x": 17.4,
+   "y": 0,
+   "z": 140.79,
+   "ry": 2.619,
+   "s": 0.97
+  },
+  {
+   "id": "baumstumpf-1",
+   "type": "baumstumpf",
+   "x": 29.48,
+   "y": 0,
+   "z": 51.79,
+   "ry": 3.733,
+   "s": 0.99
+  },
+  {
+   "id": "baumstumpf-2",
+   "type": "baumstumpf",
+   "x": -4.56,
+   "y": 0,
+   "z": 153.78,
+   "ry": 2.337,
+   "s": 0.93
+  },
+  {
+   "id": "baumstumpf-3",
+   "type": "baumstumpf",
+   "x": 56.81,
+   "y": 0,
+   "z": -90.74,
+   "ry": 3.548,
+   "s": 1.2
+  },
+  {
+   "id": "baumstumpf-4",
+   "type": "baumstumpf",
+   "x": 78.25,
+   "y": 0,
+   "z": 128.86,
+   "ry": 5.209,
+   "s": 1.13
+  }
+ ],
+ "npcs": [
+  {
+   "id": "npc-haendlerin-sigrun",
+   "kind": "haendler",
+   "name": "Händlerin Sigrun",
+   "x": -51,
+   "z": 11,
+   "ry": 1.8,
+   "level": 4,
+   "patrol": 2
+  },
+  {
+   "id": "npc-fischhaendler-ole",
+   "kind": "haendler",
+   "name": "Fischhändler Ole",
+   "x": -63,
+   "z": -40,
+   "ry": 1.2,
+   "level": 3,
+   "patrol": 2.5
+  },
+  {
+   "id": "npc-kapitaenin-runa",
+   "kind": "questgeber",
+   "name": "Kapitänin Runa",
+   "x": -66,
+   "z": -17,
+   "ry": -1.4,
+   "level": 7,
+   "patrol": 3
+  },
+  {
+   "id": "npc-wache-brand",
+   "kind": "wache",
+   "name": "Wache Brand",
+   "x": -58,
+   "z": 30,
+   "ry": 0.4,
+   "level": 6,
+   "patrol": 11
+  },
+  {
+   "id": "npc-wache-leuchtturm",
+   "kind": "wache",
+   "name": "Wache Tove",
+   "x": -112,
+   "z": -132,
+   "ry": 2.6,
+   "level": 6,
+   "patrol": 9
+  },
+  {
+   "id": "gegner-raeuber-hafen-1",
+   "kind": "gegner",
+   "name": "Strandräuber",
+   "x": 128,
+   "z": 96,
+   "ry": 1.0,
+   "level": 4,
+   "patrol": 13
+  },
+  {
+   "id": "gegner-raeuber-hafen-2",
+   "kind": "gegner",
+   "name": "Strandräuber",
+   "x": 146,
+   "z": 130,
+   "ry": 3.2,
+   "level": 5,
+   "patrol": 13
+  },
+  {
+   "id": "gegner-raeuber-hafen-3",
+   "kind": "gegner",
+   "name": "Strandräuber",
+   "x": 105,
+   "z": 140,
+   "ry": 5.0,
+   "level": 4,
+   "patrol": 15
+  },
+  {
+   "id": "tier-moewe-hafen-1",
+   "kind": "tier",
+   "name": "Möwe",
+   "x": -84,
+   "z": -30,
+   "ry": 0.7,
+   "level": 1,
+   "patrol": 18
+  },
+  {
+   "id": "tier-moewe-hafen-2",
+   "kind": "tier",
+   "name": "Möwe",
+   "x": -90,
+   "z": 44,
+   "ry": 2.9,
+   "level": 1,
+   "patrol": 18
+  },
+  {
+   "id": "tier-katze-hafen",
+   "kind": "tier",
+   "name": "Hafenkatze",
+   "x": -49,
+   "z": -22,
+   "ry": 1.6,
+   "level": 1,
+   "patrol": 7
+  },
+  {
+   "id": "tier-hund-hafen",
+   "kind": "tier",
+   "name": "Hofhund",
+   "x": -24,
+   "z": 44,
+   "ry": 4.2,
+   "level": 1,
+   "patrol": 9
+  }
+ ],
+ "portals": [
+  {
+   "id": "portal-hafen-wald",
+   "x": 192,
+   "z": 0,
+   "ry": -1.5708,
+   "label": "In den Eichenwald",
+   "toMap": "wald",
+   "toPortal": "portal-wald-hafen"
+  },
+  {
+   "id": "portal-hafen-grauwacht",
+   "x": 170,
+   "z": 150,
+   "ry": -2.29,
+   "label": "Nach Grauwacht",
+   "toMap": "grauwacht",
+   "toPortal": "portal-grauwacht-hafen"
+  }
+ ]
+}

@@ -2,16 +2,16 @@
 
 Kompletter Neustart von Ronnys Browser-MMORPG **Auralis** – sauber modular gebaut statt als eine riesige Datei. Ziel ist ein 3D-MMORPG im Browser, das auch in einer dichten Stadt flüssig läuft.
 
-> **Ehrlicher Stand: Stufe 1, Vertical Slice (v0.2.0).** Das ist ein spielbares Fundament zum Prüfen von Welt, Editor und Performance – **kein fertiges MMORPG**. Es gibt noch keinen Server, kein echtes Multiplayer, keine fertige Quest-Kampagne und kein Live-Spiel. Was Stufe 1 beweisen muss, steht in [ROADMAP.md](ROADMAP.md).
+> **Ehrlicher Stand: Stufe 2, Welt- und Editor-Ausbau (v0.3.0).** Baubare Welt mit vier Gebieten (Grauwacht, Eichenwald, Salzbucht, Keller-Dungeon), 46 Katalog-Typen, Editor mit Mehrfachauswahl/Kopieren, Tag/Nacht + Wetter, Sound nur im Spiel – **kein fertiges MMORPG**, kein Server, kein echtes Multiplayer. Kriterien: [ROADMAP.md](ROADMAP.md).
 
-## Was Stufe 1 enthält
+## Was Stufe 2 enthält
 
 - Spiel (`index.html`) und Editor (`editor.html`) als getrennte Einstiege, die dieselben Map-Dateien und denselben Objekt-Katalog nutzen.
-- Eine Oberwelt-Map und mindestens eine Dungeon-Map als eigene Instanz-Map (Ausstieg exakt am Einstiegsportal).
+- Vier Maps: Grauwacht (Startstadt), Eichenwald und Salzbucht (Hafen/Ruinen) als Gebiete mit Portalen + Reisepunkten (Taste M), Keller als eigene Dungeon-Instanz (Ausstieg exakt am Einstiegsportal). Editor mit Gebiete-Liste, Mehrfachauswahl, Kopieren/Einfügen, Snap-Stufen.
 - Laufen, Kamera, Kollision, einfache NPCs/Gegner, Kampf-, Quest- und Inventar-Grundgerüste im lokalen Modus (kein Fake-Multiplayer, keine Bots als „Spieler“).
 - Firebase (v0.2.0): Konto (E-Mail/Passwort), Map aus dem Editor online veröffentlichen, Spiel lädt die neuere Welt ohne Charakterverlust, Charakterstand pro Konto. Anleitung: [FIREBASE.md](FIREBASE.md). Ohne Netz/Config läuft alles lokal weiter.
 - Performance-Architektur von Anfang an: 96-m-Chunk-Zellen, Merging/Instancing, KTX2-Texturen in 1024, echtes Ausladen weit entfernter Zellen, PERF-Overlay zum Messen. Details: [PERFORMANCE.md](PERFORMANCE.md).
-- Eigene, prozedural erzeugte PBR-Textur-Sets (grass, dirt, cobble, stone, brick, plaster, planks, roof) – keine fremden Assets mit unklarer Lizenz. Details: [LIZENZEN.md](LIZENZEN.md).
+- Eigene, prozedural erzeugte PBR-Textur-Sets (grass, dirt, cobble, stone, brick, plaster, planks, roof, sand, moss, thatch) – keine fremden Assets mit unklarer Lizenz. Details: [LIZENZEN.md](LIZENZEN.md).
 
 ## Starten
 

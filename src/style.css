@@ -4,7 +4,7 @@ html, body { width: 100%; height: 100%; overflow: hidden; background: #0c1016;
   font-family: system-ui, 'Segoe UI', sans-serif; color: #f0e9da; }
 #app, #app canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
 #ui { position: fixed; inset: 0; pointer-events: none; z-index: 10; }
-#ui button, #ui a { pointer-events: auto; }
+#ui button, #ui a, #ui input, #ui select, #ui label { pointer-events: auto; }
 .hidden { display: none !important; }
 
 /* HUD links oben */
@@ -21,6 +21,7 @@ html, body { width: 100%; height: 100%; overflow: hidden; background: #0c1016;
 .hud-meta { display: flex; gap: 14px; font-size: 14px; font-weight: 700;
   text-shadow: 0 1px 3px #000; }
 .coords { color: #cdbfa3; font-weight: 600; }
+.wetter-text { color: #ffe9b0; font-weight: 600; white-space: nowrap; }
 
 /* Quest-Tracker + Meldungen: klein links */
 .quest-tracker { position: absolute; top: 104px; left: 14px; max-width: 270px;
@@ -53,14 +54,16 @@ html, body { width: 100%; height: 100%; overflow: hidden; background: #0c1016;
 /* Panels */
 .panel { position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%);
   background: rgba(13,16,22,.94); border: 1px solid rgba(201,162,39,.65); border-radius: 12px;
-  padding: 18px 20px; min-width: 320px; box-shadow: 0 12px 44px rgba(0,0,0,.65); }
+  padding: 18px 20px; min-width: 320px; box-shadow: 0 12px 44px rgba(0,0,0,.65);
+  pointer-events: auto; }
 .panel-title { font-size: 17px; font-weight: 800; color: #ffd75e; margin-bottom: 12px;
   letter-spacing: .04em; }
 .inv-row { display: grid; grid-template-columns: 1fr auto; gap: 2px 14px; padding: 7px 0;
   border-bottom: 1px solid rgba(255,255,255,.09); font-size: 15px; }
 .inv-row small { grid-column: 1 / -1; color: #b9ab8e; font-size: 12px; }
 .gold-row { color: #ffd75e; border-bottom: none; }
-.admin { left: auto; right: 14px; top: 320px; transform: none; min-width: 210px; padding: 14px; }
+.admin { left: auto; right: 14px; top: 320px; transform: none; min-width: 250px; padding: 14px;
+  max-height: calc(100vh - 340px); overflow-y: auto; }
 .admin-info { font: 12px/1.5 ui-monospace, monospace; color: #bfe3b0; margin-bottom: 10px;
   white-space: pre-line; }
 .admin-label { font-size: 13px; font-weight: 700; margin: 10px 0 6px; color: #cdbfa3; }
@@ -82,21 +85,21 @@ html, body { width: 100%; height: 100%; overflow: hidden; background: #0c1016;
 
 /* Menüs */
 .menu { position: absolute; inset: 0; display: flex; flex-direction: column;
-  align-items: center; justify-content: center; gap: 14px; pointer-events: auto;
+  align-items: center; justify-content: safe center; gap: 10px; pointer-events: auto;
   background: radial-gradient(ellipse at center, rgba(8,10,16,.28), rgba(8,10,16,.78)); }
-.menu-title { font-size: 74px; font-weight: 900; letter-spacing: .22em; color: #f4e7c3;
+.menu-title { font-size: 58px; font-weight: 900; letter-spacing: .22em; color: #f4e7c3;
   text-shadow: 0 0 34px rgba(201,162,39,.55), 0 4px 6px #000; margin-left: .22em; }
-.small-title { font-size: 44px; }
-.menu-sub { font-size: 17px; color: #d8c9a3; margin-bottom: 18px; text-shadow: 0 2px 4px #000; }
+.small-title { font-size: 40px; }
+.menu-sub { font-size: 16px; color: #d8c9a3; margin-bottom: 8px; text-shadow: 0 2px 4px #000; }
 .btn { pointer-events: auto; cursor: pointer; background: linear-gradient(180deg, #3a2f1c, #241c10);
   color: #f4e7c3; border: 1px solid #c9a227; border-radius: 9px; padding: 10px 26px;
   font-size: 16px; font-weight: 700; text-decoration: none; text-align: center;
   transition: transform .08s, background .15s; }
 .btn:hover { background: linear-gradient(180deg, #55431f, #332712); transform: translateY(-1px); }
-.btn.big { width: 300px; padding: 15px 26px; font-size: 19px; }
+.btn.big { width: 300px; padding: 12px 26px; font-size: 18px; }
 .btn.small { display: block; width: 100%; padding: 7px 12px; font-size: 13.5px; margin-bottom: 6px; }
-.controls { margin-top: 20px; text-align: center; font-size: 14.5px; line-height: 1.65;
-  color: #e6dcc2; background: rgba(8,10,14,.6); border-radius: 10px; padding: 14px 24px; }
+.controls { margin-top: 8px; text-align: center; font-size: 14px; line-height: 1.55;
+  color: #e6dcc2; background: rgba(8,10,14,.6); border-radius: 10px; padding: 10px 22px; }
 
 /* Laden / Fehler */
 .loading { position: absolute; inset: 0; display: flex; flex-direction: column;
@@ -125,3 +128,27 @@ html, body { width: 100%; height: 100%; overflow: hidden; background: #0c1016;
   border: 1px solid #c9a227; border-radius: 7px; padding: 9px 12px; font-weight: 700; font-size: 14px; }
 .login-form button:disabled, .login-logout:disabled { opacity: .5; cursor: default; }
 .login-meldung { font-size: 13px; color: #ffd75e; margin-top: 8px; line-height: 1.4; min-height: 0; }
+
+/* Gebiete-Menü (M) + Zeit/Wetter/Lautstärke (Stufe 2) */
+.gebiete { width: min(540px, 94vw); max-height: 90vh; overflow-y: auto; z-index: 25; }
+.gebiete-liste { display: flex; flex-direction: column; gap: 8px; margin-bottom: 10px; }
+.btn.gebiet { display: block; width: 100%; text-align: left; padding: 11px 15px; }
+.gebiet-kopf { display: block; font-size: 17px; font-weight: 800; }
+.gebiet-text { display: block; font-size: 13.5px; font-weight: 500; color: #d8c9a3;
+  margin-top: 3px; line-height: 1.4; }
+.btn.gebiet.hier { border-color: #ffd75e; background: linear-gradient(180deg, #55431f, #3a2c12);
+  box-shadow: inset 0 0 0 1px rgba(255,215,94,.55); }
+.gebiete-hinweis { font-size: 13px; color: #b9ab8e; margin-bottom: 12px; line-height: 1.45; }
+.option-row { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 4px; }
+.option-row .btn.small.option, .laut-reihe .btn.small.option {
+  display: inline-block; width: auto; flex: 1 1 auto; margin-bottom: 0; padding: 7px 10px; }
+.btn.option.active { border-color: #ffd75e; color: #ffe9b0;
+  background: linear-gradient(180deg, #6b551f, #453613); }
+.esc-optionen { width: min(520px, 94vw); background: rgba(8,10,14,.72);
+  border: 1px solid rgba(201,162,39,.55); border-radius: 10px; padding: 12px 14px;
+  pointer-events: auto; text-align: left; }
+.esc-optionen .admin-label:first-child { margin-top: 0; }
+.small-sub { margin-bottom: 2px; font-size: 15px; }
+.laut-reihe { display: flex; align-items: center; gap: 10px; }
+.laut-regler { flex: 1; accent-color: #c9a227; height: 26px; cursor: pointer; }
+.menu { overflow-y: auto; padding: 22px 10px; }

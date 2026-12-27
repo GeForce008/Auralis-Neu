@@ -1,4 +1,5 @@
-// Editor-Kern von „Auralis Neu“ (Stufe 1).
+// Editor-Kern von „Auralis Neu“ (Stufe 2: Gebiete-Liste, Mehrfachauswahl,
+// Kopieren/Einfügen, Snap-Stufen). Der Editor bleibt stumm (kein Sound).
 // Vertrag: src/world/mapformat.ts. Katalog/Maps kommen vom Spiel-Strang
 // (src/world/catalog.ts, src/maps/*.json) und werden defensiv geladen:
 // Fehlen sie, läuft der Editor mit Fallback-Katalog + Platzhalter-Maps.
@@ -9,18 +10,39 @@ import {
   newId, validateMap,
   type GameMap, type MapNpc, type MapObject, type MapPortal,
 } from '../world/mapformat';
-import type { Catalog, CatalogEntry, Selection, SnapMode, TextureSets } from './types';
+import type { Catalog, CatalogEntry, GebietInfo, Selection, SnapMode, TextureSets } from './types';
 import { FALLBACK_CATALOG, unknownTypeEntry } from './fallback-catalog';
 import { MaterialFactory } from './materials';
 import { TerrainModel, buildTerrainMesh } from './terrain';
 import { Panels, type EditorHost, type EditorStats, type PortalTargetInfo } from './panels';
 import { cloud } from '../net/firebase';
 import { loginBox } from '../ui/login';
+import { GEBIETE as REGISTRY_GEBIETE, MAP_IDS } from '../maps/registry';
 
 const DRAFT_PREFIX = 'auralis-neu-editor-entwurf:';
 const LAST_MAP_KEY = 'auralis-neu-editor-letzte-map';
 const TESTMAP_KEY = 'auralis-neu-testmap';
+const CLIPBOARD_KEY = 'auralis-neu-editor-zwischenablage';
 const HISTORY_LIMIT = 100;
+
+// Gebiete/Maps kommen aus der gemeinsamen Registry (src/maps/registry.ts,
+// GEBIETE/MAP_IDS vom Katalog-/Map-Strang): grauwacht/wald/hafen/keller.
+// Die Map-JSONs selbst werden dynamisch per import.meta.glob geladen.
+const ART_LABEL: Record<string, string> = { stadt: 'Stadt', gebiet: 'Gebiet', dungeon: 'Dungeon' };
+export const GEBIETE: { id: string; label: string; art: string; beschreibung: string }[] =
+  REGISTRY_GEBIETE.map((g) => ({
+    id: g.id,
+    label: g.name,
+    art: ART_LABEL[g.art] ?? g.art,
+    beschreibung: g.beschreibung,
+  }));
+/** Snap-Stufen in der Reihenfolge, in der G sie durchwechselt. */
+const SNAP_STEPS: SnapMode[] = [4, 2, 1, 0.25, 0];
+
+type ClipboardItem =
+  | { kind: 'object'; data: MapObject }
+  | { kind: 'npc'; data: MapNpc }
+  | { kind: 'portal'; data: MapPortal };
 
 type Placement =
   | { kind: 'object'; type: string; ry: number }
@@ -108,8 +130,35 @@ function starterMaps(): Record<string, GameMap> {
     label: 'Nach Grauwacht', toMap: 'grauwacht', toPortal: 'grauwacht-keller',
   });
 
+  const wald: GameMap = {
+    version: 1, id: 'wald', name: 'Eichenwald (Platzhalter)', size: 256,
+    spawn: { x: 0, z: 40, yaw: Math.PI },
+    terrain: { seed: 4242, heightScale: 8, texture: 'grass', flatten: [{ x: 0, z: 36, r: 16 }] },
+    objects: [], npcs: [], portals: [],
+  };
+  add(wald, 'baum', -14, 10); add(wald, 'baum', 12, 4, 1.2); add(wald, 'kiefer', -24, -8);
+  add(wald, 'kiefer', 26, -16, 0.6); add(wald, 'baum', -6, -24, 2); add(wald, 'fels', 8, -30, 0.4, 1.6);
+  add(wald, 'lampe', -3, 30); add(wald, 'lampe', 3, 30); add(wald, 'kiste', 5, 26);
+  wald.npcs.push(
+    { id: newId('npc'), kind: 'tier', name: 'Waldreh', x: -10, z: -4, ry: 1, level: 1, patrol: 10 },
+  );
+
+  const hafen: GameMap = {
+    version: 1, id: 'hafen', name: 'Salzbucht (Platzhalter)', size: 256,
+    spawn: { x: 0, z: 34, yaw: Math.PI },
+    terrain: { seed: 777, heightScale: 4, texture: 'grass', flatten: [{ x: 0, z: 6, r: 40 }] },
+    objects: [], npcs: [], portals: [],
+  };
+  add(hafen, 'haus', -20, 0, Math.PI / 2); add(hafen, 'haus2', 20, -2, -Math.PI / 2);
+  add(hafen, 'marktstand', -8, -10, 0.3); add(hafen, 'marktstand', 9, -11, -0.3);
+  add(hafen, 'kiste', 6, 14); add(hafen, 'fass', 7.4, 14.4); add(hafen, 'fass', 6.6, 13);
+  add(hafen, 'lampe', -5, 8); add(hafen, 'lampe', 5, 8); add(hafen, 'baum', -32, 18);
+  hafen.npcs.push(
+    { id: newId('npc'), kind: 'haendler', name: 'Fischhändlerin', x: -7, z: -7, ry: 0.3, level: 4, patrol: 0 },
+  );
+
   // Objekt-y ist ein Offset über dem Boden (0 = steht auf dem Terrain).
-  return { grauwacht, keller };
+  return { grauwacht, wald, hafen, keller };
 }
 
 function makeLabel(text: string, accent = '#e0a83c'): THREE.Sprite {
@@ -149,9 +198,15 @@ export class Editor implements EditorHost {
 
   private map: GameMap = starterMaps().grauwacht;
   private builtinMaps: Record<string, GameMap> = {};
-  private builtinAvailable: Record<string, boolean> = { grauwacht: false, keller: false };
+  private builtinAvailable: Record<string, boolean> = Object.fromEntries(MAP_IDS.map((id) => [id, false]));
   private textureSets: TextureSets = {};
+  /** Primäre Auswahl (Eigenschaften-Panel); die volle Menge steht in selectionSet. */
   private selection: Selection | null = null;
+  /** Mehrfachauswahl als Menge von „kind:id“-Schlüsseln, primäre Auswahl inklusive. */
+  private selectionSet = new Set<string>();
+  private clipboard: ClipboardItem[] = [];
+  /** Wie oft dieselbe Zwischenablage schon eingefügt wurde (Versatz wächst). */
+  private pasteStreak = 0;
   private placement: Placement | null = null;
   private snap: SnapMode = 1;
   private undoStack: string[] = [];
@@ -164,7 +219,10 @@ export class Editor implements EditorHost {
   private materials!: MaterialFactory;
   private terrainModel = new TerrainModel(this.map.size, this.map.terrain);
   private terrainMesh: THREE.Mesh | null = null;
+  /** Haupt-Raster (immer 4-m-Linien) + feines Raster in Snap-Weite. */
   private grid: THREE.GridHelper | null = null;
+  private gridFine: THREE.GridHelper | null = null;
+  private gridVisible = true;
   private border: THREE.LineLoop | null = null;
   private northMarker: THREE.Group | null = null;
   private sun!: THREE.DirectionalLight;
@@ -175,8 +233,11 @@ export class Editor implements EditorHost {
   private labelsVisible = true;
   private portalDiscs: THREE.Mesh[] = [];
 
-  private selectionBox: THREE.LineSegments;
-  private selectionRing: THREE.Mesh;
+  /** Markierungen (Box + Ring) je ausgewähltem Eintrag, als wiederverwendeter Pool. */
+  private selectionVisuals: { box: THREE.LineSegments; ring: THREE.Mesh }[] = [];
+  private selectionVisualGroup = new THREE.Group();
+  /** Lokale Bounding-Box je Knoten (für Markierungen, ohne Neu-Traversieren). */
+  private boxCache = new Map<string, THREE.Box3>();
   private ghost: THREE.Group | null = null;
   private ghostRing: THREE.Mesh;
 
@@ -192,19 +253,8 @@ export class Editor implements EditorHost {
   private fps = 0;
 
   constructor() {
-    const boxGeo = new THREE.EdgesGeometry(new THREE.BoxGeometry(1, 1, 1));
-    this.selectionBox = new THREE.LineSegments(boxGeo, new THREE.LineBasicMaterial({
-      color: 0xe0a83c, depthTest: false, transparent: true, opacity: 0.95,
-    }));
-    this.selectionBox.renderOrder = 999;
-    this.selectionBox.visible = false;
     const ringGeo = new THREE.RingGeometry(0.92, 1, 48);
     ringGeo.rotateX(-Math.PI / 2);
-    this.selectionRing = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({
-      color: 0xe0a83c, depthTest: false, transparent: true, opacity: 0.9, side: THREE.DoubleSide,
-    }));
-    this.selectionRing.renderOrder = 998;
-    this.selectionRing.visible = false;
     this.ghostRing = new THREE.Mesh(ringGeo.clone(), new THREE.MeshBasicMaterial({
       color: 0x3ec6b8, depthTest: false, transparent: true, opacity: 0.85, side: THREE.DoubleSide,
     }));
@@ -219,7 +269,7 @@ export class Editor implements EditorHost {
     this.measureCatalog();
     this.panels = new Panels(this);
     this.bindInput();
-    this.scene.add(this.entityGroup, this.selectionBox, this.selectionRing, this.ghostRing);
+    this.scene.add(this.entityGroup, this.selectionVisualGroup, this.ghostRing);
 
     // Start-Map: Entwurf wiederherstellen (Regel gegen Datenverlust),
     // sonst Grauwacht (echte Map oder Platzhalter).
@@ -291,12 +341,14 @@ export class Editor implements EditorHost {
     }
     // Veröffentlichter Stand ist die Ausgangsbasis, aber ein lokaler Entwurf
     // wird nie überschrieben (Datenverlust-Regel).
-    void cloud.neuereMaps(new Map([['grauwacht', null], ['keller', null]]))
+    void cloud.neuereMaps(new Map(MAP_IDS.map((id) => [id, null] as [string, null])))
       .then((neuere) => {
         for (const [id, geladen] of neuere) {
           this.builtinMaps[id] = geladen.map;
           this.builtinAvailable[id] = true;
         }
+        this.panels.setMapSelect(this.map.id, this.map.name, this.builtinAvailable);
+        this.panels.refreshGebiete();
         const aktuelle = neuere.get(this.map.id);
         if (!aktuelle) return;
         if (entwurfWiederhergestellt) {
@@ -399,11 +451,17 @@ export class Editor implements EditorHost {
     } catch {
       console.info('[Editor] src/world/catalog.ts noch nicht da – Fallback-Katalog aktiv.');
     }
-    for (const id of ['grauwacht', 'keller']) {
+    // Dynamische Imports aller Map-JSONs: wald.json/hafen.json werden
+    // automatisch gefunden, sobald der Map-Strang sie ablegt.
+    const mapLoaders = import.meta.glob('../maps/*.json');
+    for (const id of MAP_IDS) {
+      const loader = mapLoaders[`../maps/${id}.json`];
+      if (!loader) {
+        console.info(`[Editor] src/maps/${id}.json noch nicht da – Platzhalter aktiv.`);
+        continue;
+      }
       try {
-        const mod = id === 'grauwacht'
-          ? await import('../maps/grauwacht.json')
-          : await import('../maps/keller.json');
+        const mod = (await loader()) as { default?: unknown };
         const result = validateMap(mod.default);
         if (result.ok) {
           this.builtinMaps[id] = result.map;
@@ -411,8 +469,8 @@ export class Editor implements EditorHost {
         } else {
           console.warn(`[Editor] Map ${id}.json ungültig:`, result.errors);
         }
-      } catch {
-        console.info(`[Editor] src/maps/${id}.json noch nicht da – Platzhalter aktiv.`);
+      } catch (err) {
+        console.warn(`[Editor] Map ${id}.json nicht ladbar – Platzhalter aktiv:`, err);
       }
     }
   }
@@ -445,6 +503,7 @@ export class Editor implements EditorHost {
   private loadMap(map: GameMap, opts: { frameCamera?: boolean; silent?: boolean } = {}): void {
     this.map = cloneMap(map);
     this.selection = null;
+    this.selectionSet.clear();
     this.cancelPlacement();
     this.undoStack = [];
     this.redoStack = [];
@@ -475,7 +534,7 @@ export class Editor implements EditorHost {
       localStorage.setItem(DRAFT_PREFIX + this.map.id, payload);
       localStorage.setItem(LAST_MAP_KEY, this.map.id);
       const time = new Date().toLocaleTimeString('de-DE');
-      this.panels?.setAutosave(`Entwurf gespeichert ${time}`);
+      this.panels?.setAutosave(`Entwurf gespeichert ${time} · ${this.map.objects.length} Objekte`);
     } catch (err) {
       console.warn('[Editor] Autosave fehlgeschlagen:', err);
       this.panels?.setAutosave('Autosave fehlgeschlagen!');
@@ -500,13 +559,23 @@ export class Editor implements EditorHost {
     }
   }
 
+  /** Geparste Entwürfe zwischenspeichern (Gebiete-Liste/Validierung fragen oft). */
+  private draftCache = new Map<string, { raw: string; map: GameMap | null }>();
+
   private draftFor(id: string): GameMap | null {
     try {
       const raw = localStorage.getItem(DRAFT_PREFIX + id);
-      if (!raw) return null;
+      if (!raw) {
+        this.draftCache.delete(id);
+        return null;
+      }
+      const cached = this.draftCache.get(id);
+      if (cached && cached.raw === raw) return cached.map;
       const parsed = JSON.parse(raw) as { map?: unknown };
       const result = validateMap(parsed.map);
-      return result.ok ? result.map : null;
+      const map = result.ok ? result.map : null;
+      this.draftCache.set(id, { raw, map });
+      return map;
     } catch {
       return null;
     }
@@ -524,14 +593,7 @@ export class Editor implements EditorHost {
     this.terrainMesh = buildTerrainMesh(this.terrainModel, this.map.size, material);
     this.scene.add(this.terrainMesh);
 
-    if (this.grid) { this.scene.remove(this.grid); this.grid.dispose(); }
-    const divisions = clamp(Math.round(this.map.size / 4), 16, 128);
-    this.grid = new THREE.GridHelper(this.map.size, divisions, 0xe0a83c, 0x5a6a80);
-    const gridMat = this.grid.material as THREE.Material;
-    gridMat.transparent = true;
-    gridMat.opacity = 0.22;
-    this.grid.position.y = 0.04;
-    this.scene.add(this.grid);
+    this.rebuildGrid();
 
     if (this.border) { this.scene.remove(this.border); this.border.geometry.dispose(); }
     const half = this.map.size / 2;
@@ -579,6 +641,37 @@ export class Editor implements EditorHost {
     fog.far = this.map.size * 3.4;
   }
 
+  /**
+   * Raster an Snap koppeln: 4-m-Hauptlinien immer sichtbar, dazu ein feines
+   * Raster in Snap-Weite (2 m / 1 m / 0,25 m). Bei sehr großen Maps wird das
+   * feine Raster auf höchstens 512 Teilungen begrenzt (sonst Linienbrei).
+   */
+  private rebuildGrid(): void {
+    if (this.grid) { this.scene.remove(this.grid); this.grid.dispose(); this.grid = null; }
+    if (this.gridFine) { this.scene.remove(this.gridFine); this.gridFine.dispose(); this.gridFine = null; }
+    const size = this.map.size;
+    const mainDivisions = Math.max(4, Math.round(size / 4));
+    this.grid = new THREE.GridHelper(size, mainDivisions, 0xe0a83c, 0x7d8ca3);
+    const mainMat = this.grid.material as THREE.Material;
+    mainMat.transparent = true;
+    mainMat.opacity = 0.3;
+    this.grid.position.y = 0.05;
+    this.grid.visible = this.gridVisible;
+    this.scene.add(this.grid);
+    if (this.snap > 0 && this.snap < 4) {
+      const fineDivisions = Math.min(512, Math.round(size / this.snap));
+      if (fineDivisions > mainDivisions) {
+        this.gridFine = new THREE.GridHelper(size, fineDivisions, 0x5a6a80, 0x46536a);
+        const fineMat = this.gridFine.material as THREE.Material;
+        fineMat.transparent = true;
+        fineMat.opacity = 0.16;
+        this.gridFine.position.y = 0.04;
+        this.gridFine.visible = this.gridVisible;
+        this.scene.add(this.gridFine);
+      }
+    }
+  }
+
   private templateFor(type: string): Template {
     const cached = this.templates.get(type);
     if (cached) return cached;
@@ -614,6 +707,7 @@ export class Editor implements EditorHost {
   private rebuildAllEntities(): void {
     for (const node of this.nodes.values()) this.disposeNode(node);
     this.nodes.clear();
+    this.boxCache.clear();
     this.labelSprites = [];
     this.portalDiscs = [];
     this.entityGroup.clear();
@@ -763,6 +857,7 @@ export class Editor implements EditorHost {
   /** Einzelnen Knoten nach Änderung neu bauen (Typ/Name/Label) oder entfernen. */
   private refreshNode(kind: Selection['kind'], id: string): void {
     const key = `${kind}:${id}`;
+    this.boxCache.delete(key);
     const old = this.nodes.get(key);
     if (old) {
       this.entityGroup.remove(old);
@@ -804,39 +899,162 @@ export class Editor implements EditorHost {
     return 0.9;
   }
 
+  // ---------------------------------------------------------- Mehrfachauswahl
+  private static selKey(sel: Selection): string {
+    return `${sel.kind}:${sel.id}`;
+  }
+
+  private entityExists(sel: Selection): boolean {
+    if (sel.kind === 'spawn') return true;
+    if (sel.kind === 'object') return this.map.objects.some((o) => o.id === sel.id);
+    if (sel.kind === 'npc') return this.map.npcs.some((n) => n.id === sel.id);
+    return this.map.portals.some((p) => p.id === sel.id);
+  }
+
+  /** Alle ausgewählten Einträge, die es auf der Map noch gibt (primäre zuerst). */
+  selectionList(): Selection[] {
+    const list: Selection[] = [];
+    const seen = new Set<string>();
+    const push = (sel: Selection): void => {
+      const key = Editor.selKey(sel);
+      if (seen.has(key) || !this.entityExists(sel)) return;
+      seen.add(key);
+      list.push(sel);
+    };
+    if (this.selection) push(this.selection);
+    for (const key of this.selectionSet) {
+      const sep = key.indexOf(':');
+      push({ kind: key.slice(0, sep) as Selection['kind'], id: key.slice(sep + 1) });
+    }
+    return list;
+  }
+
+  selectionCount(): number {
+    return this.selectionList().length;
+  }
+
+  isSelected(sel: Selection): boolean {
+    return this.selectionSet.has(Editor.selKey(sel));
+  }
+
+  /** Auswahlmenge + primäre Auswahl setzen (ohne Panel-Refresh). */
+  private applySelection(list: Selection[], primary?: Selection | null): void {
+    const valid = list.filter((sel) => this.entityExists(sel));
+    this.selectionSet = new Set(valid.map((sel) => Editor.selKey(sel)));
+    this.selection = primary && valid.some((s) => Editor.selKey(s) === Editor.selKey(primary))
+      ? primary
+      : valid[valid.length - 1] ?? null;
+    this.updateSelectionVisuals();
+    this.updateModeStatus();
+  }
+
+  /** Auswahl nach Änderungen bereinigen (gelöschte Einträge raus). */
+  private pruneSelection(): void {
+    this.applySelection(this.selectionList(), this.selection);
+  }
+
+  /** Strg-/Shift+Klick: Eintrag zur Auswahl hinzufügen oder herausnehmen. */
+  selectToggle(sel: Selection): void {
+    if (sel.kind === 'spawn') { this.select(sel); return; }
+    const key = Editor.selKey(sel);
+    const list = this.selectionList().filter((s) => s.kind !== 'spawn');
+    if (this.selectionSet.has(key)) {
+      const rest = list.filter((s) => Editor.selKey(s) !== key);
+      this.applySelection(rest, this.selection && Editor.selKey(this.selection) !== key ? this.selection : null);
+    } else {
+      this.applySelection([...list, sel], sel);
+    }
+    this.panels.refreshList();
+    this.panels.refreshActors();
+    this.panels.refreshProps();
+  }
+
+  /** Strg+A: alle Objekte, NPCs und Portale der Map (Spawn bleibt außen vor). */
+  selectAll(): void {
+    const list: Selection[] = [
+      ...this.map.objects.map((o) => ({ kind: 'object' as const, id: o.id })),
+      ...this.map.npcs.map((n) => ({ kind: 'npc' as const, id: n.id })),
+      ...this.map.portals.map((p) => ({ kind: 'portal' as const, id: p.id })),
+    ];
+    this.applySelection(list, this.selection && this.selection.kind !== 'spawn' ? this.selection : list[0] ?? null);
+    this.panels.refreshList();
+    this.panels.refreshActors();
+    this.panels.refreshProps();
+    if (list.length > 0) this.panels.toast(`${list.length} Einträge ausgewählt (ohne Spawn).`);
+  }
+
+  private makeSelectionVisual(): { box: THREE.LineSegments; ring: THREE.Mesh } {
+    const boxGeo = new THREE.EdgesGeometry(new THREE.BoxGeometry(1, 1, 1));
+    const box = new THREE.LineSegments(boxGeo, new THREE.LineBasicMaterial({
+      color: 0xe0a83c, depthTest: false, transparent: true, opacity: 0.95,
+    }));
+    box.renderOrder = 999;
+    const ringGeo = new THREE.RingGeometry(0.92, 1, 48);
+    ringGeo.rotateX(-Math.PI / 2);
+    const ring = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({
+      color: 0xe0a83c, depthTest: false, transparent: true, opacity: 0.9, side: THREE.DoubleSide,
+    }));
+    ring.renderOrder = 998;
+    this.selectionVisualGroup.add(box, ring);
+    return { box, ring };
+  }
+
+  /** Box + Ring für jeden ausgewählten Eintrag; primäre Auswahl gold, Rest türkis. */
   private updateSelectionVisuals(): void {
-    const sel = this.selection;
-    const node = sel ? this.nodes.get(`${sel.kind}:${sel.id}`) : undefined;
-    if (!sel || !node) {
-      this.selectionBox.visible = false;
-      this.selectionRing.visible = false;
-      return;
+    const list = this.selectionList();
+    while (this.selectionVisuals.length < list.length) {
+      this.selectionVisuals.push(this.makeSelectionVisual());
     }
-    const box = new THREE.Box3();
-    const tmp = new THREE.Box3();
-    node.updateWorldMatrix(true, true);
-    node.traverse((child) => {
-      if (child instanceof THREE.Mesh && child.geometry) {
-        if (!child.geometry.boundingBox) child.geometry.computeBoundingBox();
-        tmp.copy(child.geometry.boundingBox as THREE.Box3).applyMatrix4(child.matrixWorld);
-        box.union(tmp);
+    this.selectionVisuals.forEach((visual, i) => {
+      const sel = list[i];
+      const node = sel ? this.nodes.get(Editor.selKey(sel)) : undefined;
+      if (!sel || !node) {
+        visual.box.visible = false;
+        visual.ring.visible = false;
+        return;
       }
+      const primary = !!this.selection && Editor.selKey(sel) === Editor.selKey(this.selection);
+      const color = primary ? 0xe0a83c : 0x3ec6b8;
+      (visual.box.material as THREE.LineBasicMaterial).color.setHex(color);
+      (visual.ring.material as THREE.MeshBasicMaterial).color.setHex(color);
+      const key = Editor.selKey(sel);
+      let localBox = this.boxCache.get(key);
+      if (!localBox) {
+        localBox = new THREE.Box3();
+        const tmp = new THREE.Box3();
+        node.updateWorldMatrix(true, true);
+        const inverse = new THREE.Matrix4().copy(node.matrixWorld).invert();
+        node.traverse((child) => {
+          if (child instanceof THREE.Mesh && child.geometry && child.name !== 'label') {
+            if (!child.geometry.boundingBox) child.geometry.computeBoundingBox();
+            tmp.copy(child.geometry.boundingBox as THREE.Box3)
+              .applyMatrix4(child.matrixWorld)
+              .applyMatrix4(inverse);
+            localBox?.union(tmp);
+          }
+        });
+        this.boxCache.set(key, localBox);
+      }
+      node.updateWorldMatrix(true, false);
+      const worldBox = localBox.clone().applyMatrix4(node.matrixWorld);
+      if (!worldBox.isEmpty()) {
+        const size = worldBox.getSize(new THREE.Vector3());
+        const center = worldBox.getCenter(new THREE.Vector3());
+        visual.box.scale.set(Math.max(size.x, 0.2), Math.max(size.y, 0.2), Math.max(size.z, 0.2));
+        visual.box.position.copy(center);
+        visual.box.visible = true;
+      } else {
+        visual.box.visible = false;
+      }
+      const r = this.entityRadius(sel) + 0.35;
+      visual.ring.scale.set(r, 1, r);
+      visual.ring.position.set(
+        node.position.x,
+        this.terrainModel.heightAt(node.position.x, node.position.z) + 0.09,
+        node.position.z,
+      );
+      visual.ring.visible = true;
     });
-    if (!box.isEmpty()) {
-      const size = box.getSize(new THREE.Vector3());
-      const center = box.getCenter(new THREE.Vector3());
-      this.selectionBox.scale.set(Math.max(size.x, 0.2), Math.max(size.y, 0.2), Math.max(size.z, 0.2));
-      this.selectionBox.position.copy(center);
-      this.selectionBox.visible = true;
-    }
-    const r = this.entityRadius(sel) + 0.35;
-    this.selectionRing.scale.set(r, 1, r);
-    this.selectionRing.position.set(
-      node.position.x,
-      this.terrainModel.heightAt(node.position.x, node.position.z) + 0.09,
-      node.position.z,
-    );
-    this.selectionRing.visible = true;
   }
 
   // ---------------------------------------------------------- Änderungen + Verlauf
@@ -893,14 +1111,10 @@ export class Editor implements EditorHost {
   }
 
   private afterHistoryJump(): void {
-    if (this.selection && !this.nodes.has(`${this.selection.kind}:${this.selection.id}`)) {
-      // Auswahl kann nach dem Sprung weg sein – unten nach Neuaufbau prüfen.
-    }
     this.rebuildTerrain();
     this.rebuildAllEntities();
-    if (this.selection && !this.nodes.has(`${this.selection.kind}:${this.selection.id}`)) {
-      this.selection = null;
-    }
+    // Auswahl kann nach dem Sprung (teilweise) weg sein – bereinigen.
+    this.pruneSelection();
     this.autosave();
     this.panels.setMapSelect(this.map.id, this.map.name, this.builtinAvailable);
     this.panels.refreshDynamic();
@@ -912,15 +1126,21 @@ export class Editor implements EditorHost {
   canRedo(): boolean { return this.redoStack.length > 0; }
   getMap(): GameMap { return this.map; }
   getSelection(): Selection | null { return this.selection; }
+  getSelectionSet(): Selection[] { return this.selectionList(); }
   textureSetNames(): string[] { return this.materials.setNames(); }
   getSnap(): SnapMode { return this.snap; }
   setSnap(mode: SnapMode): void {
     this.snap = mode;
+    this.rebuildGrid();
     this.panels.refreshTopbarState();
-    this.panels.toast(mode === 0 ? 'Snap aus.' : `Snap: ${String(mode).replace('.', ',')} m.`);
+    this.panels.toast(mode === 0 ? 'Snap aus (Raster zeigt weiter 4-m-Hauptlinien).' : `Snap: ${String(mode).replace('.', ',')} m.`);
   }
   setToggle(name: 'grid' | 'labels' | 'shadow', on: boolean): void {
-    if (name === 'grid' && this.grid) this.grid.visible = on;
+    if (name === 'grid') {
+      this.gridVisible = on;
+      if (this.grid) this.grid.visible = on;
+      if (this.gridFine) this.gridFine.visible = on;
+    }
     if (name === 'labels') { this.labelsVisible = on; this.applyLabelVisibility(); }
     if (name === 'shadow') {
       this.renderer.shadowMap.enabled = on;
@@ -935,21 +1155,34 @@ export class Editor implements EditorHost {
   }
 
   select(sel: Selection | null, fly = false): void {
-    this.selection = sel;
-    this.updateSelectionVisuals();
+    this.applySelection(sel ? [sel] : [], sel);
     this.panels.refreshList();
     this.panels.refreshActors();
     this.panels.refreshProps();
-    this.updateModeStatus();
     if (sel && fly) this.focusSelection();
   }
 
   focusSelection(): void {
-    if (!this.selection) return;
-    const pos = this.entityPosition(this.selection);
-    if (!pos) return;
-    const r = clamp(this.entityRadius(this.selection) * 7, 16, 90);
-    this.flyTo(pos, r);
+    const list = this.selectionList();
+    if (list.length === 0) return;
+    if (list.length === 1) {
+      const pos = this.entityPosition(list[0]);
+      if (!pos) return;
+      const r = clamp(this.entityRadius(list[0]) * 7, 16, 90);
+      this.flyTo(pos, r);
+      return;
+    }
+    // Mehrfachauswahl: Schwerpunkt aller Einträge, Abstand nach Ausdehnung.
+    const center = new THREE.Vector3();
+    const positions: THREE.Vector3[] = [];
+    for (const sel of list) {
+      const pos = this.entityPosition(sel);
+      if (pos) { positions.push(pos); center.add(pos); }
+    }
+    if (positions.length === 0) return;
+    center.divideScalar(positions.length);
+    const spread = Math.max(...positions.map((p) => p.distanceTo(center)), 4);
+    this.flyTo(center, clamp(spread * 2.4, 20, 200));
   }
 
   private flyTo(target: THREE.Vector3, radius: number): void {
@@ -964,7 +1197,10 @@ export class Editor implements EditorHost {
     if (this.placement) {
       this.panels.setMode(`Platzieren: ${this.placementDisplayName()}`);
     } else if (this.selection) {
-      this.panels.setMode(`Ausgewählt: ${this.selectionDisplayName()}`);
+      const count = this.selectionCount();
+      this.panels.setMode(count > 1
+        ? `Ausgewählt: ${count} Einträge · primär: ${this.selectionDisplayName()}`
+        : `Ausgewählt: ${this.selectionDisplayName()}`);
     } else {
       this.panels.setMode(`Bereit · ${this.map.name}`);
     }
@@ -1120,7 +1356,8 @@ export class Editor implements EditorHost {
         this.map.npcs.push(npc);
         placed = { kind: 'npc', id: npc.id };
       } else if (placement.kind === 'portal') {
-        const toMap = this.map.id === 'keller' ? 'grauwacht' : 'keller';
+        // Vorgabe-Ziel: aus Grauwacht in den Keller, sonst zurück nach Grauwacht.
+        const toMap = this.map.id === 'grauwacht' ? 'keller' : 'grauwacht';
         const target = this.portalTargets().find((t) => t.mapId === toMap);
         const portal: MapPortal = {
           id: newId('portal'), x, z, ry: placement.ry,
@@ -1136,9 +1373,8 @@ export class Editor implements EditorHost {
     if (placed) {
       const sel = placed as Selection;
       this.refreshNode(sel.kind, sel.id);
-      this.selection = sel;
+      this.applySelection([sel], sel);
       this.panels.refreshDynamic();
-      this.updateSelectionVisuals();
     }
     if (!keepPlacing || placement.kind === 'spawn') this.cancelPlacement();
     this.updateModeStatus();
@@ -1227,62 +1463,174 @@ export class Editor implements EditorHost {
   }
 
   groundSelection(): void {
-    const sel = this.selection;
-    if (!sel || sel.kind !== 'object') return;
-    const o = this.map.objects.find((x) => x.id === sel.id);
-    if (o) this.updateObject(o.id, { y: 0 });
-  }
-
-  deleteSelection(): void {
-    const sel = this.selection;
-    if (!sel || sel.kind === 'spawn') return;
+    const ids = this.selectionList().filter((s) => s.kind === 'object').map((s) => s.id);
+    if (ids.length === 0) return;
     this.commit(() => {
-      if (sel.kind === 'object') this.map.objects = this.map.objects.filter((x) => x.id !== sel.id);
-      if (sel.kind === 'npc') this.map.npcs = this.map.npcs.filter((x) => x.id !== sel.id);
-      if (sel.kind === 'portal') this.map.portals = this.map.portals.filter((x) => x.id !== sel.id);
+      for (const o of this.map.objects) if (ids.includes(o.id)) o.y = 0;
     });
-    this.refreshNode(sel.kind, sel.id);
-    this.selection = null;
+    for (const id of ids) this.refreshNode('object', id);
     this.panels.refreshDynamic();
-    this.updateSelectionVisuals();
-    this.updateModeStatus();
   }
 
-  duplicateSelection(): void {
-    const sel = this.selection;
-    if (!sel || sel.kind === 'spawn') return;
-    let copy: Selection | null = null;
+  /** Entf: alle ausgewählten Einträge löschen (Spawn nie), ein Undo-Schritt. */
+  deleteSelection(): void {
+    const list = this.selectionList().filter((sel) => sel.kind !== 'spawn');
+    if (list.length === 0) return;
+    const ids = (kind: Selection['kind']): Set<string> =>
+      new Set(list.filter((sel) => sel.kind === kind).map((sel) => sel.id));
+    const objectIds = ids('object');
+    const npcIds = ids('npc');
+    const portalIds = ids('portal');
     this.commit(() => {
+      this.map.objects = this.map.objects.filter((x) => !objectIds.has(x.id));
+      this.map.npcs = this.map.npcs.filter((x) => !npcIds.has(x.id));
+      this.map.portals = this.map.portals.filter((x) => !portalIds.has(x.id));
+    });
+    for (const sel of list) this.refreshNode(sel.kind, sel.id);
+    this.applySelection([], null);
+    this.panels.refreshDynamic();
+    if (list.length > 1) this.panels.toast(`${list.length} Einträge gelöscht (Strg+Z holt sie zurück).`);
+  }
+
+  /** Kopien der Auswahl einsammeln (Objekte/NPCs/Portale, kein Spawn). */
+  private collectClipboard(): ClipboardItem[] {
+    const items: ClipboardItem[] = [];
+    for (const sel of this.selectionList()) {
       if (sel.kind === 'object') {
         const o = this.map.objects.find((x) => x.id === sel.id);
-        if (!o) return;
-        const dup: MapObject = { ...structuredClone(o), id: newId(o.type), x: round2(o.x + 3), z: round2(o.z + 3) };
-        this.map.objects.push(dup);
-        copy = { kind: 'object', id: dup.id };
+        if (o) items.push({ kind: 'object', data: structuredClone(o) });
       } else if (sel.kind === 'npc') {
         const n = this.map.npcs.find((x) => x.id === sel.id);
-        if (!n) return;
-        const dup: MapNpc = { ...structuredClone(n), id: newId('npc'), x: round2(n.x + 3), z: round2(n.z + 3) };
-        this.map.npcs.push(dup);
-        copy = { kind: 'npc', id: dup.id };
-      } else {
-        const p = this.map.portals.find((x) => x.id === sel.id);
-        if (!p) return;
-        const dup: MapPortal = { ...structuredClone(p), id: newId('portal'), x: round2(p.x + 4), z: round2(p.z + 4) };
-        this.map.portals.push(dup);
-        copy = { kind: 'portal', id: dup.id };
+        if (n) items.push({ kind: 'npc', data: structuredClone(n) });
+      } else if (sel.kind === 'portal') {
+        const portal = this.map.portals.find((x) => x.id === sel.id);
+        if (portal) items.push({ kind: 'portal', data: structuredClone(portal) });
+      }
+    }
+    return items;
+  }
+
+  /**
+   * Zwischenablage einfügen: neue IDs, gleicher Versatz für alle (relative
+   * Anordnung bleibt), Eingefügtes wird ausgewählt, ein Undo-Schritt.
+   */
+  private insertClipboard(items: ClipboardItem[], offset: number): Selection[] {
+    if (items.length === 0) return [];
+    const half = this.map.size / 2;
+    const inserted: Selection[] = [];
+    let primary: Selection | null = null;
+    const oldPrimaryKey = this.selection ? Editor.selKey(this.selection) : '';
+    this.commit(() => {
+      for (const item of items) {
+        const x = round2(clamp(item.data.x + offset, -half, half));
+        const z = round2(clamp(item.data.z + offset, -half, half));
+        let sel: Selection;
+        if (item.kind === 'object') {
+          const dup: MapObject = { ...structuredClone(item.data), id: newId(item.data.type), x, z };
+          this.map.objects.push(dup);
+          sel = { kind: 'object', id: dup.id };
+        } else if (item.kind === 'npc') {
+          const dup: MapNpc = { ...structuredClone(item.data), id: newId('npc'), x, z };
+          this.map.npcs.push(dup);
+          sel = { kind: 'npc', id: dup.id };
+        } else {
+          const dup: MapPortal = { ...structuredClone(item.data), id: newId('portal'), x, z };
+          this.map.portals.push(dup);
+          sel = { kind: 'portal', id: dup.id };
+        }
+        inserted.push(sel);
+        if (`${item.kind}:${item.data.id}` === oldPrimaryKey) primary = sel;
       }
     });
-    if (copy) {
-      const c = copy as Selection;
-      this.refreshNode(c.kind, c.id);
-      this.selection = c;
-      this.panels.refreshDynamic();
-      this.updateSelectionVisuals();
-      this.updateModeStatus();
+    for (const sel of inserted) this.refreshNode(sel.kind, sel.id);
+    this.applySelection(inserted, primary ?? inserted[inserted.length - 1]);
+    this.panels.refreshDynamic();
+    return inserted;
+  }
+
+  /** Strg+D: Auswahl duplizieren (auch mehrere), Versatz +3 m. */
+  duplicateSelection(): void {
+    const items = this.collectClipboard();
+    if (items.length === 0) return;
+    this.insertClipboard(items, 3);
+    if (items.length > 1) this.panels.toast(`${items.length} Einträge dupliziert.`);
+  }
+
+  /**
+   * Strg+C: Auswahl in die Zwischenablage (intern + localStorage, damit sie
+   * auch nach Map-Wechsel und Neuladen noch da ist). Rückgabe: Anzahl.
+   */
+  copySelection(): number {
+    const items = this.collectClipboard();
+    if (items.length === 0) {
+      this.panels.toast('Nichts kopiert – erst etwas auswählen (Spawn geht nicht).');
+      return 0;
+    }
+    this.clipboard = items;
+    this.pasteStreak = 0;
+    try {
+      localStorage.setItem(CLIPBOARD_KEY, JSON.stringify({ version: 1, items }));
+    } catch (err) {
+      console.warn('[Editor] Zwischenablage nicht im localStorage sicherbar:', err);
+    }
+    this.panels.toast(items.length === 1
+      ? '1 Eintrag kopiert (Strg+V fügt ein, auch auf anderer Map).'
+      : `${items.length} Einträge kopiert (Strg+V fügt ein, auch auf anderer Map).`);
+    return items.length;
+  }
+
+  private readClipboard(): ClipboardItem[] {
+    if (this.clipboard.length > 0) return this.clipboard;
+    try {
+      const raw = localStorage.getItem(CLIPBOARD_KEY);
+      if (!raw) return [];
+      const parsed = JSON.parse(raw) as { items?: unknown };
+      if (!Array.isArray(parsed.items)) return [];
+      const items: ClipboardItem[] = [];
+      for (const rawItem of parsed.items) {
+        const item = rawItem as { kind?: unknown; data?: Record<string, unknown> };
+        const data = item.data;
+        if (!data || typeof data.id !== 'string'
+          || typeof data.x !== 'number' || typeof data.z !== 'number') continue;
+        if (item.kind === 'object' && typeof data.type === 'string') {
+          items.push({ kind: 'object', data: data as unknown as MapObject });
+        } else if (item.kind === 'npc' && typeof data.name === 'string') {
+          items.push({ kind: 'npc', data: data as unknown as MapNpc });
+        } else if (item.kind === 'portal') {
+          items.push({ kind: 'portal', data: data as unknown as MapPortal });
+        }
+      }
+      this.clipboard = items;
+      return items;
+    } catch (err) {
+      console.warn('[Editor] Zwischenablage nicht lesbar:', err);
+      return [];
     }
   }
 
+  /**
+   * Strg+V: Zwischenablage einfügen. Jedes weitere Einfügen derselben
+   * Ablage versetzt um weitere +3 m, damit nichts exakt übereinander liegt.
+   * Rückgabe: eingefügte Anzahl.
+   */
+  pasteClipboard(): number {
+    const items = this.readClipboard();
+    if (items.length === 0) {
+      this.panels.toast('Zwischenablage ist leer – erst mit Strg+C kopieren.');
+      return 0;
+    }
+    this.pasteStreak += 1;
+    const inserted = this.insertClipboard(items, 3 * this.pasteStreak);
+    this.panels.toast(inserted.length === 1
+      ? '1 Eintrag eingefügt.'
+      : `${inserted.length} Einträge eingefügt.`);
+    return inserted.length;
+  }
+
+  /**
+   * R: alle Ausgewählten drehen – jeder um seinen eigenen Mittelpunkt
+   * (nicht um den Gruppen-Mittelpunkt). Winkel-Snap: 15°, Shift+R: 45°.
+   */
   private rotateSelection(degrees: number): void {
     const rad = (degrees * Math.PI) / 180;
     if (this.placement) {
@@ -1290,55 +1638,98 @@ export class Editor implements EditorHost {
       if (this.ghost) this.ghost.rotation.y = this.placement.ry;
       return;
     }
-    const sel = this.selection;
-    if (!sel) return;
-    if (sel.kind === 'object') {
-      const o = this.map.objects.find((x) => x.id === sel.id);
-      if (o) this.updateObject(o.id, { ry: o.ry + rad }, `rotate:${sel.kind}:${sel.id}`);
-    } else if (sel.kind === 'npc') {
-      const n = this.map.npcs.find((x) => x.id === sel.id);
-      if (n) this.updateNpc(n.id, { ry: n.ry + rad }, `rotate:${sel.kind}:${sel.id}`);
-    } else if (sel.kind === 'portal') {
-      const p = this.map.portals.find((x) => x.id === sel.id);
-      if (p) this.updatePortal(p.id, { ry: p.ry + rad }, `rotate:${sel.kind}:${sel.id}`);
-    } else {
-      this.updateSpawn({ yaw: this.map.spawn.yaw + rad }, 'rotate:spawn');
-    }
+    const list = this.selectionList();
+    if (list.length === 0) return;
+    const objectIds = new Set(list.filter((s) => s.kind === 'object').map((s) => s.id));
+    const npcIds = new Set(list.filter((s) => s.kind === 'npc').map((s) => s.id));
+    const portalIds = new Set(list.filter((s) => s.kind === 'portal').map((s) => s.id));
+    const rotateSpawn = list.some((s) => s.kind === 'spawn');
+    this.commit(() => {
+      for (const o of this.map.objects) if (objectIds.has(o.id)) o.ry += rad;
+      for (const n of this.map.npcs) if (npcIds.has(n.id)) n.ry += rad;
+      for (const p of this.map.portals) if (portalIds.has(p.id)) p.ry += rad;
+      if (rotateSpawn) this.map.spawn.yaw += rad;
+    }, { coalesceKey: `rotate:${list.map((s) => Editor.selKey(s)).join(',')}` });
+    for (const sel of list) this.refreshNode(sel.kind, sel.id);
+    this.panels.refreshDynamic();
   }
 
+  /** Pfeiltasten: alle Ausgewählten gemeinsam verschieben. */
   private nudgeSelection(dx: number, dz: number): void {
-    const sel = this.selection;
-    if (!sel) return;
+    const list = this.selectionList();
+    if (list.length === 0) return;
     const half = this.map.size / 2;
-    if (sel.kind === 'object') {
-      const o = this.map.objects.find((x) => x.id === sel.id);
-      if (!o) return;
-      const x = clamp(round2(o.x + dx), -half, half);
-      const z = clamp(round2(o.z + dz), -half, half);
-      this.updateObject(o.id, { x, z }, `nudge:${sel.id}`);
-    } else if (sel.kind === 'npc') {
-      const n = this.map.npcs.find((x) => x.id === sel.id);
-      if (n) this.updateNpc(n.id, { x: clamp(round2(n.x + dx), -half, half), z: clamp(round2(n.z + dz), -half, half) }, `nudge:${sel.id}`);
-    } else if (sel.kind === 'portal') {
-      const p = this.map.portals.find((x) => x.id === sel.id);
-      if (p) this.updatePortal(p.id, { x: clamp(round2(p.x + dx), -half, half), z: clamp(round2(p.z + dz), -half, half) }, `nudge:${sel.id}`);
-    } else {
-      this.updateSpawn({
-        x: clamp(round2(this.map.spawn.x + dx), -half, half),
-        z: clamp(round2(this.map.spawn.z + dz), -half, half),
-      }, 'nudge:spawn');
-    }
+    const objectIds = new Set(list.filter((s) => s.kind === 'object').map((s) => s.id));
+    const npcIds = new Set(list.filter((s) => s.kind === 'npc').map((s) => s.id));
+    const portalIds = new Set(list.filter((s) => s.kind === 'portal').map((s) => s.id));
+    const moveSpawn = list.some((s) => s.kind === 'spawn');
+    const move = (e: { x: number; z: number }): void => {
+      e.x = clamp(round2(e.x + dx), -half, half);
+      e.z = clamp(round2(e.z + dz), -half, half);
+    };
+    this.commit(() => {
+      for (const o of this.map.objects) if (objectIds.has(o.id)) move(o);
+      for (const n of this.map.npcs) if (npcIds.has(n.id)) move(n);
+      for (const p of this.map.portals) if (portalIds.has(p.id)) move(p);
+      if (moveSpawn) move(this.map.spawn);
+    }, { coalesceKey: `nudge:${list.map((s) => Editor.selKey(s)).join(',')}` });
+    for (const sel of list) this.refreshNode(sel.kind, sel.id);
+    this.panels.refreshDynamic();
   }
 
   // ---------------------------------------------------------- Map-Verwaltung
   loadBuiltin(id: string): void {
+    // Aktuelle Map erst sichern, damit kein Entwurf verloren geht.
+    this.autosave();
     const draft = this.draftFor(id);
     if (draft && JSON.stringify(draft) !== JSON.stringify(this.builtinOrStarter(id))) {
       this.loadMap(draft, { frameCamera: true, silent: true });
       this.panels.toast(`Entwurf von „${draft.name}“ geladen (nicht die Original-Map).`);
     } else {
       this.loadMap(this.builtinOrStarter(id), { frameCamera: true });
+      if (!this.builtinAvailable[id]) {
+        const gebiet = GEBIETE.find((g) => g.id === id);
+        this.panels.toast(`Platzhalter geladen – src/maps/${id}.json (${gebiet?.label ?? id}) fehlt noch.`);
+      }
     }
+  }
+
+  /** Map per ID laden (Gebiete-Liste/Test-Hook). false = unbekannte ID. */
+  loadMapById(id: string): boolean {
+    if (!MAP_IDS.includes(id) && !this.draftFor(id)) return false;
+    this.loadBuiltin(id);
+    return true;
+  }
+
+  mapIds(): string[] {
+    return [...MAP_IDS];
+  }
+
+  /** Daten für die Gebiete-Liste links oben. */
+  gebiete(): GebietInfo[] {
+    return GEBIETE.map((gebiet) => {
+      const active = this.map.id === gebiet.id;
+      const draft = active ? null : this.draftFor(gebiet.id);
+      const original = this.builtinMaps[gebiet.id];
+      const hasDraft = !!draft && JSON.stringify(draft) !== JSON.stringify(this.builtinOrStarter(gebiet.id));
+      const objectCount = active
+        ? this.map.objects.length
+        : hasDraft && draft
+          ? draft.objects.length
+          : original
+            ? original.objects.length
+            : null;
+      return {
+        id: gebiet.id,
+        label: gebiet.label,
+        art: gebiet.art,
+        beschreibung: gebiet.beschreibung,
+        active,
+        available: !!this.builtinAvailable[gebiet.id],
+        hasDraft,
+        objectCount,
+      };
+    });
   }
 
   newMap(): void {
@@ -1425,9 +1816,9 @@ export class Editor implements EditorHost {
       targets.push({ mapId: map.id, label, portals: map.portals.map((p) => p.id) });
     };
     push(this.map, `${this.map.name} (aktuelle Map)`);
-    for (const id of ['grauwacht', 'keller']) {
-      const draft = this.draftFor(id);
-      push(draft ?? this.builtinOrStarter(id), id === 'grauwacht' ? 'Grauwacht' : 'Keller (Dungeon)');
+    for (const gebiet of GEBIETE) {
+      const draft = this.draftFor(gebiet.id);
+      push(draft ?? this.builtinOrStarter(gebiet.id), `${gebiet.label} (${gebiet.art})`);
     }
     return targets;
   }
@@ -1500,6 +1891,9 @@ export class Editor implements EditorHost {
   private pointerMoved = false;
   private dragSelection: Selection | null = null;
   private dragOffset = new THREE.Vector3();
+  /** Startpositionen aller Mitgezogenen (Mehrfachauswahl behält ihre Abstände). */
+  private dragStartPositions = new Map<string, { sel: Selection; x: number; z: number }>();
+  private dragPrimaryStart = { x: 0, z: 0 };
   private dragBeforeSnapshot = '';
   private activePointers = new Map<number, { x: number; y: number }>();
   private pinchDistance = 0;
@@ -1594,13 +1988,33 @@ export class Editor implements EditorHost {
     }
     const hit = this.pickEntity(e);
     if (hit) {
-      this.select(hit);
+      // Strg-/Shift+Klick: zur Mehrfachauswahl hinzufügen/herausnehmen, kein Ziehen.
+      if ((e.ctrlKey || e.metaKey || e.shiftKey) && hit.kind !== 'spawn') {
+        this.selectToggle(hit);
+        this.pointerMode = 'none';
+        return;
+      }
+      // Klick auf ein Mitglied der Mehrfachauswahl: Menge bleibt, es wird primär.
+      if (this.isSelected(hit) && this.selectionCount() > 1) {
+        this.applySelection(this.selectionList(), hit);
+        this.panels.refreshList();
+        this.panels.refreshActors();
+        this.panels.refreshProps();
+      } else {
+        this.select(hit);
+      }
       this.pointerMode = 'drag-entity';
       this.dragSelection = hit;
       this.dragBeforeSnapshot = JSON.stringify(this.map);
       const ground = this.groundPoint(e);
       const pos = this.entityPosition(hit);
       this.dragOffset = ground && pos ? pos.clone().sub(ground) : new THREE.Vector3();
+      this.dragPrimaryStart = pos ? { x: pos.x, z: pos.z } : { x: 0, z: 0 };
+      this.dragStartPositions.clear();
+      for (const sel of this.selectionList()) {
+        const p = this.entityPosition(sel);
+        if (p) this.dragStartPositions.set(Editor.selKey(sel), { sel, x: p.x, z: p.z });
+      }
     } else {
       this.pointerMode = 'maybe-deselect';
     }
@@ -1651,35 +2065,44 @@ export class Editor implements EditorHost {
     }
   }
 
+  /**
+   * Ziehen: Snap wirkt auf das primäre Ziel, alle anderen Ausgewählten
+   * wandern mit demselben Delta mit (Abstände/Offsets bleiben erhalten).
+   */
   private dragEntityTo(target: THREE.Vector3): void {
     const sel = this.dragSelection;
     if (!sel) return;
     const half = this.map.size / 2;
-    const x = round2(clamp(this.snapValue(target.x), -half, half));
-    const z = round2(clamp(this.snapValue(target.z), -half, half));
-    const groundY = round2(this.terrainModel.heightAt(x, z));
-    if (sel.kind === 'object') {
-      const o = this.map.objects.find((v) => v.id === sel.id);
-      if (o) { o.x = x; o.z = z; } // y-Offset bleibt erhalten
-    } else if (sel.kind === 'npc') {
-      const n = this.map.npcs.find((v) => v.id === sel.id);
-      if (n) { n.x = x; n.z = z; }
-    } else if (sel.kind === 'portal') {
-      const p = this.map.portals.find((v) => v.id === sel.id);
-      if (p) { p.x = x; p.z = z; }
-    } else {
-      this.map.spawn.x = x;
-      this.map.spawn.z = z;
-    }
-    const node = this.nodes.get(`${sel.kind}:${sel.id}`);
-    if (node) {
-      const yOffset = sel.kind === 'object'
-        ? (this.map.objects.find((v) => v.id === sel.id)?.y ?? 0)
-        : 0;
-      node.position.set(x, groundY + yOffset, z);
+    const primaryX = round2(clamp(this.snapValue(target.x), -half, half));
+    const primaryZ = round2(clamp(this.snapValue(target.z), -half, half));
+    const dx = primaryX - this.dragPrimaryStart.x;
+    const dz = primaryZ - this.dragPrimaryStart.z;
+    const starts = this.dragStartPositions.size > 0
+      ? [...this.dragStartPositions.values()]
+      : [{ sel, x: this.dragPrimaryStart.x, z: this.dragPrimaryStart.z }];
+    for (const start of starts) {
+      const x = round2(clamp(start.x + dx, -half, half));
+      const z = round2(clamp(start.z + dz, -half, half));
+      const entry = start.sel;
+      let yOffset = 0;
+      if (entry.kind === 'object') {
+        const o = this.map.objects.find((v) => v.id === entry.id);
+        if (o) { o.x = x; o.z = z; yOffset = o.y; } // y-Offset bleibt erhalten
+      } else if (entry.kind === 'npc') {
+        const n = this.map.npcs.find((v) => v.id === entry.id);
+        if (n) { n.x = x; n.z = z; }
+      } else if (entry.kind === 'portal') {
+        const portal = this.map.portals.find((v) => v.id === entry.id);
+        if (portal) { portal.x = x; portal.z = z; }
+      } else {
+        this.map.spawn.x = x;
+        this.map.spawn.z = z;
+      }
+      const node = this.nodes.get(Editor.selKey(entry));
+      if (node) node.position.set(x, round2(this.terrainModel.heightAt(x, z)) + yOffset, z);
     }
     this.updateSelectionVisuals();
-    this.panels.syncPropInputs({ x, z });
+    this.panels.syncPropInputs({ x: primaryX, z: primaryZ });
   }
 
   private finalizeDrag(): void {
@@ -1694,6 +2117,7 @@ export class Editor implements EditorHost {
     }
     this.dragSelection = null;
     this.dragBeforeSnapshot = '';
+    this.dragStartPositions.clear();
   }
 
   private onPointerUp(e: PointerEvent): void {
@@ -1702,7 +2126,9 @@ export class Editor implements EditorHost {
     if (this.pointerMode === 'maybe-place' && !this.pointerMoved && e.button === 0) {
       const ground = this.groundPoint(e);
       if (ground) this.placeAt(ground, e.shiftKey);
-    } else if (this.pointerMode === 'maybe-deselect' && !this.pointerMoved && e.button === 0) {
+    } else if (this.pointerMode === 'maybe-deselect' && !this.pointerMoved && e.button === 0
+      && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
+      // Strg-/Shift+Klick ins Leere lässt die Mehrfachauswahl stehen.
       this.select(null);
     } else if (this.pointerMode === 'drag-entity') {
       this.finalizeDrag();
@@ -1731,6 +2157,9 @@ export class Editor implements EditorHost {
       if (key === 'z' && !e.shiftKey) { e.preventDefault(); this.undo(); }
       else if (key === 'y' || (key === 'z' && e.shiftKey)) { e.preventDefault(); this.redo(); }
       else if (key === 'd') { e.preventDefault(); this.duplicateSelection(); }
+      else if (key === 'a') { e.preventDefault(); this.selectAll(); }
+      else if (key === 'c') { e.preventDefault(); this.copySelection(); }
+      else if (key === 'v') { e.preventDefault(); this.pasteClipboard(); }
       else if (key === 's') { e.preventDefault(); this.saveDownload(); }
       else if (key === 'o') {
         e.preventDefault();
@@ -1765,9 +2194,11 @@ export class Editor implements EditorHost {
         this.focusSelection();
         break;
       case 'g':
-      case 'G':
-        this.setSnap(this.snap === 1 ? 0.25 : this.snap === 0.25 ? 0 : 1);
+      case 'G': {
+        const index = SNAP_STEPS.indexOf(this.snap);
+        this.setSnap(SNAP_STEPS[(index + 1) % SNAP_STEPS.length]);
         break;
+      }
       case 'ArrowUp': e.preventDefault(); this.nudgeSelection(0, e.shiftKey ? -1 : -0.25); break;
       case 'ArrowDown': e.preventDefault(); this.nudgeSelection(0, e.shiftKey ? 1 : 0.25); break;
       case 'ArrowLeft': e.preventDefault(); this.nudgeSelection(e.shiftKey ? -1 : -0.25, 0); break;
@@ -1851,7 +2282,8 @@ export class Editor implements EditorHost {
     for (const disc of this.portalDiscs) {
       (disc.material as THREE.MeshBasicMaterial).opacity = pulse;
     }
-    if (this.selection) this.updateSelectionVisuals();
+    // Auswahl-Markierungen stehen in Weltkoordinaten und werden bei jeder
+    // Änderung/Ziehen neu gesetzt – kein Neuaufbau pro Frame nötig.
 
     this.statusTimer += dt;
     if (this.statusTimer > 0.12) {
@@ -1884,9 +2316,8 @@ export class Editor implements EditorHost {
         };
         this.commit(() => { this.map.objects.push(obj); });
         this.refreshNode('object', obj.id);
-        this.selection = { kind: 'object', id: obj.id };
+        this.applySelection([{ kind: 'object', id: obj.id }], { kind: 'object', id: obj.id });
         this.panels.refreshDynamic();
-        this.updateSelectionVisuals();
         return obj.id;
       },
       select: (id: string): boolean => {
@@ -1898,6 +2329,11 @@ export class Editor implements EditorHost {
       },
       undo: () => this.undo(),
       saveJson: () => this.saveJson(),
+      selectionCount: () => this.selectionCount(),
+      copySelection: () => this.copySelection(),
+      pasteClipboard: () => this.pasteClipboard(),
+      loadMapById: (id: string) => this.loadMapById(id),
+      mapIds: () => this.mapIds(),
     };
   }
 }
@@ -1911,6 +2347,11 @@ export async function startEditor(): Promise<void> {
     select: () => false,
     undo: () => false,
     saveJson: () => '{}',
+    selectionCount: () => 0,
+    copySelection: () => 0,
+    pasteClipboard: () => 0,
+    loadMapById: () => false,
+    mapIds: () => [],
   };
   try {
     const editor = new Editor();

@@ -2,12 +2,25 @@
 """Prozedurale 1024-PBR-Texturen fuer Auralis Neu (eigene Arbeit, keine Lizenzfragen).
 Erzeugt diff/nor/rough je Set als PNG nach tools/texturen-src/, danach KTX2 via toktx.
 Nahtlos kachelbar durch periodisches Value-Noise (Wrap)."""
-import math, os, random
+import math, os, random, sys
 from PIL import Image, ImageDraw, ImageFilter
 
 S = 1024
-OUT = os.path.join(os.path.dirname(__file__), "..", "public", "texturen-src")
+# Quellen liegen in tools/texturen-src/ (KTX2 danach nach public/texturen/).
+# Frueher zeigte OUT faelschlich auf public/texturen-src.
+OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "texturen-src")
 os.makedirs(OUT, exist_ok=True)
+
+# Optional nur einzelne Sets erzeugen, z. B.:  python3 texturen-generieren.py sand moss thatch
+# Ohne Argument werden alle Sets erzeugt (bestehende PNG werden dann ueberschrieben).
+WANTED = set(sys.argv[1:]) or None
+KNOWN = {"grass", "dirt", "cobble", "stone", "brick", "plaster", "planks", "roof",
+         "sand", "moss", "thatch"}
+if WANTED and not WANTED <= KNOWN:
+    sys.exit(f"Unbekannte Sets: {sorted(WANTED - KNOWN)} (bekannt: {sorted(KNOWN)})")
+
+def want(name):
+    return WANTED is None or name in WANTED
 
 def noise_layer(cells, seed):
     rnd = random.Random(seed)
@@ -109,6 +122,72 @@ def planks(seed):
     img = Image.blend(img, colorize(grain, [(0, (60, 60, 60)), (1, (200, 200, 200))]), 0.15)
     return img, Image.blend(hgt, grain, 0.2)
 
+def speckle(img, seed, count, shades, rmax=2):
+    """Feine Koerner/Punkte, nahtlos durch Wrap-Kopien an den Raendern."""
+    rnd = random.Random(seed)
+    d = ImageDraw.Draw(img)
+    for _ in range(count):
+        x, y = rnd.randrange(S), rnd.randrange(S)
+        r = rnd.randint(1, rmax)
+        col = shades[rnd.randrange(len(shades))]
+        for ox in (-S, 0, S):
+            for oy in (-S, 0, S):
+                d.ellipse([x + ox - r, y + oy - r, x + ox + r, y + oy + r], fill=col)
+    return img
+
+def sand(seed):
+    base = fbm(seed, (4, 8, 32, 128))
+    img = colorize(base, [(0, (176, 148, 104)), (0.5, (212, 186, 140)), (1, (238, 220, 178))])
+    # Windrippeln: periodische Sinusbaender, durch Noise verzerrt (Wrap in y)
+    warp = fbm(seed + 5, (8, 16))
+    wp = warp.load(); px = img.load()
+    for y in range(S):
+        for x in range(S):
+            t = math.sin((y + (wp[x, y] - 128) * 0.55) / S * math.pi * 2 * 22)
+            f = 1 + t * 0.045
+            r, g, b = px[x, y]
+            px[x, y] = (min(255, int(r * f)), min(255, int(g * f)), min(255, int(b * f)))
+    speckle(img, seed + 9, 11000, [(186, 158, 114), (224, 200, 156), (236, 218, 178), (172, 144, 102)], rmax=1)
+    height = Image.blend(fbm(seed + 13, (64, 128, 256)), base, 0.35)
+    return img, height
+
+def moss(seed):
+    """Moosiger Stein: Steinwand-Basis mit gruenen Moosflecken (auch Waldboden)."""
+    d, h = bricks(seed, 256, 128, (44, 48, 40), [(104, 106, 96), (92, 96, 86), (116, 116, 104)], 0.12)
+    patch = fbm(seed + 3, (4, 8, 16, 32))
+    mask = patch.point(lambda v: 0 if v < 118 else min(255, (v - 118) * 4))
+    mask = mask.filter(ImageFilter.GaussianBlur(6))
+    green = colorize(fbm(seed + 7, (16, 32, 64, 128)),
+                     [(0, (34, 58, 28)), (0.5, (62, 96, 42)), (1, (110, 142, 66))])
+    img = Image.composite(green, d, mask)
+    speckle(img, seed + 11, 4200, [(52, 84, 40), (84, 116, 56), (108, 136, 74)], rmax=1)
+    height = Image.blend(h, fbm(seed + 17, (32, 64, 128)), 0.3)
+    return img, height
+
+def thatch(seed):
+    """Strohdach: senkrechte Halme mit Bindungsreihen, nahtlos (Wrap-Kopien)."""
+    rnd = random.Random(seed)
+    img = Image.new("RGB", (S, S), (150, 118, 64)); d = ImageDraw.Draw(img)
+    hgt = Image.new("L", (S, S), 120); dh = ImageDraw.Draw(hgt)
+    for _ in range(5200):
+        x = rnd.randrange(S)
+        drift = rnd.randint(-14, 14)
+        tone = rnd.randint(-42, 42)
+        col = (max(0, min(255, 178 + tone)), max(0, min(255, 142 + tone * 4 // 5)),
+               max(0, min(255, 76 + tone // 2)))
+        wdt = rnd.choice((2, 2, 3))
+        for ox in (-S, 0, S):
+            d.line([(x + ox, -8), (x + ox + drift, S + 8)], fill=col, width=wdt)
+            dh.line([(x + ox, -8), (x + ox + drift, S + 8)], fill=120 + tone, width=wdt)
+    for row in range(4):  # Bindungsreihen (Schattenkante je Lage)
+        y = row * (S // 4)
+        d.rectangle([0, y, S, y + 14], fill=(104, 80, 42))
+        d.rectangle([0, y + 14, S, y + 20], fill=(196, 160, 92))
+        dh.rectangle([0, y, S, y + 16], fill=70)
+    grain = fbm(seed + 3, (64, 128))
+    img = Image.blend(img, colorize(grain, [(0, (70, 58, 34)), (1, (220, 196, 140))]), 0.14)
+    return img, Image.blend(hgt, grain, 0.2)
+
 def save_set(name, diff, height, rough_base=210):
     diff.save(f"{OUT}/{name}_diff.png")
     normal_from_height(height).save(f"{OUT}/{name}_nor.png")
@@ -117,23 +196,40 @@ def save_set(name, diff, height, rough_base=210):
     print("Set", name)
 
 # Gras
-g = fbm(11); save_set("grass", colorize(g, [(0, (38, 66, 26)), (0.5, (74, 116, 44)), (1, (128, 158, 74))]), g)
+if want("grass"):
+    g = fbm(11); save_set("grass", colorize(g, [(0, (38, 66, 26)), (0.5, (74, 116, 44)), (1, (128, 158, 74))]), g)
 # Erde
-g = fbm(23); save_set("dirt", colorize(g, [(0, (58, 42, 28)), (0.5, (96, 72, 48)), (1, (138, 110, 78))]), g)
+if want("dirt"):
+    g = fbm(23); save_set("dirt", colorize(g, [(0, (58, 42, 28)), (0.5, (96, 72, 48)), (1, (138, 110, 78))]), g)
 # Kopfsteinpflaster (Ziegelraster, grau)
-d, h = bricks(31, 128, 128, (46, 46, 50), [(104, 106, 112), (92, 94, 102), (118, 118, 124), (84, 88, 96)], 0.16)
-save_set("cobble", d, h)
+if want("cobble"):
+    d, h = bricks(31, 128, 128, (46, 46, 50), [(104, 106, 112), (92, 94, 102), (118, 118, 124), (84, 88, 96)], 0.16)
+    save_set("cobble", d, h)
 # Steinwand
-d, h = bricks(41, 256, 128, (52, 50, 48), [(118, 114, 108), (102, 98, 94), (130, 126, 118)], 0.1)
-save_set("stone", d, h)
+if want("stone"):
+    d, h = bricks(41, 256, 128, (52, 50, 48), [(118, 114, 108), (102, 98, 94), (130, 126, 118)], 0.1)
+    save_set("stone", d, h)
 # Ziegel
-d, h = bricks(53, 170, 64, (150, 138, 124), [(148, 72, 52), (162, 84, 58), (134, 64, 48)], 0.14)
-save_set("brick", d, h)
+if want("brick"):
+    d, h = bricks(53, 170, 64, (150, 138, 124), [(148, 72, 52), (162, 84, 58), (134, 64, 48)], 0.14)
+    save_set("brick", d, h)
 # Putz
-g = fbm(67, (4, 8, 16, 64)); save_set("plaster", colorize(g, [(0, (168, 152, 128)), (0.5, (204, 190, 164)), (1, (228, 216, 192))]), g)
+if want("plaster"):
+    g = fbm(67, (4, 8, 16, 64)); save_set("plaster", colorize(g, [(0, (168, 152, 128)), (0.5, (204, 190, 164)), (1, (228, 216, 192))]), g)
 # Holzplanken
-d, h = planks(71); save_set("planks", d, h)
+if want("planks"):
+    d, h = planks(71); save_set("planks", d, h)
 # Dachschindeln
-d, h = bricks(83, 128, 96, (40, 32, 30), [(110, 58, 44), (96, 50, 40), (122, 66, 50)], 0.15)
-save_set("roof", d, h)
+if want("roof"):
+    d, h = bricks(83, 128, 96, (40, 32, 30), [(110, 58, 44), (96, 50, 40), (122, 66, 50)], 0.15)
+    save_set("roof", d, h)
+# Sand (Strand/Hafen, Stufe 2)
+if want("sand"):
+    d, h = sand(97); save_set("sand", d, h, rough_base=232)
+# Moosiger Stein / Waldboden (Stufe 2)
+if want("moss"):
+    d, h = moss(103); save_set("moss", d, h, rough_base=238)
+# Strohdach (Stufe 2)
+if want("thatch"):
+    d, h = thatch(109); save_set("thatch", d, h, rough_base=242)
 print("fertig ->", OUT)

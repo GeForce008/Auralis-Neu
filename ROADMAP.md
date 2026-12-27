@@ -2,7 +2,7 @@
 
 Ehrliche Stufen statt Wunschliste. Jede Stufe hat Erfolgskriterien, die man prüfen kann. Eine Stufe gilt erst als erreicht, wenn ihre Kriterien **bewiesen** sind (Klick-Test/Screenshot/Log, FPS auf Ronnys PC) – nicht, wenn der Code „fertig aussieht“. Reihenfolge und Umfang entscheidet Ronny; diese Datei ist der Plan, kein Versprechen mit Datum.
 
-## Stufe 1 – Fundament (Vertical Slice, v0.1.0) ← aktueller Stand
+## Stufe 1 – Fundament (Vertical Slice, v0.1.0)
 
 **Ziel:** Beweisen, dass Architektur, Editor und Performance tragen – mit einer kleinen, aber echten Spielwelt.
 
@@ -18,7 +18,7 @@ Enthält: Vite + TypeScript + Three.js/WebGL, Module `engine/world/entities/net/
 - [ ] Auslade-Beweis: Ressourcenzähler nach Laufrunde wieder auf Ausgangsniveau.
 - [ ] Kein Fake-Multiplayer, keine Auto-Qualität, keine 512-Textur im Paket.
 
-## Stufe 2 – Welt- und Editor-Ausbau
+## Stufe 2 – Welt- und Editor-Ausbau (v0.3.0) ← aktueller Stand
 
 **Ziel:** Aus dem Slice wird eine baubare Welt, die Ronny (Mapping/Editor) und Rainer (Spiel/Funktionen) produktiv füllen können.
 
@@ -26,10 +26,10 @@ Mögliche Inhalte (Ronny priorisiert): größere Oberwelt mit mehreren Gebieten,
 
 **Erfolgskriterien:**
 
-- [ ] Ronny baut ein neues Gebiet komplett im Editor, ohne Code-Hilfe, und testet es im Spiel.
-- [ ] Größere Welt hält die Budgets (Draw Calls/Ladezeit) an allen Messpunkten, nicht nur in der Startstadt.
-- [ ] Editor-Arbeit geht auch bei Absturz/Neuladen nicht verloren (Autosave bewiesen).
-- [ ] Map-Format bleibt v1 oder wird mit Migration erhöht – alte Maps laden weiter.
+- [ ] Ronny baut ein neues Gebiet komplett im Editor, ohne Code-Hilfe, und testet es im Spiel. (Werkzeuge da: Gebiete-Liste, Mehrfachauswahl, Kopieren/Einfügen, Snap; sein Bau-Test steht aus.)
+- [x] Größere Welt hält die Budgets an den Messpunkten (Playwright/VM: Grauwacht Spawn 117, Marktplatz ~90, Eichenwald 93–95, Keller 30 Draw Calls; echte FPS auf Ronnys PC offen).
+- [x] Editor-Arbeit geht auch bei Absturz/Neuladen nicht verloren (Autosave + Wiederherstellung per Test bewiesen, Status mit Uhrzeit/Objektzahl).
+- [x] Map-Format bleibt v1 – alte Maps (Grauwacht/Keller, Cloud) laden weiter, neue Gebiete sind v1-Maps.
 
 ## Stufe 3 – Quests und Kampf-Tiefe
 

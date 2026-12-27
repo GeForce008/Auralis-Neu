@@ -1,8 +1,17 @@
 // Auralis Neu – UI (deutsch): Hauptmenü, HUD, Quest-Tracker klein links,
-// Minimap, Perf-Overlay, Debug-Log, Dialog, Inventar, Admin, ESC-Menü.
+// Minimap, Perf-Overlay, Debug-Log, Dialog, Inventar, Admin, ESC-Menü,
+// Gebiete-Menü (M), Tag/Nacht- + Wetter-Auswahl, Lautstärke (Stufe 2).
 // Quest-Meldungen erscheinen klein links, nie Bildschirmmitte.
 
 import { logLines, onLog } from '../engine/log';
+import type { WetterArt, ZeitPreset } from '../engine/wetter';
+
+export interface GebietInfo {
+  id: string;
+  name: string;
+  icon: string;
+  beschreibung: string;
+}
 
 export interface HudCallbacks {
   onPlay: () => void;
@@ -11,7 +20,21 @@ export interface HudCallbacks {
   onDialogClose: () => void;
   onTeleport: (label: string, x: number, z: number) => void;
   onToggleFly: () => void;
+  onTravel: (mapId: string) => void;
+  onGebieteClose: () => void;
+  onZeitPreset: (preset: ZeitPreset) => void;
+  onWetter: (wetter: WetterArt) => void;
+  onLautstaerke: (wert: number) => void;
+  onStumm: (stumm: boolean) => void;
 }
+
+const ZEIT_OPTIONEN: [ZeitPreset, string][] = [
+  ['morgen', '🌅 Morgen'], ['mittag', '☀ Mittag'], ['abend', '🌇 Abend'],
+  ['nacht', '🌙 Nacht'], ['auto', '▶ Automatik'],
+];
+const WETTER_OPTIONEN: [WetterArt, string][] = [
+  ['klar', '☀ Klar'], ['bewoelkt', '☁ Bewölkt'], ['regen', '🌧 Regen'], ['nebel', '🌫 Nebel'],
+];
 
 export interface MinimapDot { x: number; z: number; color: string; r?: number }
 
@@ -29,6 +52,7 @@ export class Hud {
   private hpFill!: HTMLElement; private hpText!: HTMLElement;
   private xpFill!: HTMLElement; private levelText!: HTMLElement;
   private goldText!: HTMLElement; private coordsText!: HTMLElement;
+  private wetterText!: HTMLElement;
   private questBox!: HTMLElement; private questTitle!: HTMLElement; private questText!: HTMLElement;
   private toasts!: HTMLElement;
   private perfBox!: HTMLElement;
@@ -36,8 +60,14 @@ export class Hud {
   private dialogBox!: HTMLElement; private dialogName!: HTMLElement; private dialogText!: HTMLElement;
   private invBox!: HTMLElement; private invBody!: HTMLElement;
   private adminBox!: HTMLElement; private adminInfo!: HTMLElement;
+  private adminSpots!: HTMLElement;
   private promptBox!: HTMLElement;
   private menuBox!: HTMLElement; private escBox!: HTMLElement;
+  private gebieteBox!: HTMLElement; private gebieteListe!: HTMLElement;
+  private zeitButtons: { preset: ZeitPreset; btn: HTMLButtonElement }[] = [];
+  private wetterButtons: { wetter: WetterArt; btn: HTMLButtonElement }[] = [];
+  private lautstaerkeRegler!: HTMLInputElement;
+  private stummBtn!: HTMLButtonElement;
   private loadingBox!: HTMLElement; private loadBar!: HTMLElement; private loadText!: HTMLElement;
   private errorBox!: HTMLElement;
   private minimap!: HTMLCanvasElement;
@@ -48,6 +78,7 @@ export class Hud {
   adminOpen = false;
   escOpen = false;
   logOpen = false;
+  gebieteOpen = false;
 
   constructor(root: HTMLElement, cb: HudCallbacks) {
     this.root = root;
@@ -69,6 +100,31 @@ export class Hud {
     }
   }
 
+  /** Zeit-Auswahl (Morgen/Mittag/Abend/Nacht/Automatik) in ein Panel bauen. */
+  private zeitReihe(parent: HTMLElement): void {
+    el('div', 'admin-label', parent, 'Tageszeit:');
+    const reihe = el('div', 'option-row', parent);
+    for (const [preset, label] of ZEIT_OPTIONEN) {
+      const b = el('button', 'btn small option', reihe, label) as HTMLButtonElement;
+      b.onclick = () => {
+        for (const z of this.zeitButtons) z.btn.classList.toggle('active', z.preset === preset);
+        this.cb.onZeitPreset(preset);
+      };
+      this.zeitButtons.push({ preset, btn: b });
+    }
+  }
+
+  /** Wetter-Auswahl (Klar/Bewölkt/Regen/Nebel) in ein Panel bauen. */
+  private wetterReihe(parent: HTMLElement): void {
+    el('div', 'admin-label', parent, 'Wetter:');
+    const reihe = el('div', 'option-row', parent);
+    for (const [wetter, label] of WETTER_OPTIONEN) {
+      const b = el('button', 'btn small option', reihe, label) as HTMLButtonElement;
+      b.onclick = () => this.cb.onWetter(wetter);
+      this.wetterButtons.push({ wetter, btn: b });
+    }
+  }
+
   private build(): void {
     const r = this.root;
     // HUD links oben
@@ -83,6 +139,7 @@ export class Hud {
     const meta = el('div', 'hud-meta', hud);
     this.goldText = el('span', 'gold', meta, '🪙 0');
     this.coordsText = el('span', 'coords', meta, '0, 0');
+    this.wetterText = el('span', 'wetter-text', meta, '🕐 --:--');
 
     // Quest-Tracker klein links
     this.questBox = el('div', 'quest-tracker', r);
@@ -124,22 +181,22 @@ export class Hud {
     this.adminInfo = el('div', 'admin-info', this.adminBox);
     const flyBtn = el('button', 'btn small', this.adminBox, 'Fliegen an/aus (F)') as HTMLButtonElement;
     flyBtn.onclick = () => this.cb.onToggleFly();
+    const gebieteBtn = el('button', 'btn small', this.adminBox, '🗺 Gebiete (M)') as HTMLButtonElement;
+    gebieteBtn.onclick = () => this.showGebiete(true);
     el('div', 'admin-label', this.adminBox, 'Teleport:');
-    const spots: [string, number, number][] = [
-      ['Marktplatz', 0, 14], ['Kirche', -30, -18], ['Südtor', 0, 48],
-      ['Schmiede', 26, 14], ['Keller-Portal', 12, 22], ['Spawn', 0, 40],
-    ];
-    for (const [label, x, z] of spots) {
-      const b = el('button', 'btn small', this.adminBox, label) as HTMLButtonElement;
-      b.onclick = () => this.cb.onTeleport(label, x, z);
-    }
+    // Spots setzt main.ts je Map (setAdminSpots) – Marktplatz nur Grauwacht.
+    this.adminSpots = el('div', 'admin-spots', this.adminBox);
+    this.zeitReihe(this.adminBox);
+    this.wetterReihe(this.adminBox);
 
     // Hauptmenü
     this.menuBox = el('div', 'menu', r);
     el('div', 'menu-title', this.menuBox, 'AURALIS');
-    el('div', 'menu-sub', this.menuBox, 'Grauwacht · Stufe 1 – Vertical Slice');
+    el('div', 'menu-sub', this.menuBox, 'Stufe 2 · v0.3.0 – Grauwacht, Eichenwald & Salzbucht');
     const play = el('button', 'btn big', this.menuBox, '▶ Spielen') as HTMLButtonElement;
     play.onclick = () => this.cb.onPlay();
+    const gebieteMenu = el('button', 'btn big', this.menuBox, '🗺 Gebiete (M)') as HTMLButtonElement;
+    gebieteMenu.onclick = () => this.showGebiete(true);
     const editor = el('a', 'btn big link', this.menuBox, '🛠 Editor öffnen') as HTMLAnchorElement;
     editor.href = 'editor.html';
     this.menuLoginSlot = el('div', 'menu-login-slot', this.menuBox);
@@ -147,16 +204,44 @@ export class Hud {
       <b>Steuerung</b><br>
       WASD laufen · Maus ziehen Kamera · Rad Zoom<br>
       Shift Sprint · Leertaste Springen · Linksklick Schwertschlag<br>
-      E Sprechen / Portal · Q Heiltrank · I Inventar<br>
-      L Debug-Log · F1 Admin · ESC Menü`);
+      E Sprechen / Portal · Q Heiltrank · I Inventar · M Gebiete<br>
+      N Zeit vorspulen · L Debug-Log · F1 Admin · ESC Menü`);
 
-    // ESC-Menü
+    // ESC-Menü: Weiter, Gebiete, Tageszeit, Wetter, Lautstärke, Hauptmenü
     this.escBox = el('div', 'menu hidden', r);
     el('div', 'menu-title small-title', this.escBox, 'Pause');
+    el('div', 'menu-sub small-sub', this.escBox, 'Stufe 2 · v0.3.0');
     const resume = el('button', 'btn big', this.escBox, 'Weiter spielen') as HTMLButtonElement;
     resume.onclick = () => this.cb.onResume();
+    const gebieteEsc = el('button', 'btn big', this.escBox, '🗺 Gebiete (M)') as HTMLButtonElement;
+    gebieteEsc.onclick = () => { this.showEsc(false); this.showGebiete(true); };
+    const escOptionen = el('div', 'esc-optionen', this.escBox);
+    this.zeitReihe(escOptionen);
+    this.wetterReihe(escOptionen);
+    el('div', 'admin-label', escOptionen, 'Lautstärke:');
+    const lautReihe = el('div', 'laut-reihe', escOptionen);
+    this.lautstaerkeRegler = document.createElement('input');
+    this.lautstaerkeRegler.type = 'range';
+    this.lautstaerkeRegler.min = '0';
+    this.lautstaerkeRegler.max = '100';
+    this.lautstaerkeRegler.value = '80';
+    this.lautstaerkeRegler.className = 'laut-regler';
+    this.lautstaerkeRegler.oninput = () =>
+      this.cb.onLautstaerke(Number(this.lautstaerkeRegler.value) / 100);
+    lautReihe.appendChild(this.lautstaerkeRegler);
+    this.stummBtn = el('button', 'btn small option', lautReihe, '🔊 Ton an') as HTMLButtonElement;
+    this.stummBtn.onclick = () => this.cb.onStumm(this.stummBtn.dataset.stumm !== '1');
     const toMenu = el('button', 'btn big', this.escBox, 'Hauptmenü') as HTMLButtonElement;
     toMenu.onclick = () => this.cb.onMainMenu();
+
+    // Gebiete-Menü (Taste M): Reisepunkte mit Beschreibung
+    this.gebieteBox = el('div', 'panel gebiete hidden', r);
+    el('div', 'panel-title', this.gebieteBox, '🗺 Gebiete – wohin reisen?');
+    this.gebieteListe = el('div', 'gebiete-liste', this.gebieteBox);
+    el('div', 'gebiete-hinweis', this.gebieteBox,
+      'Reisepunkte: Du kommst am Portal oder am Startpunkt des Gebiets an.');
+    const gebieteClose = el('button', 'btn small', this.gebieteBox, 'Schließen (M)') as HTMLButtonElement;
+    gebieteClose.onclick = () => { this.showGebiete(false); this.cb.onGebieteClose(); };
 
     // Laden + Fehler
     this.loadingBox = el('div', 'loading hidden', r);
@@ -177,6 +262,46 @@ export class Hud {
   }
   setCoords(x: number, y: number, z: number, mapName: string): void {
     this.coordsText.textContent = `${mapName} · ${x.toFixed(0)}, ${y.toFixed(0)}, ${z.toFixed(0)}`;
+  }
+  setWetterText(text: string): void { this.wetterText.textContent = text; }
+  /** Aktive Zeit-/Wetter-Auswahl in ESC- und Admin-Panel markieren. */
+  setWetterState(automatik: boolean, wetter: WetterArt): void {
+    // Automatik markieren; gewähltes Preset bleibt markiert (Klick oben).
+    if (automatik) {
+      for (const { preset, btn } of this.zeitButtons) {
+        btn.classList.toggle('active', preset === 'auto');
+      }
+    }
+    for (const { wetter: w, btn } of this.wetterButtons) {
+      btn.classList.toggle('active', w === wetter);
+    }
+  }
+  setSoundState(lautstaerke: number, stumm: boolean): void {
+    this.lautstaerkeRegler.value = String(Math.round(lautstaerke * 100));
+    this.stummBtn.dataset.stumm = stumm ? '1' : '0';
+    this.stummBtn.textContent = stumm ? '🔇 Stumm' : '🔊 Ton an';
+    this.stummBtn.classList.toggle('active', stumm);
+  }
+  /** Teleport-Spots je Map (main.ts entscheidet, was sinnvoll ist). */
+  setAdminSpots(spots: [string, number, number][]): void {
+    this.adminSpots.innerHTML = '';
+    for (const [label, x, z] of spots) {
+      const b = el('button', 'btn small', this.adminSpots, label) as HTMLButtonElement;
+      b.onclick = () => this.cb.onTeleport(label, x, z);
+    }
+  }
+  /** Gebiete-Liste neu aufbauen, aktuelles Gebiet markiert. */
+  setGebiete(gebiete: GebietInfo[], aktuelleId: string | null): void {
+    this.gebieteListe.innerHTML = '';
+    for (const g of gebiete) {
+      const hier = g.id === aktuelleId;
+      const b = el('button', `btn gebiet${hier ? ' hier' : ''}`, this.gebieteListe) as HTMLButtonElement;
+      const kopf = el('span', 'gebiet-kopf', b,
+        `${g.icon} ${g.name}${hier ? ' · 📍 du bist hier' : ''}`);
+      kopf.setAttribute('aria-current', hier ? 'true' : 'false');
+      el('span', 'gebiet-text', b, g.beschreibung);
+      b.onclick = () => this.cb.onTravel(g.id);
+    }
   }
   setQuest(title: string, text: string): void {
     this.questTitle.textContent = title;
@@ -226,6 +351,11 @@ export class Hud {
   // ---------- Panels ----------
   showMenu(show: boolean): void { this.menuBox.classList.toggle('hidden', !show); }
   showEsc(show: boolean): void { this.escOpen = show; this.escBox.classList.toggle('hidden', !show); }
+  showGebiete(show: boolean): void {
+    this.gebieteOpen = show;
+    this.gebieteBox.classList.toggle('hidden', !show);
+  }
+  toggleGebiete(): void { this.showGebiete(!this.gebieteOpen); }
   toggleLog(): void { this.logOpen = !this.logOpen; this.logBox.classList.toggle('hidden', !this.logOpen); }
   showDialog(name: string, text: string): void {
     this.dialogOpen = true;

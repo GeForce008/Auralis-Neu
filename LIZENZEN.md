@@ -17,8 +17,9 @@ Die vollständigen Lizenztexte liegen in den jeweiligen Paketen (`node_modules/<
 
 | Bestandteil | Herkunft | Lizenz |
 |---|---|---|
-| Textur-Sets grass, dirt, cobble, stone, brick, plaster, planks, roof (je diff/nor/rough, 1024 × 1024) unter `public/texturen/` (KTX2) und `tools/texturen-src/` (PNG) | **Selbst prozedural erzeugt** mit `tools/texturen-generieren.py` – keine fremden Vorlagen, keine Stock-Fotos | Eigenes Werk des Projekts; frei verwendbar im Rahmen von Auralis Neu |
+| Textur-Sets grass, dirt, cobble, stone, brick, plaster, planks, roof, sand, moss, thatch (Stufe 2) (je diff/nor/rough, 1024 × 1024) unter `public/texturen/` (KTX2) und `tools/texturen-src/` (PNG) | **Selbst prozedural erzeugt** mit `tools/texturen-generieren.py` – keine fremden Vorlagen, keine Stock-Fotos | Eigenes Werk des Projekts; frei verwendbar im Rahmen von Auralis Neu |
 | Map-JSONs unter `src/maps/` | Im Editor von Ronny / im Projekt erstellt | Eigenes Werk des Projekts |
+| Sounds im Spiel (`src/engine/sound.ts`) | **Selbst prozedural erzeugt** (WebAudio, keine Audio-Dateien) | Eigenes Werk des Projekts |
 | Code unter `src/`, Doku (`*.md`, `ANLEITUNG.txt`) | Im Projekt geschrieben | Eigenes Werk des Projekts; Weitergabe entscheidet Ronny |
 
 ## Neue Assets aufnehmen (Checkliste)

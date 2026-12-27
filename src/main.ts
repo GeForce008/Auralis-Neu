@@ -1,7 +1,9 @@
-// Auralis Neu – Spiel-Einstieg (Stufe 1 Vertical Slice).
-// Boot + Ladebildschirm, Map laden/wechseln (Portal, echtes Ausladen),
-// Steuerung (WASD kamera-relativ, Maus-Orbit, Zoom, Sprint, Sprung),
-// Kampf, Quest „Ratten im Keller“, Inventar, Admin, Test-Hooks.
+// Auralis Neu – Spiel-Einstieg (Stufe 2, v0.3.0).
+// Boot + Ladebildschirm, Map laden/wechseln (Portal + Gebiete-Menü M,
+// echtes Ausladen), Steuerung (WASD kamera-relativ, Maus-Orbit, Zoom,
+// Sprint, Sprung), Kampf, Quest „Ratten im Keller“, Inventar, Admin,
+// Tag/Nacht + Wetter (engine/wetter.ts), Sound nur im Spiel
+// (engine/sound.ts), Test-Hooks.
 // Logik läuft mit festem Zeitschritt (60 Hz), Rendering pro Frame.
 
 import * as THREE from 'three';
@@ -16,16 +18,44 @@ import {
   animateCreature, makeNameSprite, HpBar, disposeFigure,
   type Figure, type Creature, type FigureStyle,
 } from './entities/figures';
-import { Hud } from './ui/hud';
+import { Hud, type GebietInfo } from './ui/hud';
 import { log } from './engine/log';
+import { WetterSystem, type WetterArt, type ZeitPreset } from './engine/wetter';
+import { SoundSystem } from './engine/sound';
 import { LocalTransport, type Transport } from './net/transport';
 import { cloud, type GeladeneMap } from './net/firebase';
 import type { CharakterStand } from './net/welt-paket';
 import { loginBox } from './ui/login';
 import grauwachtText from './maps/grauwacht.json?raw';
+import waldText from './maps/wald.json?raw';
+import hafenText from './maps/hafen.json?raw';
 import kellerText from './maps/keller.json?raw';
+import { GEBIETE as GEBIETE_REGISTRY } from './maps/registry';
 
-const MAP_TEXTS: Record<string, string> = { grauwacht: grauwachtText, keller: kellerText };
+// Alle Maps generisch: Cloud-Cache/Versionen und Charakterstand-MapId
+// laufen über diese Tabelle, neue Gebiete brauchen nur einen Eintrag hier
+// plus einen Eintrag in GEBIETE unten.
+const MAP_TEXTS: Record<string, string> = {
+  grauwacht: grauwachtText,
+  wald: waldText,
+  hafen: hafenText,
+  keller: kellerText,
+};
+
+/** Gebiete-Menü (M): Liste/Beschreibungen aus der Registry
+ *  (src/maps/registry.ts, geteilt mit dem Editor), hier nur Icons dazu.
+ *  Reisepunkte: Ankunft am Portal oder Spawn der Ziel-Map. */
+const GEBIET_ICONS: Record<string, string> = {
+  grauwacht: '🏰', wald: '🌲', hafen: '⚓', keller: '🍺',
+};
+const GEBIETE: GebietInfo[] = GEBIETE_REGISTRY.map((g) => ({
+  id: g.id,
+  name: g.name,
+  icon: GEBIET_ICONS[g.id] ?? '📍',
+  beschreibung: g.beschreibung,
+}));
+const gebietName = (id: string): string =>
+  GEBIETE.find((g) => g.id === id)?.name ?? id;
 
 // ---------- Renderer / Szene ----------
 const app = document.getElementById('app')!;
@@ -53,6 +83,10 @@ sun.shadow.camera.top = 58; sun.shadow.camera.bottom = -58;
 sun.shadow.camera.near = 5; sun.shadow.camera.far = 190;
 sun.shadow.bias = -0.0006;
 scene.add(sun); scene.add(sun.target);
+
+// Tag/Nacht + Wetter (nur Darstellung) und Sound (nur Spiel, nie Editor).
+const wetter = new WetterSystem(scene, sun, hemi);
+const sound = new SoundSystem();
 
 const loader = new ResourceLoader(renderer);
 const chunks = new ChunkManager(loader);
@@ -123,7 +157,40 @@ const hud = new Hud(document.getElementById('ui')!, {
   onDialogClose: () => hud.hideDialog(),
   onTeleport: (label, x, z) => { teleport(x, z); hud.toast(`Teleport: ${label}`); log.info(`Admin-Teleport nach ${label} (${x}, ${z})`); },
   onToggleFly: () => toggleFly(),
+  onTravel: (mapId) => { void travelTo(mapId); },
+  onGebieteClose: () => { if (paused && started) hud.showEsc(true); },
+  onZeitPreset: (preset) => zeitPresetSetzen(preset),
+  onWetter: (art) => wetterSetzen(art),
+  onLautstaerke: (wert) => { sound.setLautstaerke(wert); hud.setSoundState(sound.lautstaerke, sound.stumm); },
+  onStumm: (stumm) => {
+    sound.setStumm(stumm);
+    hud.setSoundState(sound.lautstaerke, sound.stumm);
+    hud.toast(stumm ? '🔇 Ton stumm' : '🔊 Ton an');
+  },
 });
+hud.setGebiete(GEBIETE, null);
+hud.setWetterState(wetter.automatik, wetter.wetter);
+hud.setSoundState(sound.lautstaerke, sound.stumm);
+
+const WETTER_LABEL: Record<WetterArt, string> = {
+  klar: '☀ Klar', bewoelkt: '☁ Bewölkt', regen: '🌧 Regen', nebel: '🌫 Nebel',
+};
+
+function zeitPresetSetzen(preset: ZeitPreset): void {
+  wetter.setPreset(preset);
+  hud.setWetterState(wetter.automatik, wetter.wetter);
+  hud.toast(preset === 'auto'
+    ? `🕐 Tageszeit läuft wieder automatisch (${wetter.uhrzeit()} Uhr)`
+    : `🕐 Tageszeit: ${wetter.uhrzeit()} Uhr${map?.id === 'keller' ? ' (draußen – im Keller bleibt es dunkel)' : ''}`);
+  log.info(`Tageszeit-Preset: ${preset} (${wetter.uhrzeit()} Uhr, Automatik ${wetter.automatik ? 'an' : 'aus'})`);
+}
+
+function wetterSetzen(art: WetterArt): void {
+  wetter.setWeather(art);
+  hud.setWetterState(wetter.automatik, wetter.wetter);
+  hud.toast(`Wetter: ${WETTER_LABEL[art]}${map?.id === 'keller' ? ' (draußen – im Keller bleibt es dunkel)' : ''}`);
+  log.info(`Wetter: ${art}`);
+}
 
 // ---------- Cloud: Welt + Charakterstand (Firebase, siehe FIREBASE.md) ----------
 // Ohne Config bleibt alles lokal. Mit Config gilt: veröffentlichte Map ist
@@ -430,12 +497,17 @@ async function loadMap(id: string, arrivalPortalId?: string): Promise<void> {
   spawnNpcs(map, terrain);
   spawnPortals(map, terrain);
 
-  // Umgebung je Map (Keller = dunkel, aber mit echtem Laternenlicht)
+  // Umgebung je Map: Keller = dunkel mit Laternenlicht, Wetter aus.
+  // Draußen steuert das WetterSystem Sonne/Himmel/Nebel (Tag/Nacht).
   const dark = map.id === 'keller';
-  scene.background = new THREE.Color(dark ? 0x241c16 : 0x87b5d9);
-  scene.fog = new THREE.Fog(dark ? 0x241c16 : 0x9dbfd9, dark ? 42 : 170, dark ? 130 : 430);
-  hemi.intensity = dark ? 0.85 : 0.95;
-  sun.intensity = dark ? 0.9 : 2.4;
+  wetter.setAktiv(!dark);
+  if (dark) {
+    scene.background = new THREE.Color(0x241c16);
+    scene.fog = new THREE.Fog(0x241c16, 42, 130);
+    hemi.intensity = 0.85;
+    sun.intensity = 0.9;
+    sun.color.setHex(0xfff1d6);
+  }
   if (dark) {
     for (const o of map.objects.filter((x) => x.type === 'lampe').slice(0, 6)) {
       const light = new THREE.PointLight(0xffb84d, 60, 26, 1.8);
@@ -463,6 +535,10 @@ async function loadMap(id: string, arrivalPortalId?: string): Promise<void> {
   player.flyY = player.pos.y;
   player.vy = 0;
   chunks.updateVisibility(player.pos);
+  // Himmel sofort richtig zeigen (nicht erst nächsten Frame abwarten)
+  wetter.update(0, player.pos);
+  hud.setGebiete(GEBIETE, map.id);
+  hud.setAdminSpots(adminSpotsFuer(map));
 
   const cs = chunks.stats();
   const rs = loader.stats();
@@ -474,14 +550,80 @@ async function loadMap(id: string, arrivalPortalId?: string): Promise<void> {
   updateStatsHud();
 }
 
+/** Admin-Teleport-Spots je Map: Grauwacht mit Marktplatz & Co., sonst
+ *  Spawn + Portale der jeweiligen Map (nie fremde Koordinaten). */
+function adminSpotsFuer(m: GameMap): [string, number, number][] {
+  if (m.id === 'grauwacht') {
+    return [
+      ['Marktplatz', 0, 14], ['Kirche', -30, -18], ['Südtor', 0, 48],
+      ['Schmiede', 26, 14], ['Keller-Portal', 12, 22],
+      ['Wald-Portal', 0, 66], ['Hafen-Portal', 0, -66], ['Spawn', m.spawn.x, m.spawn.z],
+    ];
+  }
+  const spots: [string, number, number][] = [['Spawn', m.spawn.x, m.spawn.z]];
+  for (const p of m.portals) spots.push([`Portal: ${p.label}`, p.x, p.z]);
+  return spots;
+}
+
+/**
+ * Reise über das Gebiete-Menü (M): ehrlicher Reisepunkt – Ankunft am
+ * Portal, das zurück ins Herkunftsgebiet führt, wenn die Ziel-Map so
+ * eins hat, sonst am Spawn der Ziel-Map.
+ */
+async function travelTo(mapId: string): Promise<void> {
+  if (traveling || !ready) return;
+  if (!MAP_TEXTS[mapId]) {
+    hud.toast(`⚠ Gebiet unbekannt: ${mapId}`);
+    log.error(`Reise: Map unbekannt: ${mapId}`);
+    return;
+  }
+  hud.showGebiete(false);
+  hud.showEsc(false);
+  hud.hideDialog();
+  if (hud.inventoryOpen) hud.toggleInventory(player.items, player.gold);
+  if (mapId === map?.id) {
+    hud.toast(`📍 Du bist schon in ${gebietName(mapId)}.`);
+    if (started) paused = false;
+    return;
+  }
+  // Ankunftsportal in der Ziel-Map suchen (führt zurück hierher)
+  let arrivalPortalId: string | undefined;
+  try {
+    const check = validateMap(JSON.parse(MAP_TEXTS[mapId]) as unknown);
+    if (check.ok) {
+      arrivalPortalId = check.map.portals.find((p) => p.toMap === map?.id)?.id;
+    }
+  } catch {
+    arrivalPortalId = undefined; // loadMap meldet den Fehler sichtbar
+  }
+  traveling = true;
+  try {
+    log.info(`Reise: ${map?.id ?? '-'} → ${mapId}${arrivalPortalId ? ` (Ankunftsportal ${arrivalPortalId})` : ' (Spawn)'}`);
+    transport.send({ type: 'portal', payload: { from: map?.id, to: mapId } });
+    sound.portal();
+    await loadMap(mapId, arrivalPortalId);
+    started = true;
+    paused = false;
+    hud.showMenu(false);
+    hud.toast(`📍 ${map?.name} – angekommen ${arrivalPortalId ? 'am Portal' : 'am Reisepunkt'}`);
+    charakterSpeichernBald();
+  } catch (err) {
+    showFatal(err);
+  } finally {
+    traveling = false;
+  }
+}
+
 async function travelThrough(portal: MapPortal): Promise<void> {
   if (traveling) return;
   traveling = true;
   try {
     log.info(`Portal: ${portal.label} → ${portal.toMap}/${portal.toPortal}`);
     transport.send({ type: 'portal', payload: { from: map?.id, to: portal.toMap } });
+    sound.portal();
     await loadMap(portal.toMap, portal.toPortal);
     hud.toast(`📍 ${map?.name}`);
+    charakterSpeichernBald();
   } catch (err) {
     showFatal(err);
   } finally {
@@ -508,6 +650,7 @@ function gainXp(amount: number): void {
     player.maxHp += 12;
     player.hp = player.maxHp;
     hud.toast(`⭐ Stufe ${player.level} erreicht! HP aufgefüllt.`);
+    sound.quest();
     log.info(`Stufenaufstieg: Stufe ${player.level}`);
     charakterSpeichernBald();
   }
@@ -538,6 +681,7 @@ function talkTo(n: RuntimeNpc): void {
         'sie fressen ihre Vorräte. Besiegt 3 von ihnen – der Eingang ist bei der Taverne, ' +
         'südöstlich vom Marktplatz. Es gibt 50 Gold Belohnung!';
       hud.toast('📜 Neue Quest: Besiege 3 Ratten im Keller');
+      sound.quest();
       transport.send({ type: 'quest-accept', payload: { quest: 'ratten' } });
     } else if (quest.state === 'ratten') {
       text = `Die Ratten sind noch im Keller (${quest.kills}/3 erledigt). ` +
@@ -550,6 +694,7 @@ function talkTo(n: RuntimeNpc): void {
       text = 'Ihr habt es geschafft! Marla kann wieder ruhig schlafen. ' +
         'Hier sind 50 Gold und ein Heiltrank. Grauwacht dankt Euch!';
       hud.toast('✅ Quest abgeschlossen: +50 Gold, +60 XP, +1 Heiltrank');
+      sound.quest();
       transport.send({ type: 'quest-complete', payload: { quest: 'ratten' } });
       charakterSpeichernBald();
       updateStatsHud();
@@ -563,6 +708,7 @@ function talkTo(n: RuntimeNpc): void {
       potion().count += 1;
       text = 'Ein Heiltrank für 15 Gold – gute Wahl! Taste Q, wenn es eng wird. Kommt gern wieder.';
       hud.toast('🧪 Heiltrank gekauft (−15 Gold)');
+      sound.klick();
       updateStatsHud();
     } else {
       text = 'Heiltränke kosten 15 Gold, Freund. Ihr habt nicht genug dabei – ' +
@@ -601,6 +747,8 @@ function attack(): void {
   if (player.swingCooldown > 0 || hud.dialogOpen) return;
   player.swingCooldown = 0.45;
   player.swingT = 0;
+  sound.schwert();
+  let getroffen = false;
   const fx = Math.sin(player.yaw), fz = Math.cos(player.yaw);
   for (const n of npcs) {
     if (!n.alive || n.def.kind !== 'gegner') continue;
@@ -610,6 +758,7 @@ function attack(): void {
     const dot = d > 0.01 ? (dx * fx + dz * fz) / d : 1;
     if (dot < 0.25 && d > 1.4) continue;
     const dmg = Math.round(14 + Math.random() * 8 + player.level * 2);
+    getroffen = true;
     n.hp -= dmg;
     n.hpBar.set(Math.max(0, n.hp / n.maxHp));
     // Rückstoß
@@ -618,6 +767,7 @@ function attack(): void {
     log.info(`Treffer: ${n.def.name} −${dmg} HP (${Math.max(0, n.hp)}/${n.maxHp})`);
     if (n.hp <= 0) killNpc(n);
   }
+  if (getroffen) sound.treffer();
 }
 
 function killNpc(n: RuntimeNpc): void {
@@ -646,6 +796,7 @@ function killNpc(n: RuntimeNpc): void {
 
 function hurtPlayer(dmg: number, from: string): void {
   player.hp -= dmg;
+  sound.schaden();
   updateStatsHud();
   log.warn(`${from} trifft dich: −${dmg} HP (${Math.max(0, Math.ceil(player.hp))}/${player.maxHp})`);
   if (player.hp <= 0) {
@@ -664,6 +815,7 @@ function usePotion(): void {
   p.count--;
   player.hp = Math.min(player.maxHp, player.hp + 45);
   hud.toast(`🧪 Heiltrank benutzt (+45 HP, noch ${p.count})`);
+  sound.klick();
   charakterSpeichernBald();
   updateStatsHud();
 }
@@ -681,21 +833,42 @@ let lastMouse = { x: 0, y: 0 };
 window.addEventListener('keydown', (ev) => {
   // In Login-/Textfeldern tippen darf keine Spieltasten auslösen.
   if ((ev.target as HTMLElement | null)?.closest('input, textarea, select')) return;
+  sound.unlock(); // erste Taste = Nutzer-Geste für WebAudio
   if (ev.code === 'F1') { ev.preventDefault(); hud.toggleAdmin(adminInfo()); return; }
   if (ev.code === 'Space') ev.preventDefault();
   if (ev.repeat) return;
   keys.add(ev.code);
+  // M (Gebiete) geht auch im Hauptmenü und in der Pause.
+  if (ev.code === 'KeyM') {
+    if (hud.gebieteOpen) {
+      hud.showGebiete(false);
+      if (paused && started) hud.showEsc(true);
+    } else {
+      hud.showEsc(false);
+      hud.showGebiete(true);
+    }
+    return;
+  }
   if (!started) return;
   if (ev.code === 'Escape') {
-    if (hud.dialogOpen) hud.hideDialog();
+    if (hud.gebieteOpen) {
+      hud.showGebiete(false);
+      if (paused) hud.showEsc(true);
+    }
+    else if (hud.dialogOpen) hud.hideDialog();
     else if (hud.inventoryOpen) hud.toggleInventory(player.items, player.gold);
     else { paused = !paused; hud.showEsc(paused); }
   }
-  if (paused) return;
+  if (paused || hud.gebieteOpen) return;
   if (ev.code === 'KeyE') interact();
   else if (ev.code === 'KeyQ') usePotion();
   else if (ev.code === 'KeyI') hud.toggleInventory(player.items, player.gold);
   else if (ev.code === 'KeyL') hud.toggleLog();
+  else if (ev.code === 'KeyN') {
+    wetter.vorspulen(2);
+    hud.toast(`🕐 Zeit vorgespult: ${wetter.uhrzeit()} Uhr${map?.id === 'keller' ? ' (draußen)' : ''}`);
+    log.info(`Zeit vorgespult auf ${wetter.uhrzeit()} Uhr`);
+  }
   else if (ev.code === 'KeyF') {
     if (hud.adminOpen) toggleFly();
     else hud.toast('Fliegen geht über das Admin-Menü (F1, dann F).');
@@ -703,6 +876,12 @@ window.addEventListener('keydown', (ev) => {
 });
 window.addEventListener('keyup', (ev) => keys.delete(ev.code));
 window.addEventListener('blur', () => keys.clear());
+
+// Sound startet erst nach Nutzer-Klick (Autoplay-Regel); UI-Knöpfe klicken.
+window.addEventListener('pointerdown', (ev) => {
+  sound.unlock();
+  if ((ev.target as HTMLElement | null)?.closest('button, a')) sound.klick();
+});
 
 renderer.domElement.addEventListener('pointerdown', (ev) => {
   dragging = true; dragMoved = 0; downTime = performance.now();
@@ -738,11 +917,13 @@ function adminInfo(): string {
   return `Map: ${map?.name ?? '-'} (${map?.id ?? '-'})\n` +
     `Pos: ${player.pos.x.toFixed(1)}, ${player.pos.y.toFixed(1)}, ${player.pos.z.toFixed(1)}\n` +
     `Fliegen: ${player.fly ? 'AN' : 'aus'} · Quest: ${quest.state} (${quest.kills}/${quest.needed})\n` +
+    `Zeit: ${wetter.uhrzeit()} Uhr${wetter.automatik ? ' (Automatik)' : ''} · Wetter: ${wetter.wetter}${wetter.aktiv ? '' : ' (im Keller aus)'}\n` +
     `Texturen: ${rs.textures} · Geometrien entsorgt: ${rs.geometriesDisposed}`;
 }
 
 // ---------- Logik-Schritt (fester Zeitschritt) ----------
 const _move = new THREE.Vector3();
+let schrittDistanz = 0;
 function logicStep(dt: number): void {
   if (!map || !terrain || !collision) return;
   player.swingCooldown = Math.max(0, player.swingCooldown - dt);
@@ -795,6 +976,17 @@ function logicStep(dt: number): void {
       player.vy = 0;
       player.grounded = true;
     }
+  }
+  // Schritte: alle ~2,2 m (Sprint ~3 m) ein Geräusch, nur am Boden
+  if (started && player.grounded && !player.fly && player.speedNow > 0) {
+    schrittDistanz += player.speedNow * dt;
+    const schrittLaenge = sprint ? 3.0 : 2.2;
+    if (schrittDistanz >= schrittLaenge) {
+      schrittDistanz = 0;
+      sound.schritt(sprint);
+    }
+  } else {
+    schrittDistanz = Math.min(schrittDistanz, 1.2);
   }
   playerFig.group.position.copy(player.pos);
   playerFig.group.rotation.y = player.yaw;
@@ -873,9 +1065,8 @@ function updateCamera(dt: number): void {
   const k = 1 - Math.exp(-dt * 22);
   camera.position.lerp(desired, camera.position.lengthSq() === 0 ? 1 : k);
   camera.lookAt(camTarget);
-  // Sonne folgt dem Spieler (Schattenkamera bleibt scharf)
-  sun.position.set(player.pos.x + 55, player.pos.y + 80, player.pos.z + 30);
-  sun.target.position.copy(player.pos);
+  // Sonne/Mond-Licht setzt das WetterSystem (folgt dem Spieler,
+  // Schattenkamera bleibt scharf) – siehe frame().
 }
 
 let lastPerf = { fps: 0, drawCalls: 0, triangles: 0 };
@@ -888,7 +1079,7 @@ function frame(now: number, prev: number): void {
   const dt = Math.min(0.1, (now - prev) / 1000 || 0.016);
   if (dt > 0) fpsEma = fpsEma * 0.94 + (1 / dt) * 0.06;
 
-  if (started && !paused && !traveling) {
+  if (started && !paused && !traveling && !hud.gebieteOpen) {
     accumulator += dt;
     const step = 1 / 60;
     let guard = 0;
@@ -914,6 +1105,15 @@ function frame(now: number, prev: number): void {
   visTimer -= dt;
   if (visTimer <= 0) { visTimer = 0.3; chunks.updateVisibility(player.pos); }
 
+  // Tag/Nacht + Wetter laufen auch im Menü (Vorschau in ESC/Admin),
+  // Umgebungssound folgt Wetter und Ort (Keller = kein Regen/Wind).
+  wetter.update(dt, player.pos);
+  sound.update(dt, {
+    draussen: map?.id !== 'keller',
+    regen: wetter.wetter === 'regen',
+    tag: wetter.tag,
+  });
+
   updateCamera(dt);
   renderer.render(scene, camera);
   lastPerf = {
@@ -933,6 +1133,9 @@ function frame(now: number, prev: number): void {
       `Texturen ${rs.textures} · VRAM ≈ ${rs.vramEstimateMB} MB<br>` +
       `Objekte ${cs.objects} → ${cs.mergedMeshes} Meshes`);
     hud.setCoords(player.pos.x, player.pos.y, player.pos.z, map.name);
+    hud.setWetterText(map.id === 'keller'
+      ? '🕯 Keller'
+      : `${wetter.tag ? '🕐' : '🌙'} ${wetter.uhrzeit()} · ${WETTER_LABEL[wetter.wetter]}`);
     hud.setAdminInfo(adminInfo());
     const dots = [
       ...npcs.filter((n) => n.alive).map((n) => ({
@@ -946,7 +1149,7 @@ function frame(now: number, prev: number): void {
     hud.drawMinimap(map.size, { x: player.pos.x, z: player.pos.z, yaw: player.yaw }, dots);
 
     // Interaktions-Hinweis
-    if (started && !paused && !hud.dialogOpen) {
+    if (started && !paused && !hud.dialogOpen && !hud.gebieteOpen) {
       const npc = nearestNpc(3.4);
       const portal = performance.now() - lastTravelAt > 1200
         ? collision?.portalNear(player.pos, map.portals, 3.4) : null;
@@ -985,6 +1188,12 @@ interface AuralisHooks {
   mapId: () => string | null;
   questState: () => string;
   playerPos: () => { x: number; y: number; z: number };
+  setTime: (stunde: number) => void;
+  setWeather: (wetter: WetterArt) => void;
+  weatherState: () => ReturnType<WetterSystem['zustand']>;
+  soundState: () => ReturnType<SoundSystem['zustand']>;
+  travelTo: (mapId: string) => Promise<void>;
+  mapIds: () => string[];
 }
 const hooks: AuralisHooks = {
   get ready() { return ready; },
@@ -997,13 +1206,19 @@ const hooks: AuralisHooks = {
   mapId: () => map?.id ?? null,
   questState: () => quest.state,
   playerPos: () => ({ x: player.pos.x, y: player.pos.y, z: player.pos.z }),
+  setTime: (stunde) => { wetter.automatik = false; wetter.setTime(stunde); hud.setWetterState(wetter.automatik, wetter.wetter); },
+  setWeather: (art) => wetterSetzen(art),
+  weatherState: () => wetter.zustand(),
+  soundState: () => sound.zustand(),
+  travelTo: (mapId) => travelTo(mapId),
+  mapIds: () => Object.keys(MAP_TEXTS),
 };
 (window as unknown as { __auralis: AuralisHooks }).__auralis = hooks;
 
 // ---------- Boot ----------
 async function boot(): Promise<void> {
   const cat = catalogStats();
-  log.info(`Auralis Neu startet · Katalog: ${cat.types} Typen`);
+  log.info(`Auralis Neu Stufe 2 (v0.3.0) startet · Katalog: ${cat.types} Typen · Gebiete: ${GEBIETE.map((g) => g.name).join(', ')}`);
   // Editor-Testmap: ?testmap=1 liest den Entwurf aus localStorage (Editor-Knopf „Im Spiel testen“)
   const bootParams = new URLSearchParams(window.location.search);
   let startMap = 'grauwacht';

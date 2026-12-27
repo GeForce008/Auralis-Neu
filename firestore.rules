@@ -22,7 +22,7 @@ service cloud.firestore {
 
     function istHerausgeber() {
       return angemeldet() && request.auth.uid in [
-        'HIER-RONNYS-UID-EINTRAGEN'
+        'v6tqpZwCmsOp1SGSQEc5wVNuhxf2' // Ronny
         // , 'HIER-WEITERE-UID-EINTRAGEN'
       ];
     }
