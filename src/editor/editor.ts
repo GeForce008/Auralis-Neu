@@ -11,11 +11,14 @@ import {
   type GameMap, type MapLinePoint, type MapNpc, type MapObject, type MapPath,
   type MapPortal, type MapRiver, type GroundPaint,
 } from '../world/mapformat';
-import { pathGeometry, pathMaterialKey, riverWaterGeometry } from '../world/landscape';
-import type { Catalog, CatalogEntry, GebietInfo, Selection, SnapMode, TextureSets } from './types';
+import { lineBounds, pathGeometry, pathMaterialKey, riverWaterGeometry } from '../world/landscape';
+import { weltUvLokal } from '../world/catalog';
+import type {
+  Catalog, CatalogEntry, GebietInfo, SculptSettings, Selection, SnapMode, TextureSets,
+} from './types';
 import { FALLBACK_CATALOG, unknownTypeEntry } from './fallback-catalog';
 import { MaterialFactory } from './materials';
-import { TerrainModel, buildTerrainMesh } from './terrain';
+import { TerrainModel, buildTerrainMesh, type SculptBounds, type SculptMode } from './terrain';
 import { Panels, type EditorHost, type EditorStats, type PortalTargetInfo } from './panels';
 import { buildValidationReport, dayPreviewAt, regionStats, type ValidationIssue } from './qol';
 import { cloud } from '../net/firebase';
@@ -55,7 +58,7 @@ type Placement =
 
 interface Template {
   entry: CatalogEntry;
-  parts: { geometry: THREE.BufferGeometry; material: THREE.Material }[];
+  parts: { geometry: THREE.BufferGeometry; material: THREE.Material; materialKey: string }[];
 }
 
 const NPC_COLORS: Record<MapNpc['kind'], string> = {
@@ -174,6 +177,15 @@ export class Editor implements EditorHost {
   private lineGroup = new THREE.Group();
   private lineTool: { kind: 'path' | 'river'; points: MapLinePoint[] } | null = null;
   private groundPaintTool: { kind: GroundPaint['kind']; r: number } | null = null;
+  /** Terraforming-Pinsel (Landschafts-Tab), null = aus. */
+  private sculptTool: SculptSettings | null = null;
+  /** Laufender Pinsel-Strich: Snapshot für EINEN Undo-Schritt + betroffene Region. */
+  private sculptStroke: {
+    before: string; bounds: SculptBounds; lastX: number; lastZ: number;
+    lastStampAt: number; lastLinesAt: number; targetHeight: number | null;
+  } | null = null;
+  /** Vorschau-Ring des Pinsels, folgt der Geländehöhe. */
+  private sculptRing: THREE.LineLoop;
   private draftLine: THREE.Line | null = null;
   private builtinMaps: Record<string, GameMap> = {};
   private builtinAvailable: Record<string, boolean> = Object.fromEntries(MAP_IDS.map((id) => [id, false]));
@@ -244,6 +256,15 @@ export class Editor implements EditorHost {
     }));
     this.ghostRing.renderOrder = 998;
     this.ghostRing.visible = false;
+    const sculptGeo = new THREE.BufferGeometry();
+    sculptGeo.setAttribute('position',
+      new THREE.BufferAttribute(new Float32Array(65 * 3), 3));
+    this.sculptRing = new THREE.LineLoop(sculptGeo, new THREE.LineBasicMaterial({
+      color: 0xe0a83c, depthTest: false, transparent: true, opacity: 0.95,
+    }));
+    this.sculptRing.renderOrder = 998;
+    this.sculptRing.visible = false;
+    this.sculptRing.frustumCulled = false;
   }
 
   async init(): Promise<void> {
@@ -253,7 +274,7 @@ export class Editor implements EditorHost {
     this.measureCatalog();
     this.panels = new Panels(this);
     this.bindInput();
-    this.scene.add(this.entityGroup, this.lineGroup, this.selectionVisualGroup, this.ghostRing);
+    this.scene.add(this.entityGroup, this.lineGroup, this.selectionVisualGroup, this.ghostRing, this.sculptRing);
 
     // Start-Map: Entwurf wiederherstellen (Regel gegen Datenverlust),
     // sonst Grauwacht (echte Map oder Platzhalter).
@@ -423,6 +444,7 @@ export class Editor implements EditorHost {
                 : typeof e.category === 'string' ? e.category : 'Sonstige',
               radius: radius > 0 ? radius : 1.5,
               hoehe: hoehe > 0 ? hoehe : 3,
+              verbindbar: typeof e.verbindbar === 'number' ? e.verbindbar : undefined,
               buildGeometry: build as CatalogEntry['buildGeometry'],
             };
             accepted++;
@@ -491,6 +513,7 @@ export class Editor implements EditorHost {
     this.selectionSet.clear();
     this.cancelPlacement();
     this.lineTool = null;
+    this.stopSculptTool();
     this.undoStack = [];
     this.redoStack = [];
     this.rebuildTerrain();
@@ -670,7 +693,7 @@ export class Editor implements EditorHost {
       if (Array.isArray(raw)) {
         for (const part of raw) {
           if (part && part.geometry instanceof THREE.BufferGeometry && typeof part.materialKey === 'string') {
-            parts.push({ geometry: part.geometry, material: this.materials.get(part.materialKey) });
+            parts.push({ geometry: part.geometry, material: this.materials.get(part.materialKey), materialKey: part.materialKey });
           }
         }
       }
@@ -679,7 +702,7 @@ export class Editor implements EditorHost {
     }
     if (parts.length === 0) {
       const fallback = (FALLBACK_CATALOG[type] ?? unknownTypeEntry(type)).buildGeometry();
-      parts = fallback.map((p) => ({ geometry: p.geometry, material: this.materials.get(p.materialKey) }));
+      parts = fallback.map((p) => ({ geometry: p.geometry, material: this.materials.get(p.materialKey), materialKey: p.materialKey }));
     }
     for (const part of parts) {
       if (!part.geometry.attributes.color) {
@@ -773,6 +796,7 @@ export class Editor implements EditorHost {
   startLineTool(kind: 'path' | 'river'): void {
     this.cancelPlacement();
     this.groundPaintTool = null;
+    this.stopSculptTool();
     this.lineTool = { kind, points: [] };
     this.panels.placementHint(kind === 'path'
       ? '<b>Weg malen</b> – Punkte in der Welt klicken (mind. 2), <b>Enter</b> oder Doppelklick = fertig, <b>ESC</b> = abbrechen'
@@ -785,6 +809,7 @@ export class Editor implements EditorHost {
   startGroundPaint(kind: GroundPaint['kind'], r: number): void {
     this.cancelPlacement();
     this.lineTool = null;
+    this.stopSculptTool();
     this.groundPaintTool = { kind, r };
     this.panels.placementHint('<b>Bodenpinsel</b> – in der Welt klicken malt weichen Boden, <b>ESC</b> = fertig. Übergänge entstehen automatisch.');
     this.panels.setMode('Werkzeug: Bodenpinsel');
@@ -803,6 +828,190 @@ export class Editor implements EditorHost {
     this.commit(() => {
       this.map.groundPaint = [...(this.map.groundPaint ?? []), entry];
     }, { terrain: true });
+  }
+
+  // ---------------------------------------------------------- Terraforming-Pinsel
+  private static readonly SCULPT_LABEL: Record<SculptMode, string> = {
+    heben: 'Heben', senken: 'Senken', glaetten: 'Glätten',
+    einebnen: 'Einebnen', berg: 'Berg', tal: 'Tal',
+  };
+
+  /** Pinsel aktivieren (Landschafts-Tab). Ziehen malt, ESC beendet. */
+  startSculpt(settings: SculptSettings): void {
+    this.cancelPlacement();
+    this.lineTool = null;
+    this.groundPaintTool = null;
+    this.sculptTool = { ...settings };
+    this.rebuildLines();
+    this.panels.placementHint(
+      `<b>Terraforming: ${Editor.SCULPT_LABEL[settings.mode]}</b> – Maus ziehen malt, `
+      + 'Halten verstärkt, <b>Shift</b> kehrt Heben/Senken um, <b>ESC</b> = fertig, '
+      + '<b>Strg+Z</b> macht den letzten Strich rückgängig.');
+    this.panels.setMode(`Werkzeug: Terraforming ${Editor.SCULPT_LABEL[settings.mode]}`);
+    this.panels.syncSculptTool(settings.mode);
+  }
+
+  /** Regler im Landschafts-Tab geändert, während der Pinsel aktiv ist. */
+  updateSculpt(settings: SculptSettings): void {
+    if (!this.sculptTool) return;
+    this.sculptTool = { ...settings };
+    this.panels.setMode(`Werkzeug: Terraforming ${Editor.SCULPT_LABEL[settings.mode]}`);
+  }
+
+  stopSculptTool(): void {
+    if (!this.sculptTool && !this.sculptStroke) return;
+    this.finalizeSculptStroke();
+    this.sculptTool = null;
+    this.sculptRing.visible = false;
+    this.panels?.placementHint(null);
+    this.panels?.syncSculptTool(null);
+    this.updateModeStatus();
+  }
+
+  /** Höhe unter der Maus (für „Zielhöhe übernehmen“ im Panel). */
+  mouseHeight(): number | null {
+    return this.mouseGround ? round2(this.mouseGround.y) : null;
+  }
+
+  private sculptModeFor(invert: boolean): SculptMode {
+    const mode = this.sculptTool?.mode ?? 'heben';
+    if (!invert) return mode;
+    return mode === 'heben' ? 'senken' : mode === 'senken' ? 'heben'
+      : mode === 'berg' ? 'tal' : mode === 'tal' ? 'berg' : mode;
+  }
+
+  /** Strich beginnen: Snapshot = ein Undo-Schritt für den ganzen Strich. */
+  private beginSculptStroke(point: THREE.Vector3, invert: boolean): void {
+    if (!this.sculptTool) return;
+    const half = this.map.size / 2;
+    const x = clamp(point.x, -half, half), z = clamp(point.z, -half, half);
+    this.sculptStroke = {
+      before: JSON.stringify(this.map),
+      bounds: { minX: x, maxX: x, minZ: z, maxZ: z },
+      lastX: x, lastZ: z,
+      lastStampAt: 0, lastLinesAt: performance.now(),
+      targetHeight: this.sculptTool.targetHeight
+        ?? this.terrainModel.heightAt(x, z),
+    };
+    this.sculptStamp(x, z, invert);
+  }
+
+  /** Ein Stempel: Deltas schreiben, betroffene Kacheln + Knoten-Höhen live nachführen. */
+  private sculptStamp(x: number, z: number, invert: boolean): void {
+    const tool = this.sculptTool, stroke = this.sculptStroke;
+    if (!tool || !stroke) return;
+    const bounds = this.terrainModel.applySculpt({
+      mode: this.sculptModeFor(invert), x, z,
+      radius: tool.radius, strength: tool.strength,
+      targetHeight: stroke.targetHeight ?? undefined,
+    });
+    stroke.bounds.minX = Math.min(stroke.bounds.minX, bounds.minX);
+    stroke.bounds.maxX = Math.max(stroke.bounds.maxX, bounds.maxX);
+    stroke.bounds.minZ = Math.min(stroke.bounds.minZ, bounds.minZ);
+    stroke.bounds.maxZ = Math.max(stroke.bounds.maxZ, bounds.maxZ);
+    stroke.lastX = x; stroke.lastZ = z;
+    stroke.lastStampAt = performance.now();
+    this.terrainModel.updateMeshRegion(bounds);
+    this.liftEntitiesInBounds(bounds);
+    // Wege/Flüsse während des Strichs gedrosselt mitziehen, wenn berührt;
+    // Boden-Blend (Splat) erst am Strich-Ende (512²-Rechnung).
+    const now = performance.now();
+    if (now - stroke.lastLinesAt > 300 && this.strokeTouchesLines(stroke.bounds)) {
+      stroke.lastLinesAt = now;
+      this.rebuildLines();
+    }
+    this.updateSculptRing();
+  }
+
+  private strokeTouchesLines(bounds: SculptBounds): boolean {
+    const lines = [...(this.map.paths ?? []), ...(this.map.rivers ?? [])];
+    return lines.some((line) => {
+      const b = lineBounds(line.points);
+      return b.maxX >= bounds.minX - 12 && b.minX <= bounds.maxX + 12
+        && b.maxZ >= bounds.minZ - 12 && b.minZ <= bounds.maxZ + 12;
+    });
+  }
+
+  /** Knoten in der Region auf die neue Geländehöhe setzen (y-Offset bleibt). */
+  private liftEntitiesInBounds(bounds: SculptBounds): void {
+    const inside = (x: number, z: number): boolean =>
+      x >= bounds.minX && x <= bounds.maxX && z >= bounds.minZ && z <= bounds.maxZ;
+    for (const o of this.map.objects) {
+      if (!inside(o.x, o.z)) continue;
+      const node = this.nodes.get(`object:${o.id}`);
+      if (node) node.position.y = this.terrainModel.heightAt(o.x, o.z) + o.y;
+    }
+    for (const n of this.map.npcs) {
+      if (!inside(n.x, n.z)) continue;
+      const node = this.nodes.get(`npc:${n.id}`);
+      if (node) node.position.y = this.terrainModel.heightAt(n.x, n.z);
+    }
+    for (const p of this.map.portals) {
+      if (!inside(p.x, p.z)) continue;
+      const node = this.nodes.get(`portal:${p.id}`);
+      if (node) node.position.y = this.terrainModel.heightAt(p.x, p.z);
+    }
+    if (inside(this.map.spawn.x, this.map.spawn.z)) {
+      const node = this.nodes.get('spawn:spawn');
+      if (node) node.position.y = this.terrainModel.heightAt(this.map.spawn.x, this.map.spawn.z);
+    }
+  }
+
+  /**
+   * Strich-Ende: ein Undo-Schritt, Wege/Fluss/Boden-Blend neu berechnen,
+   * betroffene Objekte ggf. auf den Boden setzen + Segment-UVs frisch.
+   */
+  private finalizeSculptStroke(): void {
+    const stroke = this.sculptStroke;
+    if (!stroke) return;
+    this.sculptStroke = null;
+    if (JSON.stringify(this.map) === stroke.before) return;
+    if (this.sculptTool?.groundAffected) {
+      const b = stroke.bounds;
+      for (const o of this.map.objects) {
+        if (o.x >= b.minX && o.x <= b.maxX && o.z >= b.minZ && o.z <= b.maxZ) o.y = 0;
+      }
+    }
+    this.undoStack.push(stroke.before);
+    if (this.undoStack.length > HISTORY_LIMIT) this.undoStack.shift();
+    this.redoStack = [];
+    // Boden-Blend neu (Hangneigung/Ufer reagieren), Material bleibt dasselbe.
+    this.materials.groundMaterial(this.map, this.terrainModel.terrain);
+    this.rebuildLines();
+    const b = stroke.bounds;
+    for (const o of this.map.objects) {
+      // Nur Segment-Typen neu bauen (Welt-UVs hängen an der Höhe);
+      // alle anderen Knoten führt liftEntitiesInBounds unten nach.
+      if (o.x >= b.minX && o.x <= b.maxX && o.z >= b.minZ && o.z <= b.maxZ
+        && this.catalog[o.type]?.verbindbar !== undefined) {
+        this.refreshNode('object', o.id);
+      }
+    }
+    this.liftEntitiesInBounds(b);
+    this.autosave();
+    this.panels.refreshDynamic();
+    this.updateSelectionVisuals();
+  }
+
+  /** Vorschau-Ring auf Geländehöhe um den Mauspunkt legen. */
+  private updateSculptRing(): void {
+    if (!this.sculptTool || !this.mouseGround) {
+      this.sculptRing.visible = false;
+      return;
+    }
+    const { x, z } = this.mouseGround;
+    const r = this.sculptTool.radius;
+    const pos = this.sculptRing.geometry.attributes.position as THREE.BufferAttribute;
+    for (let i = 0; i < pos.count; i++) {
+      const a = (i / (pos.count - 1)) * Math.PI * 2;
+      const px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r;
+      pos.setXYZ(i, px, this.terrainModel.heightAt(px, pz) + 0.3, pz);
+    }
+    pos.needsUpdate = true;
+    const color = { heben: 0x57c785, berg: 0x57c785, senken: 0xe5604f, tal: 0xe5604f,
+      glaetten: 0x4db8e8, einebnen: 0xe0a83c }[this.sculptTool.mode];
+    (this.sculptRing.material as THREE.LineBasicMaterial).color.setHex(color);
+    this.sculptRing.visible = true;
   }
 
   private cancelLineTool(): void {
@@ -921,13 +1130,23 @@ export class Editor implements EditorHost {
   private makeObjectNode(o: MapObject): THREE.Group {
     const group = new THREE.Group();
     const template = this.templateFor(o.type);
+    const weltY = this.terrainModel.heightAt(o.x, o.z) + o.y;
     for (const part of template.parts) {
-      const mesh = new THREE.Mesh(part.geometry, part.material);
+      // Segment-Typen: Geometrie klonen + weltbasierte UVs, damit die
+      // Reihe auch im Editor wie ein Stück aussieht (wie im Spiel).
+      let geo = part.geometry;
+      if (template.entry.verbindbar !== undefined
+        && part.materialKey !== 'plain' && part.materialKey !== 'emissive'
+        && part.materialKey !== 'glas') {
+        geo = part.geometry.clone();
+        weltUvLokal(geo, o.x, o.z, weltY, o.ry, o.s);
+      }
+      const mesh = new THREE.Mesh(geo, part.material);
       mesh.castShadow = true;
       mesh.receiveShadow = true;
       group.add(mesh);
     }
-    group.position.set(o.x, this.terrainModel.heightAt(o.x, o.z) + o.y, o.z);
+    group.position.set(o.x, weltY, o.z);
     group.rotation.y = o.ry;
     group.scale.setScalar(o.s);
     return this.registerNode(group, 'object', o.id);
@@ -1462,7 +1681,9 @@ export class Editor implements EditorHost {
   }
 
   private updateModeStatus(): void {
-    if (this.placement) {
+    if (this.sculptTool) {
+      this.panels.setMode(`Werkzeug: Terraforming ${Editor.SCULPT_LABEL[this.sculptTool.mode]}`);
+    } else if (this.placement) {
       this.panels.setMode(`Platzieren: ${this.placementDisplayName()}`);
     } else if (this.selection) {
       const count = this.selectionCount();
@@ -1500,6 +1721,7 @@ export class Editor implements EditorHost {
   }
 
   startPlacement(type: string): void {
+    this.stopSculptTool();
     this.placement = { kind: 'object', type, ry: this.placement?.ry ?? 0 };
     this.buildGhost();
     this.panels.refreshCatalog();
@@ -1508,6 +1730,7 @@ export class Editor implements EditorHost {
   }
 
   startNpcPlacement(): void {
+    this.stopSculptTool();
     this.placement = { kind: 'npc', ry: 0 };
     this.buildGhost();
     this.panels.refreshCatalog();
@@ -1516,6 +1739,7 @@ export class Editor implements EditorHost {
   }
 
   startPortalPlacement(): void {
+    this.stopSculptTool();
     this.placement = { kind: 'portal', ry: 0 };
     this.buildGhost();
     this.panels.refreshCatalog();
@@ -1524,6 +1748,7 @@ export class Editor implements EditorHost {
   }
 
   startSpawnPlacement(): void {
+    this.stopSculptTool();
     this.placement = { kind: 'spawn', ry: this.map.spawn.yaw };
     this.buildGhost();
     this.panels.refreshCatalog();
@@ -1606,14 +1831,20 @@ export class Editor implements EditorHost {
   private placeAt(point: THREE.Vector3, keepPlacing: boolean): void {
     if (!this.placement) return;
     const placement = this.placement;
-    const x = round2(this.snapValue(clamp(point.x, -this.map.size / 2, this.map.size / 2)));
-    const z = round2(this.snapValue(clamp(point.z, -this.map.size / 2, this.map.size / 2)));
+    let x = round2(this.snapValue(clamp(point.x, -this.map.size / 2, this.map.size / 2)));
+    let z = round2(this.snapValue(clamp(point.z, -this.map.size / 2, this.map.size / 2)));
+    let ry = placement.ry;
+    // Segment an gleichartiges Ende einrasten (Mauer/Zaun/… nahtlos)
+    if (placement.kind === 'object') {
+      const anschluss = this.segmentSnap(placement.type, point.x, point.z);
+      if (anschluss) { x = anschluss.x; z = anschluss.z; ry = anschluss.ry; }
+    }
     let placed: Selection | null = null;
     this.commit(() => {
       if (placement.kind === 'object') {
         const obj: MapObject = {
           id: newId(placement.type), type: placement.type,
-          x, y: 0, z, ry: placement.ry, s: 1,
+          x, y: 0, z, ry, s: 1,
         };
         this.map.objects.push(obj);
         placed = { kind: 'object', id: obj.id };
@@ -1653,6 +1884,34 @@ export class Editor implements EditorHost {
   private snapValue(v: number): number {
     if (this.snap === 0) return v;
     return Math.round(v / this.snap) * this.snap;
+  }
+
+  /**
+   * Segment-Rastung: Zielposition nahe am Ende eines gleichartigen
+   * Segments (Mauer/Zaun/…) rastet exakt an dessen Ende ein, Drehung
+   * wird übernommen – die Reihe wird gerade und nahtlos, ohne dass
+   * Ronny Pixel schieben muss. Rückgabe null = kein Anschluss in Nähe.
+   * excludeId: das gerade gezogene Objekt selbst nicht als Ziel nehmen.
+   */
+  private segmentSnap(type: string, x: number, z: number, excludeId?: string):
+    { x: number; z: number; ry: number } | null {
+    const laenge = this.catalog[type]?.verbindbar;
+    if (!laenge) return null;
+    const radius = Math.max(1.6, laenge * 0.32);
+    let best: { x: number; z: number; ry: number; d: number } | null = null;
+    for (const o of this.map.objects) {
+      if (o.type !== type || o.id === excludeId) continue;
+      const ax = Math.cos(o.ry), az = -Math.sin(o.ry);
+      for (const seite of [1, -1]) {
+        const cx = o.x + ax * laenge * o.s * seite;
+        const cz = o.z + az * laenge * o.s * seite;
+        const d = Math.hypot(x - cx, z - cz);
+        if (d <= radius && (!best || d < best.d)) {
+          best = { x: round2(cx), z: round2(cz), ry: o.ry, d };
+        }
+      }
+    }
+    return best ? { x: best.x, z: best.z, ry: best.ry } : null;
   }
 
   // ---------------------------------------------------------- Eigenschaften ändern
@@ -1696,8 +1955,17 @@ export class Editor implements EditorHost {
     }
     if (clean.size !== undefined) clean.size = clamp(Math.round(clean.size), 32, 2048);
     const sizeChanged = clean.size !== undefined && clean.size !== this.map.size;
-    this.commit(() => { Object.assign(this.map, clean); }, { terrain: sizeChanged });
+    const hadDeltas = !!this.map.terrain.deltas;
+    this.commit(() => {
+      Object.assign(this.map, clean);
+      // Delta-Grid hängt am Map-Ursprung (-size/2): bei neuer Größe lägen
+      // die Hügel falsch, also verwerfen (Strg+Z holt sie zurück).
+      if (sizeChanged) delete this.map.terrain.deltas;
+    }, { terrain: sizeChanged });
     if (sizeChanged) this.rebuildAllEntities();
+    if (sizeChanged && hadDeltas) {
+      this.panels.toast('Map-Größe geändert: Terraforming-Hügel verworfen (Strg+Z macht es rückgängig).');
+    }
     this.panels.refreshDynamic();
   }
 
@@ -2155,7 +2423,7 @@ export class Editor implements EditorHost {
   }
 
   // ---------------------------------------------------------- Eingaben
-  private pointerMode: 'none' | 'rotate' | 'pan' | 'drag-entity' | 'maybe-place' | 'maybe-deselect' = 'none';
+  private pointerMode: 'none' | 'rotate' | 'pan' | 'drag-entity' | 'maybe-place' | 'maybe-deselect' | 'sculpt' = 'none';
   private pointerStart = { x: 0, y: 0 };
   private pointerLast = { x: 0, y: 0 };
   private pointerMoved = false;
@@ -2242,6 +2510,7 @@ export class Editor implements EditorHost {
       const [a, b] = [...this.activePointers.values()];
       this.pinchDistance = Math.hypot(a.x - b.x, a.y - b.y);
       this.finalizeDrag();
+      this.finalizeSculptStroke();
       this.pointerMode = 'none';
       return;
     }
@@ -2253,6 +2522,14 @@ export class Editor implements EditorHost {
       return;
     }
     if (e.button !== 0) return;
+    if (this.sculptTool) {
+      const ground = this.groundPoint(e);
+      if (ground) {
+        this.pointerMode = 'sculpt';
+        this.beginSculptStroke(ground, e.shiftKey);
+      }
+      return;
+    }
     if (this.lineTool || this.groundPaintTool) {
       this.pointerMode = 'maybe-place';
       return;
@@ -2337,6 +2614,22 @@ export class Editor implements EditorHost {
     } else if (this.pointerMode === 'drag-entity' && this.pointerMoved && this.dragSelection) {
       const ground = this.groundPoint(e);
       if (ground) this.dragEntityTo(ground.clone().add(this.dragOffset));
+    } else if (this.pointerMode === 'sculpt' && this.sculptStroke && this.sculptTool) {
+      const ground = this.groundPoint(e);
+      if (ground) {
+        // Stempel entlang der Strecke setzen (Abstand ~ Radius/4),
+        // damit schnelles Ziehen keine Lücken reißt.
+        const half = this.map.size / 2;
+        const tx = clamp(ground.x, -half, half), tz = clamp(ground.z, -half, half);
+        const spacing = Math.max(1.5, this.sculptTool.radius * 0.22);
+        const fromX = this.sculptStroke.lastX, fromZ = this.sculptStroke.lastZ;
+        const dist = Math.hypot(tx - fromX, tz - fromZ);
+        const steps = Math.floor(dist / spacing);
+        for (let i = 1; i <= steps; i++) {
+          const t = (i * spacing) / dist;
+          this.sculptStamp(fromX + (tx - fromX) * t, fromZ + (tz - fromZ) * t, e.shiftKey);
+        }
+      }
     }
   }
 
@@ -2348,8 +2641,22 @@ export class Editor implements EditorHost {
     const sel = this.dragSelection;
     if (!sel) return;
     const half = this.map.size / 2;
-    const primaryX = round2(clamp(this.snapValue(target.x), -half, half));
-    const primaryZ = round2(clamp(this.snapValue(target.z), -half, half));
+    let primaryX = round2(clamp(this.snapValue(target.x), -half, half));
+    let primaryZ = round2(clamp(this.snapValue(target.z), -half, half));
+    // Segment-Rastung beim Ziehen (nur Einzelobjekt): ans Ende eines
+    // gleichartigen Segments einrasten, Drehung angleichen.
+    if (sel.kind === 'object' && this.dragStartPositions.size <= 1) {
+      const o = this.map.objects.find((v) => v.id === sel.id);
+      if (o) {
+        const anschluss = this.segmentSnap(o.type, target.x, target.z, o.id);
+        if (anschluss) {
+          primaryX = anschluss.x; primaryZ = anschluss.z;
+          o.ry = anschluss.ry;
+          const node = this.nodes.get(Editor.selKey(sel));
+          if (node) node.rotation.y = anschluss.ry;
+        }
+      }
+    }
     const dx = primaryX - this.dragPrimaryStart.x;
     const dz = primaryZ - this.dragPrimaryStart.z;
     const starts = this.dragStartPositions.size > 0
@@ -2387,6 +2694,13 @@ export class Editor implements EditorHost {
       if (this.undoStack.length > HISTORY_LIMIT) this.undoStack.shift();
       this.redoStack = [];
       this.autosave();
+      // Welt-UVs der Segmente an neuer Position neu berechnen
+      for (const start of this.dragStartPositions.values()) {
+        if (start.sel.kind === 'object') this.refreshNode('object', start.sel.id);
+      }
+      if (this.dragSelection?.kind === 'object' && this.dragStartPositions.size === 0) {
+        this.refreshNode('object', this.dragSelection.id);
+      }
       this.panels.refreshDynamic();
       this.updateSelectionVisuals();
     }
@@ -2421,6 +2735,8 @@ export class Editor implements EditorHost {
       this.select(null);
     } else if (this.pointerMode === 'drag-entity') {
       this.finalizeDrag();
+    } else if (this.pointerMode === 'sculpt') {
+      this.finalizeSculptStroke();
     }
     this.pointerMode = 'none';
     this.pointerMoved = false;
@@ -2466,6 +2782,7 @@ export class Editor implements EditorHost {
         const help = document.getElementById('help-overlay');
         if (help && !help.hidden) { help.hidden = true; break; }
         if (this.lineTool) this.cancelLineTool();
+        else if (this.sculptTool) this.stopSculptTool();
         else if (this.groundPaintTool) { this.groundPaintTool = null; this.panels.placementHint(null); this.updateModeStatus(); }
         else if (this.placement) this.cancelPlacement();
         else this.select(null);
@@ -2571,6 +2888,16 @@ export class Editor implements EditorHost {
       this.mouseGround = this.groundPointFromNdc(this.lastPointerNdc);
       this.updateDraftLine();
     }
+    if (this.sculptTool && this.lastPointerNdc) {
+      this.mouseGround = this.groundPointFromNdc(this.lastPointerNdc);
+      // Maus gedrückt halten = weiter stempeln (Berg wächst, Tal sinkt).
+      if (this.pointerMode === 'sculpt' && this.sculptStroke
+        && now - this.sculptStroke.lastStampAt > 110) {
+        this.sculptStamp(this.sculptStroke.lastX, this.sculptStroke.lastZ,
+          this.keys.has('shift'));
+      }
+      this.updateSculptRing();
+    }
     // Geist-Vorschau folgt dem Zeiger (auch bei Kamerafahrt).
     if (this.placement && this.ghost && this.lastPointerNdc) {
       const ground = this.groundPointFromNdc(this.lastPointerNdc);
@@ -2666,6 +2993,17 @@ export class Editor implements EditorHost {
       regionStats: () => regionStats(this.map).map((r) => ({
         name: r.name, objects: r.objects, npcs: r.npcs, portals: r.portals,
       })),
+      heightAt: (x: number, z: number) => this.terrainModel.heightAt(x, z),
+      sculptAt: (mode, x, z, radius = 28, strength = 0.6, targetHeight) => {
+        const previous = this.sculptTool;
+        this.sculptTool = {
+          mode, radius, strength,
+          targetHeight: targetHeight ?? null, groundAffected: false,
+        };
+        this.beginSculptStroke(new THREE.Vector3(x, 0, z), false);
+        this.finalizeSculptStroke();
+        this.sculptTool = previous;
+      },
     };
   }
 }
@@ -2693,6 +3031,8 @@ export async function startEditor(): Promise<void> {
     setDayPreview: () => undefined,
     dayPreviewHour: () => null,
     regionStats: () => [],
+    heightAt: () => 0,
+    sculptAt: () => undefined,
   };
   try {
     const editor = new Editor();

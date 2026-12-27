@@ -37,6 +37,7 @@ Der Vertrag zwischen Spiel, Editor und jeder weiteren KI. Maßgeblich ist der Co
 | `heightScale` | number | Maximale Hügelhöhe in Metern. `0` = flach (z. B. Dungeon). |
 | `texture` | string | Boden-Textur-Set, siehe `TEXTURE_SETS` in `catalog.ts` (z. B. `grass`, `dirt`, `stone`). |
 | `flatten` | optional `{x, z, r}[]` | Abflachungs-Zonen (Stadtplätze): Höhe wird im Radius `r` gegen 0 gezogen, damit Häuser eben stehen. |
+| `deltas` | optional `{cell, chunks[{cx, cz, v[289]}]}` | Terraforming (Editor-Pinsel): Höhen-Deltas in Metern über dem Noise-Terrain, sparse Grid (nur berührte 16×16-Zellen-Chunks, `cell` = Vertex-Abstand, große Welt 4 m), bilinear interpoliert. Wird vor Weg-Glättung/Flussbett addiert, Spiel=Editor identisch (`Terrain.deltaAt`). Alte Maps ohne Feld laden unverändert. |
 
 ### objects (MapObject)
 

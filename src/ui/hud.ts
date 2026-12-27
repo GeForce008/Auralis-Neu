@@ -1,4 +1,4 @@
-// Auralis Neu – UI (deutsch, v0.8.0): Hauptmenü, HUD mit Kompass,
+// Auralis Neu – UI (deutsch, v0.9.0): Hauptmenü, HUD mit Kompass,
 // Quest-Tracker klein links, Minimap, große Karte (M, Canvas),
 // Einstellungen im ESC-Menü, Questlog (J), Inventar, Ladebildschirm
 // mit Tipps, Perf-Overlay, Debug-Log, Dialog, Admin, Tag/Nacht + Wetter.
@@ -6,8 +6,11 @@
 
 import { logLines, onLog } from '../engine/log';
 import type { WetterArt, ZeitPreset } from '../engine/wetter';
+import {
+  benchmarkGesamt, benchmarkUrteil, type BenchmarkBericht,
+} from '../engine/benchmark';
 
-export const SPIEL_VERSION = '0.8.0';
+export const SPIEL_VERSION = '0.9.0';
 
 export interface GebietInfo {
   id: string;
@@ -67,6 +70,9 @@ export interface HudCallbacks {
   onZeitPreset: (preset: ZeitPreset) => void;
   onWetter: (wetter: WetterArt) => void;
   onEinstellungen: (e: Einstellungen) => void;
+  /** Benchmark aus dem Hauptmenü starten / laufenden Lauf abbrechen. */
+  onBenchmark: () => void;
+  onBenchmarkCancel: () => void;
 }
 
 const ZEIT_OPTIONEN: [ZeitPreset, string][] = [
@@ -169,6 +175,22 @@ export class Hud {
   private tippTimer: number | null = null; private tippIndex = 0;
   private errorBox!: HTMLElement;
   private minimap!: HTMLCanvasElement;
+  // Benchmark: Fortschritt während des Laufs + Ergebnis-Screen mit Log
+  private benchBox!: HTMLElement;
+  private benchLauf!: HTMLElement;
+  private benchTitel!: HTMLElement;
+  private benchPunkt!: HTMLElement;
+  private benchPhase!: HTMLElement;
+  private benchBar!: HTMLElement;
+  private benchFps!: HTMLElement;
+  private benchErgebnis!: HTMLElement;
+  private benchKopf!: HTMLElement;
+  private benchTabelle!: HTMLElement;
+  private benchSystem!: HTMLElement;
+  private benchLog!: HTMLTextAreaElement;
+  private benchKopiert!: HTMLElement;
+  private benchLogText = '';
+  benchmarkOpen = false;
   /** Platz für die Login-Box im Hauptmenü (wird von main.ts gefüllt). */
   menuLoginSlot!: HTMLElement;
 
@@ -395,6 +417,10 @@ export class Hud {
     play.onclick = () => this.cb.onPlay();
     const karteMenu = el('button', 'btn big', menuInhalt, '🗺 Karte & Reise (M)') as HTMLButtonElement;
     karteMenu.onclick = () => this.showGebiete(true);
+    const benchmarkMenu = el('button', 'btn big', menuInhalt, '📊 Benchmark') as HTMLButtonElement;
+    benchmarkMenu.title = 'Automatische Kamerafahrt durch 8 Messpunkte (ca. 40 Sekunden), ' +
+      'danach detaillierter Log zum Kopieren';
+    benchmarkMenu.onclick = () => this.cb.onBenchmark();
     const editor = el('a', 'btn big link', menuInhalt, '🛠 Editor öffnen') as HTMLAnchorElement;
     editor.href = 'editor.html';
     this.menuLoginSlot = el('div', 'menu-login-slot', menuInhalt);
@@ -496,6 +522,47 @@ export class Hud {
     this.loadProzent = el('span', 'load-prozent', ladeZeile, '0 %');
     this.loadTipp = el('div', 'lade-tipp', ladeInhalt, LADE_TIPPS[0]);
     this.errorBox = el('div', 'error-box hidden', r);
+
+    // Benchmark: Fortschrittsanzeige (während der Kamerafahrt, unten
+    // mittig, damit die Welt sichtbar bleibt) + großer Ergebnis-Screen.
+    this.benchBox = el('div', 'benchmark hidden', r);
+    this.benchLauf = el('div', 'bench-lauf', this.benchBox);
+    this.benchTitel = el('div', 'bench-titel', this.benchLauf, '📊 Benchmark läuft …');
+    this.benchPunkt = el('div', 'bench-punkt', this.benchLauf, '');
+    this.benchPhase = el('div', 'bench-phase', this.benchLauf, '');
+    const benchTrack = el('div', 'bench-track', this.benchLauf);
+    this.benchBar = el('div', 'bench-bar', benchTrack);
+    const benchZeile = el('div', 'bench-zeile', this.benchLauf);
+    this.benchFps = el('span', 'bench-fps', benchZeile, '');
+    const benchAbbrechen = el('button', 'btn small bench-abbrechen', benchZeile,
+      '✕ Abbrechen (ESC)') as HTMLButtonElement;
+    benchAbbrechen.onclick = () => this.cb.onBenchmarkCancel();
+
+    this.benchErgebnis = el('div', 'bench-ergebnis hidden', this.benchBox);
+    const benchKopfZeile = el('div', 'panel-kopf', this.benchErgebnis);
+    el('div', 'panel-title bench-ergebnis-titel', benchKopfZeile, '📊 Benchmark-Ergebnis');
+    el('span', 'panel-taste', benchKopfZeile, 'Log unten kopieren oder als .txt laden');
+    this.benchKopf = el('div', 'bench-kopf', this.benchErgebnis);
+    this.benchTabelle = el('div', 'bench-tabelle-wrap', this.benchErgebnis);
+    this.benchSystem = el('div', 'bench-system', this.benchErgebnis);
+    el('div', 'admin-label', this.benchErgebnis, 'Detaillierter Log (zum Arbeiten / Weitergeben):');
+    this.benchLog = document.createElement('textarea');
+    this.benchLog.className = 'bench-log';
+    this.benchLog.readOnly = true;
+    this.benchLog.spellcheck = false;
+    this.benchLog.setAttribute('aria-label', 'Benchmark-Log');
+    this.benchErgebnis.appendChild(this.benchLog);
+    const benchButtons = el('div', 'bench-buttons', this.benchErgebnis);
+    const kopieren = el('button', 'btn bench-kopieren', benchButtons,
+      '📋 Log kopieren') as HTMLButtonElement;
+    kopieren.onclick = () => { void this.benchmarkLogKopieren(); };
+    const herunterladen = el('button', 'btn', benchButtons,
+      '⬇ Log als .txt herunterladen') as HTMLButtonElement;
+    herunterladen.onclick = () => this.benchmarkLogHerunterladen();
+    const schliessen = el('button', 'btn', benchButtons,
+      'Schließen (Hauptmenü)') as HTMLButtonElement;
+    schliessen.onclick = () => this.hideBenchmark();
+    this.benchKopiert = el('div', 'bench-kopiert', this.benchErgebnis, '');
   }
 
   // ---------- Updates ----------
@@ -987,6 +1054,107 @@ export class Hud {
       window.clearInterval(this.tippTimer);
       this.tippTimer = null;
     }
+  }
+
+  // ---------- Benchmark ----------
+  /** Fortschritt während der Kamerafahrt (Welt bleibt sichtbar). */
+  showBenchmarkProgress(punktIndex: number, punkteGesamt: number, name: string,
+                        phase: string, fortschritt: number, fps: number): void {
+    this.benchmarkOpen = true;
+    this.benchBox.classList.remove('hidden');
+    this.benchBox.classList.remove('bench-fertig');
+    this.benchLauf.classList.remove('hidden');
+    this.benchErgebnis.classList.add('hidden');
+    this.benchPunkt.textContent = `Messpunkt ${punktIndex} von ${punkteGesamt}: ${name}`;
+    this.benchPhase.textContent = phase;
+    this.benchBar.style.width = `${Math.round(Math.min(1, Math.max(0, fortschritt)) * 100)}%`;
+    this.benchFps.textContent = fps > 0 ? `Gerade: ${Math.round(fps)} FPS` : '';
+  }
+
+  /** Großer Ergebnis-Screen: Tabelle + Systeminfo + kopierbarer Log. */
+  showBenchmarkResult(bericht: BenchmarkBericht): void {
+    this.benchmarkOpen = true;
+    this.benchLogText = bericht.log;
+    this.benchBox.classList.remove('hidden');
+    this.benchBox.classList.add('bench-fertig');
+    this.benchLauf.classList.add('hidden');
+    this.benchErgebnis.classList.remove('hidden');
+    const gesamt = benchmarkGesamt(bericht.ergebnisse);
+    const z1 = (n: number) => n.toFixed(1).replace('.', ',');
+    this.benchKopf.innerHTML =
+      `<b>${bericht.abgebrochen ? 'Abgebrochen – Teilergebnis' : 'Fertig'}:</b> ` +
+      `${bericht.ergebnisse.length} von ${bericht.punkteGesamt} Messpunkten · ` +
+      `FPS Ø gesamt <b>${z1(gesamt.fpsAvg)}</b> (${benchmarkUrteil(gesamt.fpsAvg)}) · ` +
+      `schlechtestes 1 % Low ${z1(gesamt.fpsLow1)} FPS · ` +
+      `Ladezeit ${bericht.ladezeitMs !== null ? `${z1(bericht.ladezeitMs / 1000)} s` : 'unbekannt'} · ` +
+      `Laufdauer ${z1(bericht.dauerS)} s<br>` +
+      `<span class="bench-kopf-hinweis">Position, Tageszeit und Wetter sind wieder ` +
+      `wie vorher – nichts wurde gespeichert.</span>`;
+    const zeilen = bericht.ergebnisse.map((e) => {
+      const klasse = e.fpsAvg >= 55 ? 'gut' : e.fpsAvg >= 40 ? 'ok' : e.fpsAvg >= 28 ? 'zaeh' : 'schlecht';
+      return `<tr class="${klasse}"><td>${e.name}</td>` +
+        `<td><b>${z1(e.fpsAvg)}</b></td><td>${z1(e.fpsMin)}</td><td>${z1(e.fpsLow1)}</td>` +
+        `<td>${z1(e.frameMsAvg)} ms</td><td>${Math.round(e.drawCallsAvg)} / ${Math.round(e.drawCallsMax)}</td>` +
+        `<td>${Math.round(e.dreieckeAvg / 1000)}k / ${Math.round(e.dreieckeMax / 1000)}k</td>` +
+        `<td>${e.texturen} · ${z1(e.vramMB)} MB</td></tr>`;
+    }).join('');
+    this.benchTabelle.innerHTML =
+      `<table class="bench-tabelle"><thead><tr><th>Messpunkt</th><th>FPS Ø</th>` +
+      `<th>FPS min</th><th>1 % Low</th><th>Framezeit Ø</th><th>Draw Calls Ø/max</th>` +
+      `<th>Dreiecke Ø/max</th><th>Texturen · VRAM ≈</th></tr></thead>` +
+      `<tbody>${zeilen || '<tr><td colspan="8">Keine Messpunkte abgeschlossen.</td></tr>'}</tbody></table>`;
+    const sys = bericht.system;
+    this.benchSystem.textContent =
+      `GPU: ${sys.gpu} · Fenster ${sys.fenster}, echte Pixel ${sys.zeichenflaeche} ` +
+      `(PixelRatio ${z1(sys.pixelRatio)}, volle Schärfe) · ` +
+      `CPU-Kerne: ${sys.cpuKerne ?? 'unbekannt'} · ` +
+      `RAM: ${sys.ramGB !== null ? `ca. ${sys.ramGB} GB` : 'nicht verfügbar'} · ` +
+      `Version ${bericht.version} · ${bericht.datum}`;
+    this.benchLog.value = bericht.log;
+    this.benchKopiert.textContent = '';
+  }
+
+  hideBenchmark(): void {
+    this.benchmarkOpen = false;
+    this.benchBox.classList.add('hidden');
+    this.benchBox.classList.remove('bench-fertig');
+  }
+
+  /** Log kopieren: Clipboard-API, Fallback Textarea markieren + execCommand. */
+  private async benchmarkLogKopieren(): Promise<void> {
+    const text = this.benchLogText || this.benchLog.value;
+    let ok = false;
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text);
+        ok = true;
+      }
+    } catch { ok = false; }
+    if (!ok) {
+      this.benchLog.focus();
+      this.benchLog.select();
+      try { ok = document.execCommand('copy'); } catch { ok = false; }
+    }
+    this.benchKopiert.textContent = ok
+      ? '✅ Log kopiert – einfach einfügen (Strg+V).'
+      : '⚠ Kopieren ging nicht automatisch – der Log oben ist markiert, bitte Strg+C drücken.';
+    this.toast(ok ? '📋 Benchmark-Log kopiert' : '⚠ Log bitte mit Strg+C kopieren');
+  }
+
+  /** Log als .txt herunterladen (Blob, kein Server). */
+  private benchmarkLogHerunterladen(): void {
+    const blob = new Blob([this.benchLogText || this.benchLog.value],
+      { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    const stempel = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
+    a.href = url;
+    a.download = `auralis-benchmark-${stempel}.txt`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 4000);
+    this.benchKopiert.textContent = '⬇ Log als .txt heruntergeladen.';
   }
   showError(text: string): void {
     this.errorBox.textContent = `⚠ Fehler: ${text}`;

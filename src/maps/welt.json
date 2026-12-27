@@ -172,7 +172,7 @@
    "x": 0,
    "z": -560,
    "r": 340,
-   "beschreibung": "Fischerhafen mit Stegen, Booten, Kran und Leuchtturm. Händler und Wache am Kai.",
+   "beschreibung": "Großer Hafen mit Kai, Galeonen, Kränen, Lagerhäusern, Salzpfannen und Leuchtturm. Möwen, Markt und Salzberge.",
    "art": "gebiet",
    "yaw": 3.1416
   }
@@ -9313,6 +9313,789 @@
    "z": -492.9,
    "ry": 1.721,
    "s": 1.241114091745827
+  },
+  {
+   "id": "v090-kai-1",
+   "type": "kai",
+   "x": -79,
+   "y": 0,
+   "z": -494,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "v090-kai-2",
+   "type": "kai",
+   "x": -79,
+   "y": 0,
+   "z": -506,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "v090-kai-3",
+   "type": "kai",
+   "x": -79,
+   "y": 0,
+   "z": -518,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "v090-kai-4",
+   "type": "kai",
+   "x": -79,
+   "y": 0,
+   "z": -530,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "v090-kai-5",
+   "type": "kai",
+   "x": -79,
+   "y": 0,
+   "z": -542,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "v090-kai-6",
+   "type": "kai",
+   "x": -79,
+   "y": 0,
+   "z": -554,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "v090-kai-7",
+   "type": "kai",
+   "x": -79,
+   "y": 0,
+   "z": -566,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "v090-kai-8",
+   "type": "kai",
+   "x": -79,
+   "y": 0,
+   "z": -578,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "v090-kai-9",
+   "type": "kai",
+   "x": -79,
+   "y": 0,
+   "z": -590,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "v090-kai-10",
+   "type": "kai",
+   "x": -79,
+   "y": 0,
+   "z": -602,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "v090-kai-11",
+   "type": "kai",
+   "x": -79,
+   "y": 0,
+   "z": -614,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "v090-kai-12",
+   "type": "kai",
+   "x": -79,
+   "y": 0,
+   "z": -626,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "v090-kai-13",
+   "type": "kai",
+   "x": -79,
+   "y": 0,
+   "z": -638,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "v090-galeone-14",
+   "type": "galeone",
+   "x": -99.5,
+   "y": -0.85,
+   "z": -518,
+   "ry": 0.04,
+   "s": 1.08
+  },
+  {
+   "id": "v090-gangway-15",
+   "type": "gangway",
+   "x": -88.8,
+   "y": 0,
+   "z": -518,
+   "ry": -1.571,
+   "s": 1
+  },
+  {
+   "id": "v090-galeone-16",
+   "type": "galeone",
+   "x": -100,
+   "y": -0.8,
+   "z": -662,
+   "ry": 3.1,
+   "s": 1.0
+  },
+  {
+   "id": "v090-galeone-17",
+   "type": "galeone",
+   "x": -105,
+   "y": -0.55,
+   "z": -590,
+   "ry": 0.32,
+   "s": 0.7
+  },
+  {
+   "id": "v090-boje-18",
+   "type": "boje",
+   "x": -112,
+   "y": -0.25,
+   "z": -505,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "v090-boje-19",
+   "type": "boje",
+   "x": -114,
+   "y": -0.25,
+   "z": -600,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "v090-boje-20",
+   "type": "boje",
+   "x": -108,
+   "y": -0.25,
+   "z": -668,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "v090-boje-21",
+   "type": "boje",
+   "x": -118,
+   "y": -0.25,
+   "z": -545,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "v090-kran-22",
+   "type": "kran",
+   "x": -72,
+   "y": 0,
+   "z": -554,
+   "ry": -1.571,
+   "s": 1
+  },
+  {
+   "id": "v090-kran-23",
+   "type": "kran",
+   "x": -72,
+   "y": 0,
+   "z": -614,
+   "ry": -1.5,
+   "s": 1
+  },
+  {
+   "id": "v090-wellenbrecher-24",
+   "type": "wellenbrecher",
+   "x": -118,
+   "y": 0,
+   "z": -724,
+   "ry": 0.6,
+   "s": 1.05
+  },
+  {
+   "id": "v090-wellenbrecher-25",
+   "type": "wellenbrecher",
+   "x": -104,
+   "y": 0,
+   "z": -736,
+   "ry": 0.9,
+   "s": 1.05
+  },
+  {
+   "id": "v090-wellenbrecher-26",
+   "type": "wellenbrecher",
+   "x": -88,
+   "y": 0,
+   "z": -742,
+   "ry": 1.2,
+   "s": 1.0
+  },
+  {
+   "id": "v090-wellenbrecher-27",
+   "type": "wellenbrecher",
+   "x": -120,
+   "y": 0,
+   "z": -404,
+   "ry": 1.2,
+   "s": 1.05
+  },
+  {
+   "id": "v090-wellenbrecher-28",
+   "type": "wellenbrecher",
+   "x": -104,
+   "y": 0,
+   "z": -392,
+   "ry": 0.9,
+   "s": 1.0
+  },
+  {
+   "id": "v090-lagerhaus-29",
+   "type": "lagerhaus",
+   "x": -16,
+   "y": 0,
+   "z": -486,
+   "ry": -1.571,
+   "s": 1
+  },
+  {
+   "id": "v090-lagerhaus-30",
+   "type": "lagerhaus",
+   "x": 30,
+   "y": 0,
+   "z": -630,
+   "ry": -0.85,
+   "s": 1
+  },
+  {
+   "id": "v090-lagerhaus-31",
+   "type": "lagerhaus",
+   "x": 56,
+   "y": 0,
+   "z": -560,
+   "ry": -1.571,
+   "s": 1
+  },
+  {
+   "id": "v090-salzpfanne-32",
+   "type": "salzpfanne",
+   "x": 76,
+   "y": 0,
+   "z": -524,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "v090-salzpfanne-33",
+   "type": "salzpfanne",
+   "x": 76,
+   "y": 0,
+   "z": -536,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "v090-salzpfanne-34",
+   "type": "salzpfanne",
+   "x": 76,
+   "y": 0,
+   "z": -586,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "v090-salzpfanne-35",
+   "type": "salzpfanne",
+   "x": 76,
+   "y": 0,
+   "z": -598,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "v090-salzpfanne-36",
+   "type": "salzpfanne",
+   "x": 92,
+   "y": 0,
+   "z": -524,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "v090-salzpfanne-37",
+   "type": "salzpfanne",
+   "x": 92,
+   "y": 0,
+   "z": -536,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "v090-salzpfanne-38",
+   "type": "salzpfanne",
+   "x": 92,
+   "y": 0,
+   "z": -586,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "v090-salzpfanne-39",
+   "type": "salzpfanne",
+   "x": 92,
+   "y": 0,
+   "z": -598,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "v090-salzpfanne-40",
+   "type": "salzpfanne",
+   "x": 108,
+   "y": 0,
+   "z": -561,
+   "ry": 0.12,
+   "s": 1
+  },
+  {
+   "id": "v090-salzberg-41",
+   "type": "salzberg",
+   "x": -63,
+   "y": 0,
+   "z": -498,
+   "ry": -0.63,
+   "s": 1.1
+  },
+  {
+   "id": "v090-salzberg-42",
+   "type": "salzberg",
+   "x": -61,
+   "y": 0,
+   "z": -624,
+   "ry": -0.61,
+   "s": 1.25
+  },
+  {
+   "id": "v090-salzberg-43",
+   "type": "salzberg",
+   "x": 42,
+   "y": 0,
+   "z": -536,
+   "ry": 0.42,
+   "s": 1.0
+  },
+  {
+   "id": "v090-salzberg-44",
+   "type": "salzberg",
+   "x": 46,
+   "y": 0,
+   "z": -598,
+   "ry": 0.46,
+   "s": 1.15
+  },
+  {
+   "id": "v090-salzberg-45",
+   "type": "salzberg",
+   "x": 66,
+   "y": 0,
+   "z": -574,
+   "ry": 0.66,
+   "s": 0.9
+  },
+  {
+   "id": "v090-marktstand-46",
+   "type": "marktstand",
+   "x": -57,
+   "y": 0,
+   "z": -530,
+   "ry": 1.571,
+   "s": 1
+  },
+  {
+   "id": "v090-marktstand-47",
+   "type": "marktstand",
+   "x": -57,
+   "y": 0,
+   "z": -592,
+   "ry": 1.571,
+   "s": 1
+  },
+  {
+   "id": "v090-marktstand-gross-48",
+   "type": "marktstand-gross",
+   "x": -55,
+   "y": 0,
+   "z": -562,
+   "ry": 1.571,
+   "s": 1
+  },
+  {
+   "id": "v090-warenstapel-49",
+   "type": "warenstapel",
+   "x": -68,
+   "y": 0,
+   "z": -506,
+   "ry": 0.3,
+   "s": 1
+  },
+  {
+   "id": "v090-warenstapel-50",
+   "type": "warenstapel",
+   "x": -68,
+   "y": 0,
+   "z": -566,
+   "ry": -0.2,
+   "s": 1
+  },
+  {
+   "id": "v090-warenstapel-51",
+   "type": "warenstapel",
+   "x": -68,
+   "y": 0,
+   "z": -602,
+   "ry": 0.8,
+   "s": 1
+  },
+  {
+   "id": "v090-warenstapel-52",
+   "type": "warenstapel",
+   "x": -58,
+   "y": 0,
+   "z": -620,
+   "ry": 0.1,
+   "s": 1
+  },
+  {
+   "id": "v090-warenstapel-53",
+   "type": "warenstapel",
+   "x": -24,
+   "y": 0,
+   "z": -498,
+   "ry": 0.5,
+   "s": 1
+  },
+  {
+   "id": "v090-warenstapel-54",
+   "type": "warenstapel",
+   "x": 38,
+   "y": 0,
+   "z": -618,
+   "ry": -0.4,
+   "s": 1
+  },
+  {
+   "id": "v090-warenstapel-55",
+   "type": "warenstapel",
+   "x": -48,
+   "y": 0,
+   "z": -532,
+   "ry": 0.9,
+   "s": 1
+  },
+  {
+   "id": "v090-warenstapel-56",
+   "type": "warenstapel",
+   "x": 12,
+   "y": 0,
+   "z": -26,
+   "ry": 0.4,
+   "s": 1
+  },
+  {
+   "id": "v090-fischgestell-57",
+   "type": "fischgestell",
+   "x": -66,
+   "y": 0,
+   "z": -520,
+   "ry": 1.471,
+   "s": 1
+  },
+  {
+   "id": "v090-fischgestell-58",
+   "type": "fischgestell",
+   "x": -66,
+   "y": 0,
+   "z": -582,
+   "ry": 1.471,
+   "s": 1
+  },
+  {
+   "id": "v090-fischgestell-59",
+   "type": "fischgestell",
+   "x": -64,
+   "y": 0,
+   "z": -640,
+   "ry": 1.6,
+   "s": 1
+  },
+  {
+   "id": "v090-fischgestell-60",
+   "type": "fischgestell",
+   "x": 36,
+   "y": 0,
+   "z": -380,
+   "ry": 0.4,
+   "s": 1
+  },
+  {
+   "id": "v090-lampe-61",
+   "type": "lampe",
+   "x": -66,
+   "y": 0,
+   "z": -500,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "v090-lampe-62",
+   "type": "lampe",
+   "x": -66,
+   "y": 0,
+   "z": -524,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "v090-lampe-63",
+   "type": "lampe",
+   "x": -66,
+   "y": 0,
+   "z": -572,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "v090-lampe-64",
+   "type": "lampe",
+   "x": -66,
+   "y": 0,
+   "z": -596,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "v090-lampe-65",
+   "type": "lampe",
+   "x": -66,
+   "y": 0,
+   "z": -620,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "v090-wimpelkette-66",
+   "type": "wimpelkette",
+   "x": -62,
+   "y": 0,
+   "z": -548,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "v090-wimpelkette-67",
+   "type": "wimpelkette",
+   "x": -62,
+   "y": 0,
+   "z": -576,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "v090-wimpelkette-68",
+   "type": "wimpelkette",
+   "x": 0,
+   "y": 0,
+   "z": -8,
+   "ry": 0.3,
+   "s": 1
+  },
+  {
+   "id": "v090-wimpelkette-69",
+   "type": "wimpelkette",
+   "x": -6,
+   "y": 0,
+   "z": 18,
+   "ry": 1.2,
+   "s": 1
+  },
+  {
+   "id": "v090-wimpelkette-70",
+   "type": "wimpelkette",
+   "x": -45,
+   "y": 0,
+   "z": -532,
+   "ry": 0.2,
+   "s": 1
+  },
+  {
+   "id": "v090-wimpelkette-71",
+   "type": "wimpelkette",
+   "x": -252,
+   "y": 0,
+   "z": 182,
+   "ry": 0.5,
+   "s": 1
+  },
+  {
+   "id": "v090-wimpelkette-72",
+   "type": "wimpelkette",
+   "x": 0,
+   "y": 0,
+   "z": 612,
+   "ry": -0.3,
+   "s": 1
+  },
+  {
+   "id": "v090-fahnenmast-73",
+   "type": "fahnenmast",
+   "x": -50,
+   "y": 0,
+   "z": -548,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "v090-fahnenmast-74",
+   "type": "fahnenmast",
+   "x": 6,
+   "y": 0,
+   "z": -22,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "v090-fahnenmast-75",
+   "type": "fahnenmast",
+   "x": -246,
+   "y": 0,
+   "z": 190,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "v090-fahnenmast-76",
+   "type": "fahnenmast",
+   "x": -116,
+   "y": 0,
+   "z": -700,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "v090-fahnenmast-77",
+   "type": "fahnenmast",
+   "x": 66,
+   "y": 0,
+   "z": -548,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "v090-lagerfeuer-78",
+   "type": "lagerfeuer",
+   "x": 24,
+   "y": 0,
+   "z": -368,
+   "ry": 0.48,
+   "s": 1
+  },
+  {
+   "id": "v090-lagerfeuer-79",
+   "type": "lagerfeuer",
+   "x": -70,
+   "y": 0,
+   "z": -668,
+   "ry": -1.4000000000000001,
+   "s": 1
+  },
+  {
+   "id": "v090-lagerfeuer-80",
+   "type": "lagerfeuer",
+   "x": 96,
+   "y": 0,
+   "z": 676,
+   "ry": 1.92,
+   "s": 1
+  },
+  {
+   "id": "v090-lagerfeuer-81",
+   "type": "lagerfeuer",
+   "x": -238,
+   "y": 0,
+   "z": 158,
+   "ry": -4.76,
+   "s": 1
+  },
+  {
+   "id": "v090-lagerfeuer-82",
+   "type": "lagerfeuer",
+   "x": -36,
+   "y": 0,
+   "z": -648,
+   "ry": -0.72,
+   "s": 1
+  },
+  {
+   "id": "v090-lagerfeuer-83",
+   "type": "lagerfeuer",
+   "x": -88,
+   "y": 0,
+   "z": 700,
+   "ry": -1.76,
+   "s": 1
+  },
+  {
+   "id": "v090-zelt-84",
+   "type": "zelt",
+   "x": 27.5,
+   "y": 0,
+   "z": -365,
+   "ry": 2.4,
+   "s": 1
+  },
+  {
+   "id": "v090-zelt-85",
+   "type": "zelt",
+   "x": -73,
+   "y": 0,
+   "z": -665,
+   "ry": 0.8,
+   "s": 1
+  },
+  {
+   "id": "v090-zelt-86",
+   "type": "zelt",
+   "x": 99,
+   "y": 0,
+   "z": 673,
+   "ry": -1.9,
+   "s": 1
+  },
+  {
+   "id": "v090-marktstand-87",
+   "type": "marktstand",
+   "x": -244,
+   "y": 0,
+   "z": 176,
+   "ry": -0.6,
+   "s": 1
   }
  ],
  "npcs": [
@@ -9895,6 +10678,816 @@
    "ry": 1,
    "level": 5,
    "patrol": 12
+  },
+  {
+   "id": "v090-npc-1",
+   "kind": "haendler",
+   "name": "Hafenarbeiter Jost",
+   "x": -78,
+   "z": -506,
+   "ry": 0,
+   "level": 3,
+   "patrol": 16
+  },
+  {
+   "id": "v090-npc-2",
+   "kind": "haendler",
+   "name": "Hafenarbeiter Piet",
+   "x": -78,
+   "z": -530,
+   "ry": 0,
+   "level": 3,
+   "patrol": 16
+  },
+  {
+   "id": "v090-npc-3",
+   "kind": "haendler",
+   "name": "Hafenarbeiter Enno",
+   "x": -78,
+   "z": -554,
+   "ry": 0,
+   "level": 3,
+   "patrol": 16
+  },
+  {
+   "id": "v090-npc-4",
+   "kind": "haendler",
+   "name": "Hafenarbeiter Tjark",
+   "x": -78,
+   "z": -578,
+   "ry": 0,
+   "level": 3,
+   "patrol": 16
+  },
+  {
+   "id": "v090-npc-5",
+   "kind": "haendler",
+   "name": "Hafenarbeiter Ole",
+   "x": -78,
+   "z": -602,
+   "ry": 0,
+   "level": 3,
+   "patrol": 16
+  },
+  {
+   "id": "v090-npc-6",
+   "kind": "haendler",
+   "name": "Hafenarbeiter Fiete",
+   "x": -78,
+   "z": -626,
+   "ry": 0,
+   "level": 3,
+   "patrol": 16
+  },
+  {
+   "id": "v090-npc-7",
+   "kind": "haendler",
+   "name": "Träger Hinnerk",
+   "x": -70,
+   "z": -518,
+   "ry": 0,
+   "level": 3,
+   "patrol": 10
+  },
+  {
+   "id": "v090-npc-8",
+   "kind": "haendler",
+   "name": "Träger Stine",
+   "x": -70,
+   "z": -590,
+   "ry": 0,
+   "level": 3,
+   "patrol": 10
+  },
+  {
+   "id": "v090-npc-9",
+   "kind": "haendler",
+   "name": "Matrose Jan",
+   "x": -99.5,
+   "z": -512,
+   "ry": 0.5,
+   "level": 4,
+   "patrol": 3
+  },
+  {
+   "id": "v090-npc-10",
+   "kind": "haendler",
+   "name": "Matrose Klaas",
+   "x": -98,
+   "z": -524,
+   "ry": -0.8,
+   "level": 4,
+   "patrol": 3
+  },
+  {
+   "id": "v090-npc-11",
+   "kind": "haendler",
+   "name": "Matrosin Wiebke",
+   "x": -101,
+   "z": -518,
+   "ry": 1.6,
+   "level": 4,
+   "patrol": 3
+  },
+  {
+   "id": "v090-npc-12",
+   "kind": "haendler",
+   "name": "Fischer Arne",
+   "x": -95,
+   "z": -500,
+   "ry": -1.571,
+   "level": 3,
+   "patrol": 0
+  },
+  {
+   "id": "v090-npc-13",
+   "kind": "haendler",
+   "name": "Fischer Bo",
+   "x": -95,
+   "z": -560,
+   "ry": -1.571,
+   "level": 3,
+   "patrol": 0
+  },
+  {
+   "id": "v090-npc-14",
+   "kind": "haendler",
+   "name": "Fischer Ebbe",
+   "x": -95,
+   "z": -620,
+   "ry": -1.571,
+   "level": 3,
+   "patrol": 0
+  },
+  {
+   "id": "v090-npc-15",
+   "kind": "haendler",
+   "name": "Fischerin Gesa",
+   "x": -84,
+   "z": -668,
+   "ry": -1.571,
+   "level": 3,
+   "patrol": 0
+  },
+  {
+   "id": "v090-npc-16",
+   "kind": "haendler",
+   "name": "Salzarbeiter Harm",
+   "x": 80,
+   "z": -524,
+   "ry": 1.571,
+   "level": 3,
+   "patrol": 5
+  },
+  {
+   "id": "v090-npc-17",
+   "kind": "haendler",
+   "name": "Salzarbeiterin Antje",
+   "x": 92,
+   "z": -536,
+   "ry": 1.571,
+   "level": 3,
+   "patrol": 5
+  },
+  {
+   "id": "v090-npc-18",
+   "kind": "haendler",
+   "name": "Salzarbeiter Lüder",
+   "x": 80,
+   "z": -586,
+   "ry": 1.571,
+   "level": 3,
+   "patrol": 5
+  },
+  {
+   "id": "v090-npc-19",
+   "kind": "haendler",
+   "name": "Salzarbeiterin Frauke",
+   "x": 92,
+   "z": -598,
+   "ry": 1.571,
+   "level": 3,
+   "patrol": 5
+  },
+  {
+   "id": "v090-npc-20",
+   "kind": "haendler",
+   "name": "Salzsieder Cord",
+   "x": 64,
+   "z": -560,
+   "ry": -1.2,
+   "level": 4,
+   "patrol": 6
+  },
+  {
+   "id": "v090-npc-21",
+   "kind": "haendler",
+   "name": "Salzsiederin Metta",
+   "x": 48,
+   "z": -592,
+   "ry": 0.6,
+   "level": 4,
+   "patrol": 6
+  },
+  {
+   "id": "v090-npc-22",
+   "kind": "haendler",
+   "name": "Marktfrau Tale",
+   "x": -55,
+   "z": -534,
+   "ry": 1.571,
+   "level": 3,
+   "patrol": 2
+  },
+  {
+   "id": "v090-npc-23",
+   "kind": "haendler",
+   "name": "Marktfrau Imke",
+   "x": -55,
+   "z": -588,
+   "ry": 1.571,
+   "level": 3,
+   "patrol": 2
+  },
+  {
+   "id": "v090-npc-24",
+   "kind": "haendler",
+   "name": "Bürger Tamme",
+   "x": -46,
+   "z": -542,
+   "ry": 0.4,
+   "level": 2,
+   "patrol": 10
+  },
+  {
+   "id": "v090-npc-25",
+   "kind": "haendler",
+   "name": "Bürgerin Rieke",
+   "x": -40,
+   "z": -578,
+   "ry": -0.6,
+   "level": 2,
+   "patrol": 10
+  },
+  {
+   "id": "v090-npc-26",
+   "kind": "haendler",
+   "name": "Bürger Folkert",
+   "x": -52,
+   "z": -606,
+   "ry": 1.1,
+   "level": 2,
+   "patrol": 9
+  },
+  {
+   "id": "v090-npc-27",
+   "kind": "questgeber",
+   "name": "Kind Neele",
+   "x": -44,
+   "z": -566,
+   "ry": 0,
+   "level": 1,
+   "patrol": 12
+  },
+  {
+   "id": "v090-npc-28",
+   "kind": "wache",
+   "name": "Kaiwache Dierk",
+   "x": -74,
+   "z": -560,
+   "ry": 0,
+   "level": 6,
+   "patrol": 18
+  },
+  {
+   "id": "v090-npc-29",
+   "kind": "haendler",
+   "name": "Bürger Alwin",
+   "x": 4,
+   "z": -12,
+   "ry": 0,
+   "level": 2,
+   "patrol": 10
+  },
+  {
+   "id": "v090-npc-30",
+   "kind": "haendler",
+   "name": "Bürgerin Edda",
+   "x": -8,
+   "z": 6,
+   "ry": 0,
+   "level": 2,
+   "patrol": 10
+  },
+  {
+   "id": "v090-npc-31",
+   "kind": "haendler",
+   "name": "Bürger Goswin",
+   "x": 10,
+   "z": 14,
+   "ry": 0,
+   "level": 2,
+   "patrol": 10
+  },
+  {
+   "id": "v090-npc-32",
+   "kind": "haendler",
+   "name": "Bürgerin Hilde",
+   "x": -14,
+   "z": -2,
+   "ry": 0,
+   "level": 2,
+   "patrol": 10
+  },
+  {
+   "id": "v090-npc-33",
+   "kind": "haendler",
+   "name": "Marktfrau Jette",
+   "x": -16,
+   "z": -18,
+   "ry": 0.8,
+   "level": 3,
+   "patrol": 4
+  },
+  {
+   "id": "v090-npc-34",
+   "kind": "questgeber",
+   "name": "Mädchen Lotta",
+   "x": 6,
+   "z": 24,
+   "ry": 0,
+   "level": 1,
+   "patrol": 11
+  },
+  {
+   "id": "v090-npc-35",
+   "kind": "questgeber",
+   "name": "Kind Benno",
+   "x": -4,
+   "z": 34,
+   "ry": 0,
+   "level": 1,
+   "patrol": 11
+  },
+  {
+   "id": "v090-npc-36",
+   "kind": "wache",
+   "name": "Stadtwache Rurik",
+   "x": 0,
+   "z": -40,
+   "ry": 0,
+   "level": 6,
+   "patrol": 12
+  },
+  {
+   "id": "v090-npc-37",
+   "kind": "haendler",
+   "name": "Schmiedgeselle Ivo",
+   "x": 24,
+   "z": 10,
+   "ry": -2.0,
+   "level": 3,
+   "patrol": 3
+  },
+  {
+   "id": "v090-npc-38",
+   "kind": "questgeber",
+   "name": "Bäuerin Wilma",
+   "x": -10,
+   "z": -20,
+   "ry": 0.5,
+   "level": 3,
+   "patrol": 6
+  },
+  {
+   "id": "v090-npc-39",
+   "kind": "questgeber",
+   "name": "Jäger Falk",
+   "x": -20,
+   "z": 640,
+   "ry": 0.4,
+   "level": 5,
+   "patrol": 12
+  },
+  {
+   "id": "v090-npc-40",
+   "kind": "haendler",
+   "name": "Jägerin Sanna",
+   "x": 30,
+   "z": 660,
+   "ry": -0.7,
+   "level": 5,
+   "patrol": 12
+  },
+  {
+   "id": "v090-npc-41",
+   "kind": "questgeber",
+   "name": "Förster Hagen",
+   "x": 12,
+   "z": 560,
+   "ry": 0,
+   "level": 5,
+   "patrol": 10
+  },
+  {
+   "id": "v090-npc-42",
+   "kind": "haendler",
+   "name": "Holzfäller Bodo",
+   "x": -34,
+   "z": 580,
+   "ry": 1.2,
+   "level": 4,
+   "patrol": 8
+  },
+  {
+   "id": "v090-npc-43",
+   "kind": "haendler",
+   "name": "Bauer Hinrich",
+   "x": -240,
+   "z": 170,
+   "ry": 0.3,
+   "level": 3,
+   "patrol": 9
+  },
+  {
+   "id": "v090-npc-44",
+   "kind": "haendler",
+   "name": "Bauer Detlef",
+   "x": -262,
+   "z": 196,
+   "ry": -0.5,
+   "level": 3,
+   "patrol": 9
+  },
+  {
+   "id": "v090-npc-45",
+   "kind": "questgeber",
+   "name": "Bäuerin Gesine",
+   "x": -252,
+   "z": 186,
+   "ry": 0,
+   "level": 3,
+   "patrol": 7
+  },
+  {
+   "id": "v090-npc-46",
+   "kind": "questgeber",
+   "name": "Kind Mats",
+   "x": -248,
+   "z": 178,
+   "ry": 0,
+   "level": 1,
+   "patrol": 10
+  },
+  {
+   "id": "v090-npc-47",
+   "kind": "tier",
+   "name": "Reh",
+   "x": -45,
+   "z": 630,
+   "ry": -1.3499999999999999,
+   "level": 1,
+   "patrol": 13
+  },
+  {
+   "id": "v090-npc-48",
+   "kind": "tier",
+   "name": "Reh",
+   "x": 55,
+   "z": 575,
+   "ry": 1.65,
+   "level": 1,
+   "patrol": 13
+  },
+  {
+   "id": "v090-npc-49",
+   "kind": "tier",
+   "name": "Reh",
+   "x": -70,
+   "z": 545,
+   "ry": -2.1,
+   "level": 1,
+   "patrol": 13
+  },
+  {
+   "id": "v090-npc-50",
+   "kind": "tier",
+   "name": "Reh",
+   "x": 85,
+   "z": 610,
+   "ry": 2.55,
+   "level": 1,
+   "patrol": 13
+  },
+  {
+   "id": "v090-npc-51",
+   "kind": "tier",
+   "name": "Reh",
+   "x": -100,
+   "z": 600,
+   "ry": -3.0,
+   "level": 1,
+   "patrol": 13
+  },
+  {
+   "id": "v090-npc-52",
+   "kind": "tier",
+   "name": "Hirsch",
+   "x": -80,
+   "z": 615,
+   "ry": 0.6,
+   "level": 2,
+   "patrol": 15
+  },
+  {
+   "id": "v090-npc-53",
+   "kind": "tier",
+   "name": "Hirsch",
+   "x": 65,
+   "z": 530,
+   "ry": 0.6,
+   "level": 2,
+   "patrol": 15
+  },
+  {
+   "id": "v090-npc-54",
+   "kind": "tier",
+   "name": "Schaf",
+   "x": -58,
+   "z": 26,
+   "ry": 0,
+   "level": 1,
+   "patrol": 8
+  },
+  {
+   "id": "v090-npc-55",
+   "kind": "tier",
+   "name": "Schaf",
+   "x": -64,
+   "z": 38,
+   "ry": 0,
+   "level": 1,
+   "patrol": 8
+  },
+  {
+   "id": "v090-npc-56",
+   "kind": "tier",
+   "name": "Schaf",
+   "x": -52,
+   "z": 18,
+   "ry": 0,
+   "level": 1,
+   "patrol": 8
+  },
+  {
+   "id": "v090-npc-57",
+   "kind": "tier",
+   "name": "Schaf",
+   "x": -238,
+   "z": 146,
+   "ry": 0,
+   "level": 1,
+   "patrol": 8
+  },
+  {
+   "id": "v090-npc-58",
+   "kind": "tier",
+   "name": "Schaf",
+   "x": -228,
+   "z": 152,
+   "ry": 0,
+   "level": 1,
+   "patrol": 8
+  },
+  {
+   "id": "v090-npc-59",
+   "kind": "tier",
+   "name": "Schaf",
+   "x": 88,
+   "z": -44,
+   "ry": 0,
+   "level": 1,
+   "patrol": 8
+  },
+  {
+   "id": "v090-npc-60",
+   "kind": "tier",
+   "name": "Ziege",
+   "x": -256,
+   "z": 158,
+   "ry": 0,
+   "level": 1,
+   "patrol": 9
+  },
+  {
+   "id": "v090-npc-61",
+   "kind": "tier",
+   "name": "Ziege",
+   "x": -268,
+   "z": 172,
+   "ry": 0,
+   "level": 1,
+   "patrol": 9
+  },
+  {
+   "id": "v090-npc-62",
+   "kind": "tier",
+   "name": "Ziege",
+   "x": 136,
+   "z": -446,
+   "ry": 0,
+   "level": 1,
+   "patrol": 9
+  },
+  {
+   "id": "v090-npc-63",
+   "kind": "tier",
+   "name": "Ziege",
+   "x": -144,
+   "z": 642,
+   "ry": 0,
+   "level": 1,
+   "patrol": 9
+  },
+  {
+   "id": "v090-npc-64",
+   "kind": "tier",
+   "name": "Huhn",
+   "x": -24,
+   "z": 10,
+   "ry": 0,
+   "level": 1,
+   "patrol": 5
+  },
+  {
+   "id": "v090-npc-65",
+   "kind": "tier",
+   "name": "Huhn",
+   "x": 14,
+   "z": -16,
+   "ry": 0,
+   "level": 1,
+   "patrol": 5
+  },
+  {
+   "id": "v090-npc-66",
+   "kind": "tier",
+   "name": "Huhn",
+   "x": -52,
+   "z": -570,
+   "ry": 0,
+   "level": 1,
+   "patrol": 5
+  },
+  {
+   "id": "v090-npc-67",
+   "kind": "tier",
+   "name": "Huhn",
+   "x": -250,
+   "z": 182,
+   "ry": 0,
+   "level": 1,
+   "patrol": 5
+  },
+  {
+   "id": "v090-npc-68",
+   "kind": "tier",
+   "name": "Huhn",
+   "x": 6,
+   "z": 618,
+   "ry": 0,
+   "level": 1,
+   "patrol": 5
+  },
+  {
+   "id": "v090-npc-69",
+   "kind": "tier",
+   "name": "Hase",
+   "x": 24,
+   "z": 596,
+   "ry": 0,
+   "level": 1,
+   "patrol": 9
+  },
+  {
+   "id": "v090-npc-70",
+   "kind": "tier",
+   "name": "Hase",
+   "x": -30,
+   "z": 520,
+   "ry": 0,
+   "level": 1,
+   "patrol": 9
+  },
+  {
+   "id": "v090-npc-71",
+   "kind": "tier",
+   "name": "Hase",
+   "x": 120,
+   "z": 180,
+   "ry": 0,
+   "level": 1,
+   "patrol": 9
+  },
+  {
+   "id": "v090-npc-72",
+   "kind": "tier",
+   "name": "Fuchs",
+   "x": -90,
+   "z": 690,
+   "ry": 0,
+   "level": 1,
+   "patrol": 14
+  },
+  {
+   "id": "v090-npc-73",
+   "kind": "tier",
+   "name": "Möwe",
+   "x": -84,
+   "z": -545,
+   "ry": 0,
+   "level": 1,
+   "patrol": 16
+  },
+  {
+   "id": "v090-npc-74",
+   "kind": "tier",
+   "name": "Möwe",
+   "x": -86,
+   "z": -615,
+   "ry": 0,
+   "level": 1,
+   "patrol": 16
+  },
+  {
+   "id": "v090-npc-75",
+   "kind": "tier",
+   "name": "Möwe",
+   "x": -110,
+   "z": -690,
+   "ry": 0,
+   "level": 1,
+   "patrol": 16
+  },
+  {
+   "id": "v090-npc-76",
+   "kind": "tier",
+   "name": "Stadtkatze",
+   "x": -36,
+   "z": -540,
+   "ry": 0,
+   "level": 1,
+   "patrol": 8
+  },
+  {
+   "id": "v090-npc-77",
+   "kind": "tier",
+   "name": "Hofhund",
+   "x": 18,
+   "z": 22,
+   "ry": 0,
+   "level": 1,
+   "patrol": 9
+  },
+  {
+   "id": "v090-npc-78",
+   "kind": "tier",
+   "name": "Wildschwein",
+   "x": -96,
+   "z": 652,
+   "ry": 0,
+   "level": 2,
+   "patrol": 12
+  },
+  {
+   "id": "v090-npc-79",
+   "kind": "tier",
+   "name": "Wildschwein",
+   "x": 110,
+   "z": 636,
+   "ry": 0,
+   "level": 2,
+   "patrol": 12
+  },
+  {
+   "id": "v090-npc-80",
+   "kind": "tier",
+   "name": "Pferd",
+   "x": -30,
+   "z": 44,
+   "ry": 0.8,
+   "level": 2,
+   "patrol": 4
+  },
+  {
+   "id": "v090-npc-81",
+   "kind": "tier",
+   "name": "Pferd",
+   "x": -236,
+   "z": 204,
+   "ry": -0.4,
+   "level": 2,
+   "patrol": 4
   }
  ],
  "portals": [

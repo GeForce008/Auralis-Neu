@@ -3,7 +3,7 @@
 // die eigentliche Logik liegt im Editor (EditorHost).
 
 import type { GameMap, GroundPaint, MapNpc, MapObject, MapPath, MapPortal, MapRiver } from '../world/mapformat';
-import type { Catalog, GebietInfo, Selection, SnapMode } from './types';
+import type { Catalog, GebietInfo, SculptSettings, Selection, SnapMode } from './types';
 import {
   drawMinimapBase, drawMinimapOverlay, minimapToWorld, regionStats, topObjectTypes,
   type ValidationIssue,
@@ -43,6 +43,11 @@ export interface EditorHost {
   startSpawnPlacement(): void;
   startLineTool(kind: 'path' | 'river'): void;
   startGroundPaint(kind: GroundPaint['kind'], r: number): void;
+  /** Terraforming-Pinsel aktivieren / Regler live übernehmen. */
+  startSculpt(settings: SculptSettings): void;
+  updateSculpt(settings: SculptSettings): void;
+  /** Höhe unter der Maus oder null (Zielhöhe übernehmen). */
+  mouseHeight(): number | null;
   updatePath(id: string, patch: Partial<MapPath>): void;
   updateRiver(id: string, patch: Partial<MapRiver>): void;
   shiftRiverWater(id: string, delta: number): void;
@@ -494,6 +499,40 @@ export class Panels {
     const tab = el('tab-landscape');
     tab.innerHTML = `
       <div class="landscape-tools">
+        <h3>⛰ Terraforming</h3>
+        <div class="btn-row" id="sculpt-modes">
+          <button class="btn" data-sculpt="heben">⬆ Heben</button>
+          <button class="btn" data-sculpt="senken">⬇ Senken</button>
+          <button class="btn" data-sculpt="glaetten">〰 Glätten</button>
+        </div>
+        <div class="btn-row">
+          <button class="btn" data-sculpt="einebnen">▬ Einebnen</button>
+          <button class="btn" data-sculpt="berg">🏔 Berg</button>
+          <button class="btn" data-sculpt="tal">🕳 Tal</button>
+        </div>
+        <p class="hint">Pinsel wählen, dann in der Welt <b>ziehen = malen</b> (Halten verstärkt,
+        <b>Shift</b> kehrt Heben/Senken um, <b>ESC</b> = fertig). Objekte, Wege und Fluss
+        folgen der neuen Höhe automatisch; steile Hänge werden felsig.</p>
+        <div class="btn-row">
+          <label style="flex:1">Radius <span id="sculpt-radius-wert">28 m</span>
+            <input type="range" id="sculpt-radius" min="6" max="90" step="2" value="28" /></label>
+        </div>
+        <div class="btn-row">
+          <label style="flex:1">Stärke <span id="sculpt-strength-wert">45 %</span>
+            <input type="range" id="sculpt-strength" min="5" max="100" step="5" value="45" /></label>
+        </div>
+        <div class="btn-row">
+          <label style="flex:1">Zielhöhe Einebnen (m)
+            <input type="number" id="sculpt-target" step="0.5" placeholder="Startpunkt" /></label>
+          <button class="btn" id="btn-sculpt-target-mouse" title="Höhe unter der Maus als Zielhöhe übernehmen">📍 Maus-Höhe</button>
+        </div>
+        <p class="hint">Zielhöhe leer = Höhe am Startpunkt des Strichs wird die Ebene.</p>
+        <label class="hint" style="display:block">
+          <input type="checkbox" id="sculpt-ground" />
+          Betroffene Objekte auf den Boden setzen (Höhen-Offset zurücksetzen)
+        </label>
+      </div>
+      <div class="landscape-tools">
         <h3>Wege &amp; Flüsse</h3>
         <div class="btn-row">
           <button class="btn" id="btn-tool-path">🛤 Weg malen</button>
@@ -538,6 +577,57 @@ export class Panels {
       el('flora-wert').textContent = fmt(v);
       this.host.updateFlora(Math.max(0, Math.min(2, v)));
     });
+    // Terraforming: Modus-Buttons aktivieren, Regler wirken live.
+    const sculptSettings = (mode: SculptSettings['mode']): SculptSettings => {
+      const targetRaw = el<HTMLInputElement>('sculpt-target').value.trim();
+      const target = targetRaw === '' ? null : Number(targetRaw.replace(',', '.'));
+      return {
+        mode,
+        radius: Number(el<HTMLInputElement>('sculpt-radius').value) || 28,
+        strength: (Number(el<HTMLInputElement>('sculpt-strength').value) || 45) / 100,
+        targetHeight: target !== null && Number.isFinite(target) ? target : null,
+        groundAffected: el<HTMLInputElement>('sculpt-ground').checked,
+      };
+    };
+    for (const btn of tab.querySelectorAll<HTMLButtonElement>('button[data-sculpt]')) {
+      btn.addEventListener('click', () => {
+        const mode = btn.dataset.sculpt as SculptSettings['mode'];
+        this.sculptMode = mode;
+        this.host.startSculpt(sculptSettings(mode));
+      });
+    }
+    const sculptRegler = (): void => {
+      el('sculpt-radius-wert').textContent = `${el<HTMLInputElement>('sculpt-radius').value} m`;
+      el('sculpt-strength-wert').textContent = `${el<HTMLInputElement>('sculpt-strength').value} %`;
+      if (this.sculptMode) this.host.updateSculpt(sculptSettings(this.sculptMode));
+    };
+    for (const id of ['sculpt-radius', 'sculpt-strength', 'sculpt-target', 'sculpt-ground']) {
+      el(id).addEventListener('input', sculptRegler);
+      el(id).addEventListener('change', sculptRegler);
+    }
+    el('btn-sculpt-target-mouse').addEventListener('click', () => {
+      const h = this.host.mouseHeight();
+      if (h === null) {
+        this.toast('Erst mit der Maus über die Welt fahren, dann übernehmen.');
+        return;
+      }
+      el<HTMLInputElement>('sculpt-target').value = String(h);
+      sculptRegler();
+      this.toast(`Zielhöhe ${fmt(h)} m übernommen.`);
+    });
+  }
+
+  /** Aktiver Terraforming-Modus (null = Pinsel aus), für Button-Markierung. */
+  private sculptMode: SculptSettings['mode'] | null = null;
+
+  /** Editor meldet Pinsel-Start/-Ende (ESC, Werkzeugwechsel) ans Panel. */
+  syncSculptTool(mode: SculptSettings['mode'] | null): void {
+    this.sculptMode = mode;
+    const tab = document.getElementById('tab-landscape');
+    if (!tab) return;
+    for (const btn of tab.querySelectorAll<HTMLButtonElement>('button[data-sculpt]')) {
+      btn.classList.toggle('active', btn.dataset.sculpt === mode);
+    }
   }
 
 

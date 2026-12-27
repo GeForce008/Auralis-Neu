@@ -2,6 +2,38 @@
 
 Alle nennenswerten Änderungen, neueste zuerst. Format: Version – Datum – Stufe. Jeder Eintrag sagt ehrlich, was drin ist und was noch offen ist. Einzelne Bugfixes stehen zusätzlich in [HOTFIXES.md](HOTFIXES.md).
 
+## v0.9.0 – Lebendige Welt, Hafen Salzbucht, Benchmark, Terraforming (2026-12-27)
+
+- **Leben x4:** neues System `src/engine/leben.ts` – Tierherden,
+  Vögel/Möwen, Fische, Insekten, Fahnen/Wimpel, schaukelnde Boote,
+  Lagerfeuer-Rauch, NPC-Alltag; instanziert/gated fürs Draw-Call-Budget.
+- **Salzbucht-Hafen:** mächtige Galeonen (Masten/Segel/Taue/Anker/
+  Kanonenluken), Kai mit Kränen, Lagerhäuser, Fässer/Kisten/Netze,
+  Wellenbrecher, Hafenarbeiter, Salzberge/Salzpfannen, Markt am Kai.
+  Neue Katalog-Typen, im Editor setzbar.
+- **Benchmark im Hauptmenü:** automatische Messpunkte (Spawn, Markt,
+  Wald, Fluss/Brücke, Hafen, Ruinen, Nacht, drinnen), FPS Ø/min/
+  1 % Low, Framezeiten, Draw Calls/Dreiecke/Texturen/VRAM, Systeminfo;
+  Ergebnis-Log kopierbar und als .txt herunterladbar.
+- **Terraforming im Editor:** Landschafts-Pinsel Heben/Senken/Glätten/
+  Einebnen/Berg/Tal mit Radius/Stärke/weicher Kante, Undo/Redo,
+  Objekte/Wege/Fluss/Boden-Blend reagieren, Höhenänderungen kompakt
+  im Map-Format (`terrain.deltas`, alte Maps laden weiter),
+  Spiel und Editor identische Terrainhöhe/Kollision.
+- Segmente verschmelzen optisch (siehe v0.8.1-Eintrag unten, Teil
+  dieses Releases).
+
+## v0.8.1 – Segmente verschmelzen optisch (2026-12-27)
+
+- Stadtmauer/Holzzaun/Ruinenmauer/Busch (Hecke): benachbarte Segmente
+  wirken wie ein großes Stück, bleiben aber einzelne Objekte.
+  Geometrie füllt die Segmentlänge exakt (Mauer 8,6 m statt 8 m mit
+  0,6-m-Lücke, Zaun 4,1 m), Zinnen/Pfosten periodisch ohne
+  Doppelung an der Naht, weltbasierte UVs (Muster läuft über die
+  Naht durch) in Spiel und Editor.
+- Editor: Segmente rasten beim Setzen und Ziehen an Enden
+  gleichartiger Segmente ein (Position + Drehung).
+
 ## v0.8.0 – Editor-Übersicht + Hotfix Audio/Wasser (2026-12-27)
 
 - AudioParam-NaN-Bug behoben (Arpeggio-Index außerhalb des Arrays,

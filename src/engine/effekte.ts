@@ -23,8 +23,8 @@ import type { MusikRegion } from './sound';
 
 const POLLEN = 600;
 const BLAETTER = 260;
-const RAUCH_QUELLEN_MAX = 12;
-const RAUCH_PRO_QUELLE = 42;
+const RAUCH_QUELLEN_MAX = 26; // v0.9.0: mehr Lagerfeuer/Schmieden/Häuser
+const RAUCH_PRO_QUELLE = 30;
 const GLUEHWUERMCHEN = 140;
 const TELEPORTER_MAX = 8;
 const TELEPORTER_PRO_PUNKT = 70;
@@ -415,7 +415,7 @@ export class EffektSystem {
 
   /**
    * Rauch-Quellen setzen (Schornsteine, Lagerfeuer, Schmiede).
-   * Positionen werden kopiert; mehr als 12 werden abgeschnitten.
+   * Positionen werden kopiert; mehr als 26 werden abgeschnitten.
    * Leeres Array = Rauch aus.
    */
   setRauchQuellen(positions: THREE.Vector3[]): void {

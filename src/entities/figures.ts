@@ -67,6 +67,9 @@ export interface Figure {
 export interface FigureStyle {
   skin: number; shirt: number; pants: number; cloak: number;
   hair: number; scale?: number; weapon?: boolean; hood?: boolean;
+  /** false = Arme fest in den Rumpf gemergt (3 statt 5 Meshes, v0.9.0
+   *  Draw-Call-Budget bei vielen NPCs; Laufanimation über Beine/Körper). */
+  arme?: boolean;
 }
 
 export function makeFigure(style: FigureStyle): Figure {
@@ -109,15 +112,26 @@ export function makeFigure(style: FigureStyle): Figure {
     cyl(0.11, 0.09, 0.72, style.pants, 0, -0.36, 0),
     box(0.17, 0.11, 0.3, 0x3d2c1e, 0, -0.76, 0.06),
   ]);
-  // Arme (Pivot an der Schulter)
-  const armL = limb(-0.4, 1.5, [
-    cyl(0.09, 0.075, 0.62, style.shirt, 0, -0.3, 0),
-    sph(0.085, style.skin, 0, -0.66, 0),
-  ]);
-  const armR = limb(0.4, 1.5, [
-    cyl(0.09, 0.075, 0.62, style.shirt, 0, -0.3, 0),
-    sph(0.085, style.skin, 0, -0.66, 0),
-  ]);
+  // Arme (Pivot an der Schulter) – oder fest gemergt (arme: false)
+  let armL: THREE.Group, armR: THREE.Group;
+  if (style.arme === false && !style.weapon) {
+    body.add(mergedMesh([
+      cyl(0.09, 0.075, 0.62, style.shirt, -0.44, 1.2, 0.04, 0.18, 0.1),
+      sph(0.085, style.skin, -0.48, 0.86, 0.1),
+      cyl(0.09, 0.075, 0.62, style.shirt, 0.44, 1.2, -0.04, -0.18, -0.1),
+      sph(0.085, style.skin, 0.48, 0.86, -0.1),
+    ]));
+    armL = new THREE.Group(); armR = new THREE.Group(); // leere Pivots
+  } else {
+    armL = limb(-0.4, 1.5, [
+      cyl(0.09, 0.075, 0.62, style.shirt, 0, -0.3, 0),
+      sph(0.085, style.skin, 0, -0.66, 0),
+    ]);
+    armR = limb(0.4, 1.5, [
+      cyl(0.09, 0.075, 0.62, style.shirt, 0, -0.3, 0),
+      sph(0.085, style.skin, 0, -0.66, 0),
+    ]);
+  }
 
   let weapon: THREE.Group | null = null;
   if (style.weapon) {

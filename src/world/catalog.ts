@@ -62,6 +62,13 @@ export interface CatalogEntry {
   raum?: RaumSpec;
   /** Lokale Position der Innen-Lichtquelle (Kamin/Kerzen), falls vorhanden. */
   interiorLight?: [number, number, number];
+  /** Segment-Typ (Mauer/Zaun/Ruinenmauer/Busch): Länge entlang lokal X in
+   *  Metern. Benachbarte Segmente verschmelzen optisch zu einem Stück:
+   *  weltbasierte UVs (kein Muster-Neustart an der Naht), Geometrie füllt
+   *  die Segmentlänge exakt (+2 cm Überlappung, Endkappen innen versteckt),
+   *  Editor rastet neue Segmente an Enden gleicher Typen ein. Die Objekte
+   *  bleiben einzelne Datenobjekte (auswählbar/verschiebbar). */
+  verbindbar?: number;
   /** Von build() gefüllt (Wand-Segmente + Möbel). Nicht von Hand pflegen:
    *  schale()/ringWand()/Möbel-Helfer tragen hier ein, ende() übernimmt. */
   colliders?: ColliderSpec[];
@@ -1049,16 +1056,21 @@ export const CATALOG: Record<string, CatalogEntry> = {
   },
   mauer: {
     name: 'Stadtmauer (Segment)', category: 'Befestigung', footprint: 2.4, height: 5.2,
+    verbindbar: 8.6,
     build() {
+      // Segmentlänge 8,6 m = Abstand der Segmente in der Welt. Geometrie
+      // füllt sie exakt (+2 cm Überlappung): keine Lücke, Endkappen liegen
+      // im Nachbarn versteckt, Zinnen laufen periodisch durch (6 je
+      // Segment, Versatz halbe Periode) – die Reihe wirkt wie ein Stück.
       const p = new Parts();
-      p.box(8, 4.4, 1.7, 'stone', 0xa8a195, 0, 2.2, 0);
-      p.box(8.2, 0.35, 2.3, 'stone', 0x8f8a82, 0, 4.55, 0);             // Wehrgang
-      p.box(8.2, 0.14, 1.9, 'planks', HOLZ, 0, 4.78, 0);
+      p.box(8.62, 4.4, 1.7, 'stone', 0xa8a195, 0, 2.2, 0);
+      p.box(8.62, 0.35, 2.3, 'stone', 0x8f8a82, 0, 4.55, 0);            // Wehrgang
+      p.box(8.62, 0.14, 1.9, 'planks', HOLZ, 0, 4.78, 0);
       for (let i = 0; i < 6; i++)                                       // Zinnen vorn
-        p.box(0.8, 0.75, 0.38, 'stone', 0x99938a, -3.35 + i * 1.34, 5.2, 0.92);
-      p.box(8.2, 0.55, 0.3, 'stone', 0x99938a, 0, 5.1, -0.95);          // Rückbrüstung
+        p.box(0.8, 0.75, 0.38, 'stone', 0x99938a, -3.583 + i * (8.6 / 6), 5.2, 0.92);
+      p.box(8.62, 0.55, 0.3, 'stone', 0x99938a, 0, 5.1, -0.95);         // Rückbrüstung
       // Kollision exakt als Mauer-Box (vorher Kreis: Enden waren durchlässig)
-      p.colliders.push({ x: 0, z: 0, w: 8, d: 1.7 });
+      p.colliders.push({ x: 0, z: 0, w: 8.6, d: 1.7 });
       return ende(p, 'mauer');
     },
   },
@@ -1195,16 +1207,19 @@ export const CATALOG: Record<string, CatalogEntry> = {
   },
   zaun: {
     name: 'Holzzaun (Segment)', category: 'Deko', footprint: 1.3, height: 1.25,
+    verbindbar: 4.1,
     build() {
+      // Segmentlänge 4,1 m: Pfosten periodisch (4 je Segment, kein
+      // Doppelpfosten an der Naht), Riegel füllen die Länge + Überlappung.
       const p = new Parts();
-      for (let i = 0; i < 5; i++) {
-        const x = -2 + i;
+      for (let i = 0; i < 4; i++) {
+        const x = -1.5375 + i * 1.025;
         p.box(0.16, 1.25, 0.16, 'planks', HOLZ_DUNKEL, x, 0.62, 0);
         p.cone(0.15, 0.24, 'planks', HOLZ_DUNKEL, x, 1.36, 0, 4, { ry: Math.PI / 4 });
       }
-      p.box(4.2, 0.16, 0.09, 'planks', HOLZ, 0, 0.98, 0.1);
-      p.box(4.2, 0.16, 0.09, 'planks', HOLZ, 0, 0.48, 0.1);
-      p.colliders.push({ x: 0, z: 0, w: 4.2, d: 0.28 });
+      p.box(4.12, 0.16, 0.09, 'planks', HOLZ, 0, 0.98, 0.1);
+      p.box(4.12, 0.16, 0.09, 'planks', HOLZ, 0, 0.48, 0.1);
+      p.colliders.push({ x: 0, z: 0, w: 4.1, d: 0.28 });
       return ende(p, 'zaun');
     },
   },
@@ -1499,6 +1514,7 @@ export const CATALOG: Record<string, CatalogEntry> = {
   },
   busch: {
     name: 'Busch', category: 'Natur', footprint: 0.75, height: 1.8,
+    verbindbar: 1.7, // als Hecke aneinander rastbar, Kronen überlappen
     build() {
       const p = new TreeParts();
       p.laub(0.95, 0x2c4d26, 0x5f8c42, 701, 0, 0.82, 0, 1.18, 0.78, 1.08);
@@ -1584,6 +1600,7 @@ export const CATALOG: Record<string, CatalogEntry> = {
   },
   'ruine-mauer': {
     name: 'Ruinenmauer', category: 'Ruinen', footprint: 2.2, height: 4.9,
+    verbindbar: 8.6, // weltbasierte UVs + Editor-Rastung wie Stadtmauer
     build() {
       const p = new Parts();
       // Gebrochene Mauer entlang X mit Fensteröffnung in der Mitte
@@ -1782,6 +1799,39 @@ export const CATALOG: Record<string, CatalogEntry> = {
       regal(p, 0.15, -1.55, 0, 1.15);
       kisteInnen(p, 1.3, 0.85, 0.4, 0.58);
       leiter(p, -1.5, 0.45, -Math.PI / 2, 3.5);
+      // v0.9.0 Aufwertung: Wärter-Anbau, Öl-Fässer, Kisten, Zaun, Steinweg,
+      // Flaggenmast (Wimpel dynamisch in leben.ts), Möwen-Nistplatz.
+      p.box(3.6, 2.5, 3.0, 'plaster', 0xe6d9bd, -4.35, 1.25, -1.1);        // Anbau
+      p.prism(4.1, 1.35, 3.5, 'roof', 0x8e3b3b, -4.35, 2.5, -1.1, { ry: Math.PI / 2 });
+      p.box(0.95, 1.85, 0.12, 'planks', 0x5d4030, -4.35, 0.95, 0.46);       // Anbau-Tür
+      fenster(p, -5.6, 1.55, 0.46, 0, 0.6, 0.8);
+      p.box(0.55, 1.15, 0.55, 'brick', 0xa87f6d, -5.5, 3.6, -1.9);          // Anbau-Schornstein
+      p.colliders.push({ x: -4.35, z: -1.1, w: 3.6, d: 3.0 });
+      for (const [x, z] of [[3.4, 1.6], [4.25, 1.1], [3.75, 2.45]] as const) {
+        p.cyl(0.4, 0.44, 1.0, 'planks', 0x6e5138, x, 0.5, z, 11);           // Öl-Fässer
+        p.cyl(0.46, 0.46, 0.09, 'plain', 0x33302c, x, 0.82, z, 11);
+        p.colliders.push({ x, z, r: 0.48 });
+      }
+      p.box(1.0, 1.0, 1.0, 'planks', 0xb08c5e, 3.2, 0.5, -1.5, { ry: 0.35 });
+      p.box(0.8, 0.8, 0.8, 'planks', 0xa37f55, 3.05, 1.4, -1.45, { ry: -0.15 });
+      p.colliders.push({ x: 3.2, z: -1.5, w: 1.0, d: 1.0, ry: 0.35 });
+      for (let i = 0; i < 6; i++) {                                         // Steinweg zur Tür
+        p.cyl(0.62, 0.7, 0.14, 'cobble', 0x9b978f, (i % 2 ? 0.35 : -0.3), 0.07, 3.1 + i * 1.05, 9);
+      }
+      for (let i = 0; i < 7; i++) {                                         // Zaun zur Klippe
+        const a = -0.7 + i * 0.34;
+        p.box(0.13, 1.0, 0.13, 'planks', HOLZ_DUNKEL,
+              Math.sin(a) * 5.6, 0.5, Math.cos(a) * 5.6, { ry: a });
+        if (i < 6) {
+          const a2 = a + 0.17;
+          p.box(1.95, 0.11, 0.07, 'planks', HOLZ,
+                Math.sin(a2) * 5.6, 0.82, Math.cos(a2) * 5.6, { ry: a2 });
+        }
+      }
+      p.box(0.13, 3.4, 0.13, 'planks', HOLZ_DUNKEL, 0, 15.1, 0);            // Flaggenmast oben
+      p.sph(0.55, 'plain', 0xd8cdb4, 1.9, 13.35, 0.9, 1.2, 0.4, 1);        // Möwen-Nest
+      p.sph(0.16, 'plain', 0xf2ecda, 1.75, 13.6, 0.85);
+      p.sph(0.14, 'plain', 0xe8e2d4, 2.1, 13.58, 1.0);
       return ende(p, 'leuchtturm');
     },
   },
@@ -3217,6 +3267,455 @@ export const CATALOG: Record<string, CatalogEntry> = {
       return p.list;
     },
   },
+  // ---------- v0.9.0: Salzbucht-Hafen + Leben (eigene prozedurale Typen) ----------
+  galeone: {
+    name: 'Galeone (Großschiff)', category: 'Hafen', footprint: 0, height: 20.6,
+    build() {
+      const p = new Parts();
+      const rumpf = 0x5d4030, rumpfHell = 0x7d5c3d, gold = 0xc9a227;
+      const segel = 0xeee3c8, rot = 0x8e2f35;
+      // Seil/Tau zwischen zwei Punkten (dünner Zylinder)
+      const seil = (a: [number, number, number], b: [number, number, number], r = 0.035) => {
+        const va = new THREE.Vector3(...a), vb = new THREE.Vector3(...b);
+        const dir = vb.clone().sub(va);
+        const len = dir.length();
+        const g = new THREE.CylinderGeometry(r, r, len, 5);
+        g.applyQuaternion(new THREE.Quaternion()
+          .setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize()));
+        const mid = va.add(vb).multiplyScalar(0.5);
+        g.translate(mid.x, mid.y, mid.z);
+        p.add(g, 'plain', 0x3a342c);
+      };
+      // Rumpf: Segmente mit Breitenprofil (Heck breit, Bug spitz), Bug = +Z.
+      // Deck bei y=4,62 (begehbar, terrain.groundAt), Wasserlinie ~y=0,8.
+      const profil: [number, number][] = [ // [z, halbe Breite]
+        [-13, 3.1], [-11, 3.55], [-8, 3.8], [-4, 3.95], [0, 4.0],
+        [4, 3.9], [8, 3.5], [11, 2.6], [13, 1.1],
+      ];
+      for (let i = 0; i < profil.length - 1; i++) {
+        const [z0, w0] = profil[i], [z1, w1] = profil[i + 1];
+        const w = (w0 + w1) / 2, zc = (z0 + z1) / 2, len = (z1 - z0) + 0.25;
+        const ry = Math.atan2(w1 - w0, z1 - z0);
+        p.box(w * 2, 2.6, len, 'planks', rumpf, 0, 3.15, zc, { ry });       // Oberrumpf
+        p.box(w * 1.72, 1.9, len, 'planks', 0x4a3423, 0, 1.05, zc, { ry }); // Unterrumpf
+        p.box(w * 2 + 0.14, 0.34, len, 'plain', rot, 0, 4.32, zc, { ry });  // Zierband
+        p.box(w * 2 + 0.1, 0.16, len, 'plain', gold, 0, 4.02, zc, { ry });  // Goldlinie
+        // Schanzkleid (Reling) beidseitig, Lücke mittschiffs zum Einsteigen
+        for (const sx of [-1, 1]) {
+          const gap = zc > -2.2 && zc < 2.2;
+          if (!gap) {
+            p.box(0.24, 1.15, len, 'planks', rumpfHell, sx * (w - 0.12), 5.2, zc, { ry });
+            p.box(0.4, 0.16, len, 'planks', HOLZ_DUNKEL, sx * (w - 0.12), 5.85, zc, { ry });
+            p.colliders.push({ x: sx * (w - 0.12), z: zc, w: 0.5, d: len, ry });
+          }
+        }
+      }
+      p.box(6.9, 0.24, 25.6, 'planks', 0x9a7148, 0, 4.55, 0);               // Deck
+      for (let i = 0; i < 9; i++)                                           // Decksplanken-Linien
+        p.box(0.09, 0.05, 25.2, 'planks', HOLZ_DUNKEL, -3.2 + i * 0.8, 4.69, 0);
+      // Kanonenluken + Rohre beidseitig
+      for (const sx of [-1, 1]) for (let i = 0; i < 6; i++) {
+        const z = -8.5 + i * 3.1;
+        const w = z < -6 ? 3.72 : z > 6 ? 3.55 : 3.98;
+        p.box(0.14, 0.85, 0.95, 'plain', 0x241a12, sx * w, 3.35, z);
+        p.box(0.1, 0.98, 1.08, 'plain', gold, sx * (w - 0.03), 3.35, z);
+        p.cyl(0.11, 0.15, 1.15, 'plain', 0x2b2e33, sx * (w + 0.35), 3.35, z, 8,
+              { rz: Math.PI / 2 });
+      }
+      // Heckkastell (erhöhtes Achterdeck + Kapitänskajüte mit Fenstern)
+      p.box(6.6, 1.7, 4.6, 'planks', rumpfHell, 0, 5.5, -10.7);
+      p.box(6.9, 0.22, 4.9, 'planks', HOLZ_DUNKEL, 0, 6.42, -10.7);
+      p.box(6.2, 0.18, 0.3, 'plain', gold, 0, 6.15, -8.35);
+      for (let i = 0; i < 4; i++)
+        fenster(p, -2.25 + i * 1.5, 5.55, -8.38, 0, 0.85, 1.05);
+      p.box(1.15, 2.0, 0.14, 'planks', 0x4a3423, 0, 5.35, -8.36);           // Kajütentür
+      p.colliders.push({ x: 0, z: -8.45, w: 6.6, d: 0.5 });
+      for (const sx of [-1, 1]) {                                           // Heck-Laternen
+        p.box(0.16, 1.5, 0.16, 'planks', HOLZ_DUNKEL, sx * 2.9, 7.1, -12.9);
+        p.box(0.44, 0.56, 0.44, 'emissive', 0xffd9a0, sx * 2.9, 7.95, -12.9);
+        p.cone(0.42, 0.4, 'plain', 0x2b2e33, sx * 2.9, 8.42, -12.9, 4, { ry: Math.PI / 4 });
+      }
+      p.box(0.14, 2.6, 0.14, 'planks', HOLZ_DUNKEL, 0, 7.6, -13.1);         // Heckflaggenmast
+      // Treppen aufs Achterdeck (beidseitig) + Backdeck am Bug
+      for (const sx of [-1, 1]) for (let i = 0; i < 5; i++)
+        p.box(1.25, 0.16, 0.42, 'planks', HOLZ, sx * 2.45, 4.95 + i * 0.36, -6.9 - i * 0.38);
+      p.box(4.6, 0.95, 3.6, 'planks', rumpfHell, 0, 5.15, 11.1);            // Backdeck
+      p.box(4.9, 0.2, 3.9, 'planks', HOLZ_DUNKEL, 0, 5.72, 11.1);
+      for (let i = 0; i < 4; i++)
+        p.box(1.15, 0.15, 0.4, 'planks', HOLZ, 0, 4.92 + i * 0.24, 8.7 + i * 0.36);
+      p.colliders.push({ x: 0, z: 12.9, w: 3.4, d: 0.5 });
+      // Bugfigur (goldene Galionsfigur) + Bugspriet + Anker
+      p.cyl(0.13, 0.19, 5.6, 'planks', HOLZ_DUNKEL, 0, 6.6, 14.6, 8, { rx: 1.12 });
+      p.sph(0.34, 'plain', gold, 0, 5.15, 13.15, 0.8, 1.25, 0.9);
+      p.sph(0.2, 'plain', gold, 0, 5.85, 13.3);
+      for (const sx of [-1, 1]) {
+        p.box(1.15, 0.55, 0.1, 'plain', gold, sx * 0.62, 5.55, 12.95, { rz: sx * 0.55, ry: sx * 0.3 });
+        p.box(0.14, 1.7, 0.14, 'plain', 0x2b2e33, sx * 3.35, 3.5, 9.6, { rz: sx * 0.12 }); // Anker
+        p.box(1.0, 0.14, 0.14, 'plain', 0x2b2e33, sx * 3.35, 4.25, 9.6);
+        p.cone(0.3, 0.62, 'plain', 0x2b2e33, sx * 3.05, 2.72, 9.6, 8, { rz: 0.8 });
+        p.cone(0.3, 0.62, 'plain', 0x2b2e33, sx * 3.65, 2.72, 9.6, 8, { rz: -0.8 });
+        seil([sx * 3.35, 4.4, 9.6], [sx * 2.6, 5.9, 10.6], 0.045);          // Ankertau
+      }
+      // Decksladung, Ladeluken, Spill, Steuerrad, Deckskanonen
+      for (const [x, z, s, ry] of [[-2.2, 2.6, 1.15, 0.2], [2.3, 3.4, 1.0, -0.3],
+                                   [-2.4, -4.6, 1.05, 0.5], [2.2, -5.4, 0.9, 0.1]] as const) {
+        p.box(s, s, s, 'planks', 0xb08c5e, x, 4.67 + s / 2, z, { ry });
+        p.box(s + 0.08, 0.14, s + 0.08, 'planks', HOLZ_DUNKEL, x, 4.72 + s, z, { ry });
+        p.colliders.push({ x, z, w: s, d: s, ry });
+      }
+      for (const [x, z] of [[2.6, 1.8], [-2.7, -2.8], [2.7, -3.6]] as const) {
+        p.cyl(0.44, 0.48, 1.05, 'planks', 0x8a6844, x, 5.2, z, 11);
+        p.cyl(0.5, 0.5, 0.09, 'plain', 0x33302c, x, 5.55, z, 11);
+        p.colliders.push({ x, z, r: 0.52 });
+      }
+      p.box(2.6, 0.5, 2.2, 'planks', HOLZ_DUNKEL, 0, 4.92, 6.4);            // Ladeluke
+      for (let i = 0; i < 4; i++)
+        p.box(2.7, 0.12, 0.3, 'planks', HOLZ, 0, 5.22, 5.6 + i * 0.55);
+      p.colliders.push({ x: 0, z: 6.4, w: 2.6, d: 2.2 });
+      p.cyl(0.55, 0.7, 1.15, 'planks', HOLZ_DUNKEL, 0, 5.25, -3.2, 10);     // Ankerspill
+      p.colliders.push({ x: 0, z: -3.2, r: 0.72 });
+      p.cyl(0.62, 0.62, 0.12, 'planks', HOLZ, 0, 6.05, -7.6, 12, { rx: Math.PI / 2 }); // Steuerrad
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2;
+        p.box(0.09, 1.5, 0.09, 'planks', HOLZ_DUNKEL,
+              Math.cos(a) * 0.0, 6.05, -7.6, { rz: a });
+      }
+      p.box(0.7, 1.0, 0.5, 'planks', HOLZ_DUNKEL, 0, 5.15, -7.6);
+      p.colliders.push({ x: 0, z: -7.6, r: 0.55 });
+      for (const sx of [-1, 1]) for (const z of [-5.8, 5.6]) {              // Deckskanonen
+        p.box(0.75, 0.5, 1.15, 'planks', 0x6e4f33, sx * 3.05, 4.95, z);
+        p.cyl(0.13, 0.19, 1.7, 'plain', 0x2b2e33, sx * 3.55, 5.35, z, 9, { rz: Math.PI / 2 });
+        for (const dz of [-0.38, 0.38])
+          p.cyl(0.24, 0.24, 0.12, 'planks', HOLZ_DUNKEL, sx * 3.05, 4.85, z + dz, 9,
+                { rz: Math.PI / 2 });
+        p.colliders.push({ x: sx * 3.05, z, w: 0.85, d: 1.25 });
+      }
+      // Masten mit Rahsegeln (gerefft gesetzt), Mars, Wanten + Stage
+      const masten: [number, number, number][] = [ // [z, Höhe, Segelbreite]
+        [4.6, 18.6, 7.6], [-0.6, 20.4, 8.6], [-6.4, 16.4, 6.4],
+      ];
+      for (const [mz, top, breite] of masten) {
+        p.cyl(0.17, 0.3, top - 4.4, 'planks', HOLZ_DUNKEL, 0, (top + 4.4) / 2, mz, 9);
+        p.cyl(0.09, 0.13, 2.6, 'planks', HOLZ_DUNKEL, 0, top + 0.7, mz, 7);
+        p.cyl(1.05, 1.15, 0.28, 'planks', HOLZ_DUNKEL, 0, top - 4.6, mz, 10); // Mars
+        p.colliders.push({ x: 0, z: mz, r: 0.42 });
+        const rahen: [number, number][] = [
+          [top - 1.6, breite * 0.72], [top - 5.4, breite], [top - 9.6, breite * 1.08],
+        ];
+        for (const [ry2, rb] of rahen) {
+          if (ry2 < 8.6) continue;
+          p.cyl(0.07, 0.07, rb, 'planks', HOLZ_DUNKEL, 0, ry2, mz, 7, { rz: Math.PI / 2 });
+          // Segel: drei leicht gewölbte Bahnen, unten gerefft (kürzer)
+          const sh = 2.9;
+          for (let sIdx = -1; sIdx <= 1; sIdx++) {
+            p.box(rb / 3 - 0.04, sh, 0.07, 'plain', segel,
+                  sIdx * rb / 3, ry2 - sh / 2 - 0.12, mz + 0.34 - Math.abs(sIdx) * 0.17,
+                  { ry: sIdx * 0.16, rx: 0.05 });
+          }
+          p.box(rb * 0.96, 0.42, 0.09, 'plain', rot, 0, ry2 - sh - 0.05, mz + 0.3);
+          seil([-rb / 2, ry2, mz], [0, top + 1.6, mz], 0.028);
+          seil([rb / 2, ry2, mz], [0, top + 1.6, mz], 0.028);
+        }
+        // Wanten (Strickleitern angedeutet: 3 Taue je Seite + Sprossen)
+        for (const sx of [-1, 1]) {
+          for (let k = -1; k <= 1; k++)
+            seil([0, top - 4.5, mz], [sx * 3.7, 5.8, mz + k * 1.15], 0.03);
+          for (let sIdx = 1; sIdx <= 6; sIdx++) {
+            const u = sIdx / 7;
+            p.box(0.05, 0.05, 2.3 * (1 - u * 0.55), 'plain', 0x3a342c,
+                  sx * 3.7 * (1 - u), 5.8 + (top - 10.3) * u, mz);
+          }
+        }
+      }
+      // Stage: Bugspriet–Fockmast–Großmast–Heck + Klüversegel
+      seil([0, 8.3, 16.9], [0, 19.9, 4.6], 0.04);
+      seil([0, 19.9, 4.6], [0, 21.7, -0.6], 0.04);
+      seil([0, 21.7, -0.6], [0, 17.7, -6.4], 0.04);
+      seil([0, 17.7, -6.4], [0, 8.6, -13.1], 0.04);
+      p.box(0.07, 4.6, 3.4, 'plain', segel, 0, 11.6, 11.8, { rx: 0.62 });   // Klüver
+      p.box(0.07, 3.6, 4.4, 'plain', segel, 0, 12.4, -9.6, { rx: -0.5 });   // Besan
+      p.cyl(0.06, 0.06, 5.2, 'planks', HOLZ_DUNKEL, 0, 14.3, -9.3, 7, { rx: 1.05 });
+      return ende(p, 'galeone');
+    },
+  },
+  kai: {
+    name: 'Kai (Segment 12 m)', category: 'Hafen', footprint: 0, height: 4.6,
+    build() {
+      const p = new Parts();
+      // Stein-Kaimauer, Deck Oberkante y=0,95 (begehbar, terrain.groundAt),
+      // Wasserkante lokal -X, Stadtseite +X, Länge 12 m entlang Z.
+      p.box(7, 1.7, 12.06, 'stone', 0x8d8880, 0, 0.08, 0);
+      for (let i = 0; i < 6; i++)                                           // Deckplatten
+        p.box(7.3, 0.24, 2.02, 'stone', i % 2 ? 0xa8a29a : 0x9b968e, 0, 0.86, -5 + i * 2);
+      p.box(0.5, 0.34, 12.06, 'stone', 0xa39d94, -3.45, 0.82, 0);           // Kantenstein
+      p.box(0.28, 0.5, 12.06, 'planks', HOLZ_DUNKEL, -3.62, 0.32, 0);       // Reibbalken
+      for (const z of [-4.4, 0, 4.4]) {                                     // Poller
+        p.cyl(0.19, 0.24, 0.72, 'plain', 0x2b2e33, -3.05, 1.3, z, 9);
+        p.cyl(0.27, 0.27, 0.16, 'plain', 0x2b2e33, -3.05, 1.68, z, 9);
+        p.colliders.push({ x: -3.05, z, r: 0.3 });
+      }
+      for (const z of [-2.4, 2.4])                                          // Fender (Reifen)
+        p.cyl(0.52, 0.52, 0.3, 'plain', 0x24262a, -3.72, 0.28, z, 12, { rz: Math.PI / 2 });
+      // Kai-Laterne mit Wimpel (dynamisch: leben.ts liest x=2,6 / y=4,35)
+      p.cyl(0.34, 0.44, 0.5, 'stone', 0x8f8a82, 2.6, 1.2, 0, 9);
+      p.box(0.16, 3.1, 0.16, 'planks', HOLZ_DUNKEL, 2.6, 2.95, 0);
+      p.box(0.42, 0.52, 0.42, 'emissive', 0xffd9a0, 2.6, 4.15, 0);
+      p.cone(0.46, 0.42, 'plain', 0x2b2e33, 2.6, 4.62, 0, 4, { ry: Math.PI / 4 });
+      p.colliders.push({ x: 2.6, z: 0, r: 0.34 });
+      // Taurolle + Kiste am Rand
+      p.cyl(0.55, 0.6, 0.3, 'plain', 0x8a7a5c, 1.9, 1.12, 4.6, 12);
+      p.cyl(0.3, 0.34, 0.34, 'plain', 0x77664c, 1.9, 1.14, 4.6, 10);
+      p.box(0.95, 0.95, 0.95, 'planks', 0xb08c5e, 2.35, 1.45, -4.5, { ry: 0.3 });
+      p.colliders.push({ x: 2.35, z: -4.5, w: 0.95, d: 0.95, ry: 0.3 });
+      return ende(p, 'kai');
+    },
+  },
+  gangway: {
+    name: 'Gangway (Schiffssteg)', category: 'Hafen', footprint: 0, height: 4.8,
+    build() {
+      const p = new Parts();
+      // Rampe entlang +Z: unten y=0,95 (Kai) → oben y=4,62 (Schiffsdeck).
+      const len = 13.6, rise = 3.67, ang = Math.atan2(rise, 13);
+      p.box(1.7, 0.18, len, 'planks', 0x9a7148, 0, 2.72, 0, { rx: -ang });
+      for (let i = 0; i < 11; i++) {                                        // Trittleisten
+        const u = -6 + i * 1.2;
+        p.box(1.74, 0.09, 0.24, 'planks', HOLZ_DUNKEL, 0,
+              2.82 + u * Math.tan(ang), u, { rx: -ang });
+      }
+      for (const sx of [-1, 1]) {                                           // Geländer + Tau
+        for (let i = 0; i < 5; i++) {
+          const u = -6 + i * 3;
+          p.box(0.1, 1.05, 0.1, 'planks', HOLZ_DUNKEL, sx * 0.82,
+                3.25 + u * Math.tan(ang), u);
+        }
+        p.box(0.07, 0.07, len, 'plain', 0x8a7a5c, sx * 0.82, 3.78, 0, { rx: -ang });
+        p.box(0.16, 0.3, len, 'planks', HOLZ_DUNKEL, sx * 0.88, 2.62, 0, { rx: -ang });
+      }
+      for (const u of [-3.5, 1.5])                                          // Stützböcke
+        for (const sx of [-1, 1])
+          p.box(0.16, 2.72 + u * Math.tan(ang), 0.16, 'planks', HOLZ_DUNKEL,
+                sx * 0.7, (2.72 + u * Math.tan(ang)) / 2, u, { rz: sx * 0.14 });
+      return p.list;
+    },
+  },
+  lagerhaus: {
+    name: 'Lagerhaus (Hafen)', category: 'Hafen', footprint: 6.4, height: 10.4,
+    enterable: true, raum: { w: 12.2, d: 8.2 }, interiorLight: [0, 2.6, 0],
+    build() {
+      const p = new Parts();
+      schale(p, {
+        w: 13, d: 9, wandTop: 5.4, mat: 'planks', hex: 0x8a6a4e,
+        tuer: { at: 0, w: 3.6, h: 3.8 },
+        fensterVorn: [{ at: -4.6, y: 3.4 }, { at: 4.6, y: 3.4 },
+                      { at: -4.6, y: 1.9, w: 0.6, h: 0.8 }, { at: 4.6, y: 1.9, w: 0.6, h: 0.8 }],
+        fensterHinten: [{ at: -3.8, y: 3.4 }, { at: 0, y: 3.6 }, { at: 3.8, y: 3.4 }],
+        fensterLinks: [{ at: 0, y: 3.4 }],
+        fensterRechts: [{ at: 0, y: 3.4 }],
+        sockel: { h: 0.6, mat: 'stone', hex: 0x87827a },
+        boden: { mat: 'plain', hex: 0x7a6a52 },
+      });
+      for (let i = -4; i <= 4; i++) {                                       // Ständer
+        if (Math.abs(i * 1.55) < 2.1) continue;
+        p.box(0.3, 5.2, 0.2, 'planks', HOLZ_DUNKEL, i * 1.55, 2.7, 4.56);
+      }
+      p.prism(14.6, 4.4, 10.6, 'roof', 0x6e4a3a, 0, 5.4, 0);
+      p.box(0.34, 0.26, 10.7, 'planks', HOLZ_DUNKEL, 0, 9.86, 0);
+      p.prism(3.2, 1.5, 1.4, 'roof', 0x6e4a3a, 0, 6.9, 4.9);                // Ladeluke-Gaube
+      p.box(1.7, 1.9, 0.14, 'planks', 0x5d4030, 0, 7.15, 5.45);             // Lukentür
+      p.box(0.24, 0.24, 3.4, 'planks', HOLZ_DUNKEL, 0, 8.55, 6.2);          // Kranbalken
+      p.box(0.05, 3.4, 0.05, 'plain', 0x3a342c, 0, 6.8, 7.7);              // Lastseil
+      p.box(1.05, 1.05, 1.05, 'planks', 0xb08c5e, 0, 4.6, 7.7, { ry: 0.25 }); // hängende Kiste
+      p.sph(0.13, 'plain', 0x2b2e33, 0, 5.28, 7.7);
+      tuerDoppelOffen(p, 0, 4.5, 0, 3.6, 3.8, 0x5d4030);
+      fenster(p, -4.6, 3.4, 4.52, 0); fenster(p, 4.6, 3.4, 4.52, 0);
+      fenster(p, -4.6, 1.9, 4.52, 0, 0.6, 0.8); fenster(p, 4.6, 1.9, 4.52, 0, 0.6, 0.8);
+      fenster(p, -3.8, 3.4, -4.52, Math.PI); fenster(p, 0, 3.6, -4.52, Math.PI);
+      fenster(p, 3.8, 3.4, -4.52, Math.PI);
+      fenster(p, 6.52, 3.4, 0, Math.PI / 2); fenster(p, -6.52, 3.4, 0, -Math.PI / 2);
+      p.box(2.6, 0.7, 0.12, 'planks', 0xb08c5e, 3.4, 4.55, 4.62);           // Schild
+      p.box(1.9, 0.16, 0.14, 'plain', 0x4a3826, 3.4, 4.55, 4.64);
+      wandLaterne(p, -2.6, 3.3, 4.75); wandLaterne(p, 2.6, 3.3, 4.75);
+      p.box(4.4, 0.2, 1.8, 'stone', 0xa39d94, 0, 0.1, 5.3);                 // Laderampe
+      // Innen: Warenreihen (Kisten/Fässer/Säcke), Balken, Laterne
+      deckenbalken(p, 0, 0, 13, 9, 5.15);
+      for (const [x, z] of [[-5.2, -3.2], [-3.9, -3.3], [-5.1, -1.8], [5.2, -3.2],
+                            [3.9, -3.3], [-5.4, 2.6], [5.4, 2.6], [4.2, 3.1]] as const)
+        kisteInnen(p, x, z, x * 0.12, 1.05);
+      for (const [x, z] of [[-4.5, -3.2], [4.6, -2.2], [-5.3, 0.6], [5.3, 0.4],
+                            [-3.2, 3.3], [3.1, -3.4]] as const)
+        fassInnen(p, x, z);
+      for (const [x, z] of [[-2.2, -3.5], [2.3, 3.4], [-4.8, 3.4]] as const) {
+        p.sph(0.62, 'plain', 0xb8a37e, x, 0.55, z, 1, 0.85, 1, { innen: true });
+        p.colliders.push({ x, z, r: 0.66 });
+      }
+      p.box(0.34, 0.46, 0.34, 'plain', 0xffd9a0, 0, 3.1, 0, { innen: true });
+      p.box(0.05, 1.9, 0.05, 'plain', 0x2b2e33, 0, 4.2, 0, { innen: true });
+      return ende(p, 'lagerhaus');
+    },
+  },
+  salzpfanne: {
+    name: 'Salzpfanne', category: 'Hafen', footprint: 0, height: 1.5,
+    build() {
+      const p = new Parts();
+      // Flaches Becken mit weißer Salzkruste, Holzrand, Laufsteg, Salzheaps.
+      p.box(14.6, 2.6, 10.6, 'dirt', 0x8a7a5e, 0, -1.05, 0);              // Sockel/Schürze (Hang)
+      p.box(13.6, 0.22, 9.6, 'plain', 0xf4f1e6, 0, 0.28, 0);               // Salzkruste
+      p.box(5.5, 0.1, 3.6, 'plain', 0x9fc8d4, -3.4, 0.4, 1.8);             // Sole-Lache
+      p.box(4.2, 0.1, 2.8, 'plain', 0xb8d4dc, 3.8, 0.4, -2.2);
+      for (const sz of [-1, 1]) {
+        p.box(14.2, 0.62, 0.34, 'planks', HOLZ_DUNKEL, 0, 0.42, sz * 5.0);
+        p.colliders.push({ x: 0, z: sz * 5.0, w: 14.2, d: 0.4 });
+      }
+      for (const sx of [-1, 1]) {
+        p.box(0.34, 0.62, 10.2, 'planks', HOLZ_DUNKEL, sx * 7.0, 0.42, 0);
+        p.colliders.push({ x: sx * 7.0, z: 0, w: 0.4, d: 10.2 });
+      }
+      for (let i = 0; i < 7; i++)                                           // Randpfosten
+        for (const sz of [-1, 1])
+          p.box(0.2, 0.95, 0.2, 'planks', HOLZ, -6.6 + i * 2.2, 0.5, sz * 5.0);
+      p.box(13.4, 0.14, 1.15, 'planks', 0x9a7148, 0, 0.62, 0);              // Laufsteg
+      for (let i = 0; i < 9; i++)
+        p.box(0.24, 0.07, 1.2, 'planks', HOLZ_DUNKEL, -6 + i * 1.5, 0.72, 0);
+      for (const [x, z, s] of [[-5.2, -3.2, 1.15], [0.4, 3.3, 0.9], [5.4, 2.9, 1.3],
+                               [-1.8, -3.5, 0.75], [3.2, -0.2, 0.65]] as const) {
+        p.cone(s, s * 1.05, 'plain', 0xf8f5ec, x, 0.4 + s * 0.5, z, 11); // Salzhaufen
+        p.cone(s * 0.55, s * 0.6, 'plain', 0xffffff, x + s * 0.5, 0.4 + s * 0.28, z + 0.4, 9);
+      }
+      // Rechen + Eimer + Schubkarre am Rand
+      p.cyl(0.04, 0.04, 2.3, 'planks', HOLZ, 6.2, 0.85, 4.2, 6, { rz: 0.5 });
+      p.box(0.95, 0.09, 0.12, 'planks', HOLZ_DUNKEL, 6.75, 0.22, 4.2);
+      p.cyl(0.3, 0.24, 0.5, 'planks', 0x8a6844, -6.3, 0.65, 4.3, 10);
+      p.box(1.25, 0.42, 0.8, 'planks', 0x7d5c3d, -5.6, 0.62, -4.2, { rz: 0.06 });
+      p.cone(0.42, 0.5, 'plain', 0xf8f5ec, -5.6, 1.0, -4.2, 9);
+      p.cyl(0.3, 0.3, 0.1, 'planks', HOLZ_DUNKEL, -6.35, 0.32, -4.2, 10, { rx: Math.PI / 2 });
+      return ende(p, 'salzpfanne');
+    },
+  },
+  salzberg: {
+    name: 'Salzberg', category: 'Hafen', footprint: 2.7, height: 3.4,
+    build() {
+      const p = new Parts();
+      p.cyl(3.3, 3.7, 0.35, 'sand', 0xd8c8a4, 0, 0.14, 0, 14);             // Salz-Platz
+      p.cone(2.65, 2.9, 'plain', 0xf6f2e6, 0, 1.72, 0, 13);          // Hauptberg
+      p.cone(1.5, 1.7, 'plain', 0xffffff, 0.35, 2.55, 0.3, 11);
+      p.cone(1.15, 1.25, 'plain', 0xefe9da, 2.5, 0.85, 1.5, 10);     // Nebenheap
+      p.cone(0.85, 0.95, 'plain', 0xf8f5ec, -2.6, 0.68, 1.2, 9);
+      for (const [x, z, ry] of [[2.9, -0.9, 0.4], [2.2, -1.7, -0.3], [-2.9, -1.3, 0.9]] as const) {
+        p.sph(0.52, 'plain', 0xcabfa2, x, 0.45, z, 1, 0.88, 1);            // Salzsäcke
+        p.cyl(0.16, 0.2, 0.3, 'plain', 0xa89a78, x, 0.98, z, 8);
+        void ry;
+      }
+      p.cyl(0.04, 0.04, 1.9, 'planks', HOLZ, 1.75, 1.05, 1.9, 6, { rz: 0.55 }); // Schaufel
+      p.box(0.34, 0.46, 0.07, 'plain', 0x8a929c, 2.28, 0.32, 1.9, { rz: 0.3 });
+      p.box(0.14, 1.7, 0.14, 'planks', HOLZ_DUNKEL, -1.9, 0.85, 2.7);       // Schild
+      p.box(1.15, 0.5, 0.09, 'planks', 0xb08c5e, -1.9, 1.55, 2.7, { ry: 0.4 });
+      p.box(0.8, 0.14, 0.11, 'plain', 0x4a3826, -1.9, 1.55, 2.72, { ry: 0.4 });
+      return p.list;
+    },
+  },
+  warenstapel: {
+    name: 'Warenstapel (Kisten/Fässer)', category: 'Hafen', footprint: 1.7, height: 2.6,
+    build() {
+      const p = new Parts();
+      const kiste = (x: number, y: number, z: number, s: number, ry: number) => {
+        p.box(s, s, s, 'planks', 0xb08c5e, x, y, z, { ry });
+        p.box(s + 0.08, 0.15, s + 0.08, 'planks', HOLZ_DUNKEL, x, y + s / 2, z, { ry });
+        p.box(s + 0.08, 0.15, s + 0.08, 'planks', HOLZ_DUNKEL, x, y - s / 2 + 0.08, z, { ry });
+      };
+      kiste(-0.75, 0.58, 0.3, 1.15, 0.15);
+      kiste(0.55, 0.52, -0.35, 1.0, -0.25);
+      kiste(-0.55, 1.68, 0.15, 0.95, -0.1);
+      kiste(1.35, 0.45, 0.75, 0.85, 0.5);
+      for (const [x, z] of [[1.15, -1.05], [0.35, -1.25], [-1.55, -0.75]] as const) {
+        p.cyl(0.44, 0.44, 1.08, 'planks', 0x8a6844, x, 0.55, z, 11);
+        p.cyl(0.5, 0.5, 0.1, 'plain', 0x33302c, x, 0.9, z, 11);
+        p.cyl(0.5, 0.5, 0.1, 'plain', 0x33302c, x, 0.22, z, 11);
+      }
+      p.sph(0.55, 'plain', 0xb8a37e, -1.5, 0.48, 0.85, 1, 0.85, 1);         // Sack
+      p.sph(0.46, 'plain', 0xa8906a, -0.95, 0.42, 1.25, 1, 0.82, 1);
+      p.sph(0.62, 'plain', 0x9aa48e, 0.95, 1.35, -0.95, 1, 0.6, 1.2);       // Netzballen
+      p.box(2.9, 0.1, 2.5, 'planks', HOLZ_DUNKEL, 0, 0.06, 0);              // Palette
+      p.colliders.push({ x: -0.4, z: 0.1, w: 2.6, d: 2.2 });
+      return ende(p, 'warenstapel');
+    },
+  },
+  wimpelkette: {
+    name: 'Wimpelkette', category: 'Deko', footprint: 0, height: 3.9,
+    build() {
+      const p = new Parts();
+      // Zwei Pfosten (x=±4,5), durchhängende Leine – Wimpel selbst sind
+      // dynamisch (leben.ts, flattern im Wind), hier nur Gerüst + Leine.
+      for (const sx of [-1, 1]) {
+        p.cyl(0.36, 0.42, 0.85, 'planks', 0x8a6844, sx * 4.5, 0.43, 0, 10); // Fass-Sockel
+        p.box(0.15, 3.7, 0.15, 'planks', HOLZ_DUNKEL, sx * 4.5, 1.95, 0);
+        p.sph(0.13, 'plain', 0xc9a227, sx * 4.5, 3.88, 0);
+        p.colliders.push({ x: sx * 4.5, z: 0, r: 0.46 });
+      }
+      for (let i = 0; i < 12; i++) {
+        const u0 = -4.5 + i * 0.75, u1 = u0 + 0.75;
+        const y0 = 3.72 - (1 - (u0 / 4.5) ** 2) * 0.55;
+        const y1 = 3.72 - (1 - (u1 / 4.5) ** 2) * 0.55;
+        p.box(0.78, 0.04, 0.04, 'plain', 0x8a7a5c, (u0 + u1) / 2, (y0 + y1) / 2, 0,
+              { rz: Math.atan2(y1 - y0, 0.75) });
+      }
+      return ende(p, 'wimpelkette');
+    },
+  },
+  fahnenmast: {
+    name: 'Fahnenmast', category: 'Deko', footprint: 0.55, height: 7.9,
+    build() {
+      const p = new Parts();
+      // Fahnen selbst dynamisch (leben.ts: y=7,35 groß, y=6,55 klein).
+      p.cyl(0.85, 1.05, 0.55, 'stone', 0x8f8a82, 0, 0.28, 0, 10);
+      p.cyl(0.55, 0.7, 0.5, 'stone', 0x9b978f, 0, 0.78, 0, 10);
+      p.cyl(0.09, 0.14, 6.9, 'planks', HOLZ_DUNKEL, 0, 4.35, 0, 8);
+      p.sph(0.17, 'plain', 0xc9a227, 0, 7.95, 0);
+      p.box(0.9, 0.09, 0.09, 'planks', HOLZ_DUNKEL, 0, 6.9, 0);
+      wandLaterne(p, 0.55, 6.45, 0);
+      for (const sx of [-1, 1]) {
+        p.box(1.5, 0.14, 0.42, 'planks', HOLZ, sx * 1.35, 0.55, 0);         // Bänke
+        p.box(0.14, 0.55, 0.4, 'plain', 0x2b2e33, sx * 1.9, 0.28, 0);
+        p.box(0.14, 0.55, 0.4, 'plain', 0x2b2e33, sx * 0.8, 0.28, 0);
+      }
+      p.box(2.6, 0.16, 1.5, 'cobble', 0x9b978f, 0, 0.08, 0);
+      return p.list;
+    },
+  },
+  fischgestell: {
+    name: 'Fischgestell (Trockenfisch)', category: 'Hafen', footprint: 1.2, height: 2.7,
+    build() {
+      const p = new Parts();
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+        p.box(0.14, 2.7, 0.14, 'planks', HOLZ_DUNKEL, sx * 2.1, 1.25, sz * 0.45, { rx: sz * 0.3 });
+        p.colliders.push({ x: sx * 2.1, z: sz * 0.45, r: 0.16 });
+      }
+      for (const y of [2.45, 1.65]) {
+        p.cyl(0.06, 0.06, 4.7, 'planks', HOLZ, 0, y, 0, 7, { rz: Math.PI / 2 });
+        for (let i = 0; i < 8; i++) {                                       // Fische am Haken
+          const x = -1.95 + i * 0.56;
+          p.box(0.035, 0.3, 0.035, 'plain', 0x8a7a5c, x, y - 0.16, 0);
+          p.sph(0.13, 'plain', i % 2 ? 0xb8c8cc : 0x9ab8c4, x, y - 0.55, 0, 0.45, 1.55, 0.8);
+          p.cone(0.11, 0.24, 'plain', 0x7c9aa8, x, y - 0.92, 0, 6, { rx: Math.PI });
+        }
+      }
+      p.box(0.95, 0.55, 0.75, 'planks', 0xb08c5e, 2.55, 0.3, 0.5, { ry: 0.3 });
+      p.cyl(0.38, 0.32, 0.78, 'planks', 0x8a6844, -2.6, 0.4, 0.55, 10);
+      return ende(p, 'fischgestell');
+    },
+  },
+  boje: {
+    name: 'Seeboje', category: 'Hafen', footprint: 0.85, height: 2.2,
+    build() {
+      const p = new Parts();
+      p.cyl(0.75, 0.95, 0.85, 'plain', 0xa63a3a, 0, 0.42, 0, 11);
+      p.cyl(0.78, 0.78, 0.3, 'plain', 0xf0ead8, 0, 0.72, 0, 11);
+      p.cone(0.62, 0.95, 'plain', 0xa63a3a, 0, 1.32, 0, 11);
+      p.box(0.1, 0.85, 0.1, 'plain', 0x2b2e33, 0, 2.05, 0);
+      p.sph(0.2, 'emissive', 0xffd9a0, 0, 2.55, 0);
+      p.cone(0.3, 0.32, 'plain', 0x2b2e33, 0, 2.85, 0, 4, { ry: Math.PI / 4 });
+      return p.list;
+    },
+  },
 };
 
 export const CATALOG_TYPES = Object.keys(CATALOG);
@@ -3260,6 +3759,67 @@ export function textureSetsForTypes(types: Iterable<string>): string[] {
     }
   }
   return [...needed];
+}
+
+/**
+ * Weltbasierte UVs für Segment-Typen (verbindbar): Die Textur-Koordinate
+ * kommt aus der Weltposition entlang der Segment-Achse statt aus dem
+ * Objekt – das Stein-/Holz-Muster läuft über die Naht zweier Segmente
+ * durch, statt an jedem Segment neu zu starten. Vertikale Flächen:
+ * u = Position entlang der Achse, v = Höhe. Horizontale Flächen
+ * (Wehrgang/Deck): u = Achse, v = Position quer dazu. Maßstab 2,4 m je
+ * Textur-Kachel wie bei Parts.box().
+ *
+ * Variante A: Geometrie liegt schon in Weltkoordinaten (Chunks, nach
+ * applyMatrix4). ry = Drehung des Objekts.
+ */
+export function weltUv(geo: THREE.BufferGeometry, ry: number): void {
+  const pos = geo.attributes.position as THREE.BufferAttribute;
+  const nor = geo.attributes.normal as THREE.BufferAttribute | undefined;
+  if (!pos || !nor) return;
+  let uv = geo.attributes.uv as THREE.BufferAttribute | undefined;
+  if (!uv) {
+    uv = new THREE.BufferAttribute(new Float32Array(pos.count * 2), 2);
+    geo.setAttribute('uv', uv);
+  }
+  const ax = Math.cos(ry), az = -Math.sin(ry);   // lokale +X-Achse in Welt
+  const qx = Math.sin(ry), qz = Math.cos(ry);    // lokale +Z-Achse in Welt
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+    const u = (x * ax + z * az) / 2.4;
+    const v = Math.abs(nor.getY(i)) > 0.5 ? (x * qx + z * qz) / 2.4 : y / 2.4;
+    uv.setXY(i, u, v);
+  }
+  uv.needsUpdate = true;
+}
+
+/**
+ * Variante B: Geometrie noch lokal (Editor, Mesh trägt Position/Drehung).
+ * cx/cz/cy = Weltposition des Objekts, s = Skalierung. Ergebnis ist
+ * dasselbe Muster wie im Spiel; beim Ziehen im Editor erst nach dem
+ * Loslassen neu berechnet (refreshNode), das Muster „klebt“ kurz am
+ * Objekt statt an der Welt – nur im Editor, nur während des Ziehens.
+ */
+export function weltUvLokal(geo: THREE.BufferGeometry,
+  cx: number, cz: number, cy: number, ry: number, s: number): void {
+  const pos = geo.attributes.position as THREE.BufferAttribute;
+  const nor = geo.attributes.normal as THREE.BufferAttribute | undefined;
+  if (!pos || !nor) return;
+  let uv = geo.attributes.uv as THREE.BufferAttribute | undefined;
+  if (!uv) {
+    uv = new THREE.BufferAttribute(new Float32Array(pos.count * 2), 2);
+    geo.setAttribute('uv', uv);
+  }
+  const achseU = cx * Math.cos(ry) - cz * Math.sin(ry);
+  const querV = cx * Math.sin(ry) + cz * Math.cos(ry);
+  for (let i = 0; i < pos.count; i++) {
+    const u = (achseU + pos.getX(i) * s) / 2.4;
+    const v = Math.abs(nor.getY(i)) > 0.5
+      ? (querV + pos.getZ(i) * s) / 2.4
+      : (cy + pos.getY(i) * s) / 2.4;
+    uv.setXY(i, u, v);
+  }
+  uv.needsUpdate = true;
 }
 
 export function catalogStats(): { types: number; cachedGeometries: number; cachedTriangles: number } {

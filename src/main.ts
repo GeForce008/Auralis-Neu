@@ -16,18 +16,23 @@ import { ChunkManager } from './world/chunks';
 import { CollisionWorld } from './world/collision';
 import {
   makeFigure, animateFigure, makeRat, makeWolf, makeSheep, makeChicken,
-  makeDeer, makeRabbit, makeBird, makeButterfly, animateWings,
+  makeDeer, makeRabbit, makeBird,
   makeBoar, makeSpider, makeSkeleton, makeBandit, makeHorse, makeCart,
   animateCart, makeFox, makeCat, makeGoat, type Cart,
   animateCreature, makeNameSprite, HpBar, disposeFigure,
-  type Figure, type Creature, type FigureStyle, type WingedCreature,
+  type Figure, type Creature, type FigureStyle,
 } from './entities/figures';
-import { Hud, type GebietInfo, type Einstellungen } from './ui/hud';
+import { Hud, SPIEL_VERSION, type GebietInfo, type Einstellungen } from './ui/hud';
+import {
+  benchmarkAuswerten, benchmarkLogErstellen, benchmarkSysteminfo,
+  type BenchmarkBericht, type BenchmarkPunkt, type BenchmarkRohdaten,
+} from './engine/benchmark';
 import { log } from './engine/log';
 import { WetterSystem, type WetterArt, type ZeitPreset } from './engine/wetter';
 import { SoundSystem, regionAusGebiet, type Untergrund } from './engine/sound';
 import { npcDistanzGating } from './engine/sichtbarkeit';
 import { EffektSystem } from './engine/effekte';
+import { LebenSystem } from './engine/leben';
 import { LocalTransport, type Transport } from './net/transport';
 import { cloud, type GeladeneMap } from './net/firebase';
 import type { CharakterStand } from './net/welt-paket';
@@ -71,6 +76,10 @@ function aktuelleRegion(): string {
   return best;
 }
 
+// Ladezeit-Messung für den Benchmark-Log (Skriptstart bis Welt bereit).
+const BOOT_START = performance.now();
+let ladezeitMs: number | null = null;
+
 // ---------- Renderer / Szene ----------
 const app = document.getElementById('app')!;
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
@@ -108,6 +117,9 @@ const effekte = new EffektSystem(scene);
 const loader = new ResourceLoader(renderer);
 const chunks = new ChunkManager(loader);
 scene.add(chunks.group);
+// Leben x4 (v0.9.0): Herden/Vögel/Fische/Falter/Wimpel/Meer/Boote als
+// InstancedMesh-Pools (engine/leben.ts), ersetzt die alte Einzel-Fauna.
+const leben = new LebenSystem(scene, (key) => loader.material(key));
 
 // ---------- Transport (Einzelspieler, siehe net/transport.ts) ----------
 const transport: Transport = new LocalTransport(20);
@@ -176,6 +188,11 @@ let started = false;
 let paused = false;
 let traveling = false;
 let ready = false;
+// Benchmark-Zustand (Ablauf weiter unten, Guards oben brauchen die Flags)
+let benchmarkLaeuft = false;
+let benchmarkAbbruch = false;
+let benchmarkPunktName: string | null = null;
+let benchmarkLetzterBericht: BenchmarkBericht | null = null;
 
 // Einstellungen (ESC-Menü, v0.7.0): Maus-Faktor + Schatten hier,
 // Ton über die Sound-Schnittstelle (Effekte = Master, Musik optional,
@@ -205,11 +222,11 @@ function einstellungenAnwenden(e: Einstellungen): void {
 }
 
 const hud = new Hud(document.getElementById('ui')!, {
-  onPlay: () => { started = true; paused = false; hud.showMenu(false); mausFangen(); log.info('Spiel gestartet'); },
+  onPlay: () => { if (benchmarkLaeuft) return; started = true; paused = false; hud.showMenu(false); mausFangen(); log.info('Spiel gestartet'); },
   onResume: () => { paused = false; hud.showEsc(false); mausFangen(); },
   onMainMenu: () => { charakterSpeichernBald(); paused = true; hud.showEsc(false); hud.showMenu(true); started = false; mausFreigeben(); },
   onDialogClose: () => { hud.hideDialog(); mausFangen(); },
-  onTeleport: (label, x, z) => { teleport(x, z); hud.toast(`Teleport: ${label}`); log.info(`Admin-Teleport nach ${label} (${x}, ${z})`); },
+  onTeleport: (label, x, z) => { if (benchmarkLaeuft) return; teleport(x, z); hud.toast(`Teleport: ${label}`); log.info(`Admin-Teleport nach ${label} (${x}, ${z})`); },
   onToggleFly: () => toggleFly(),
   onTravel: (mapId) => { void travelTo(mapId); },
   onGebieteClose: () => { if (paused && started) hud.showEsc(true); },
@@ -217,6 +234,8 @@ const hud = new Hud(document.getElementById('ui')!, {
   onWetter: (art) => wetterSetzen(art),
   onEinstellungen: (e) => einstellungenAnwenden(e),
   onKartenReise: (label, x, z) => { void kartenReise(label, x, z); },
+  onBenchmark: () => { void benchmarkStarten(); },
+  onBenchmarkCancel: () => benchmarkAbbrechen(),
 });
 hud.setGebiete(GEBIETE, null);
 hud.setWetterState(wetter.automatik, wetter.wetter);
@@ -312,7 +331,7 @@ async function cloudMapsAnwenden(neuere: Map<string, GeladeneMap>): Promise<void
 }
 
 async function cloudWeltPruefen(): Promise<void> {
-  if (!cloud.konfiguriert || traveling) return;
+  if (!cloud.konfiguriert || traveling || benchmarkLaeuft) return;
   const neuere = await cloud.neuereMaps(bekannteWeltVersionen);
   await cloudMapsAnwenden(neuere);
 }
@@ -374,6 +393,8 @@ async function charakterAnwenden(standRoh: CharakterStand): Promise<void> {
 }
 
 function charakterSpeichernBald(): void {
+  // Benchmark verändert Position/Zeit nur zum Messen: nie speichern.
+  if (benchmarkLaeuft) return;
   if (!cloud.user || !profilBereit) return;
   if (speichernTimer !== null) window.clearTimeout(speichernTimer);
   speichernTimer = window.setTimeout(() => {
@@ -439,11 +460,29 @@ function teleport(x: number, z: number): void {
 }
 
 function npcStyle(def: MapNpc): FigureStyle {
-  const base = { skin: 0xe8b48c, hair: 0x3a2a1c };
+  const arbeitet = /Hafenarbeiter|Träger|Fischer|Salzarbeiter|Matrose|Schmied/.test(def.name);
+  const base = { skin: 0xe8b48c, hair: 0x3a2a1c, arme: arbeitet };
   if (def.name.includes('Bürgermeisterin')) return { ...base, shirt: 0x5b3a7a, pants: 0x3c2c50, cloak: 0x7a4fa3, hair: 0xd8d3c8 };
   if (def.kind === 'wache') return { ...base, shirt: 0x5a6470, pants: 0x3a4048, cloak: 0x2e4a7a, weapon: true, hood: false };
   if (def.name.includes('Schmied')) return { ...base, shirt: 0x6e4a33, pants: 0x453729, cloak: 0x3d332a, hair: 0x1f1a16 };
   if (def.name.includes('Wirtin')) return { ...base, shirt: 0x8e3b3b, pants: 0x5c4038, cloak: 0xa6533a, hair: 0x7a4a26 };
+  // v0.9.0: Hafen-/Arbeitskleidung nach Rolle
+  if (def.name.includes('Kapitän')) return { ...base, shirt: 0x2e4a7a, pants: 0x2b3442, cloak: 0x8e2f35, hair: 0x8a8a8a };
+  if (def.name.includes('Hafenarbeiter') || def.name.includes('Träger'))
+    return { ...base, shirt: 0x9c7c4c, pants: 0x5c4a33, cloak: 0x6e5a44, hair: 0x2b2118 };
+  if (def.name.includes('Matrose') || def.name.includes('Seemann'))
+    return { ...base, shirt: 0xd8d3c8, pants: 0x3a4a5c, cloak: 0x2e5f7a };
+  if (def.name.includes('Fischer')) return { ...base, shirt: 0x3d6b6b, pants: 0x4a4038, cloak: 0x5c7c5c, hair: 0x6e5a44 };
+  if (def.name.includes('Salzarbeiter') || def.name.includes('Salzsieder'))
+    return { ...base, shirt: 0xe8e0cc, pants: 0x8a7a5e, cloak: 0xb8a888, hair: 0x4a3826 };
+  if (def.name.includes('Jäger') || def.name.includes('Förster'))
+    return { ...base, shirt: 0x4a5c3a, pants: 0x4a4030, cloak: 0x3d4a3a, hood: true };
+  if (def.name.includes('Bäuerin') || def.name.includes('Bauer'))
+    return { ...base, shirt: 0xa67c52, pants: 0x6b543a, cloak: 0x8a6a4a, hair: 0x7a4a26 };
+  if (def.name.includes('Kind') || def.name.includes('Junge') || def.name.includes('Mädchen'))
+    return { ...base, shirt: 0xc2544a, pants: 0x5c6b7a, cloak: 0xd86a5a, scale: 0.72 };
+  if (def.name.includes('Marktfrau') || def.name.includes('Händlerin'))
+    return { ...base, shirt: 0x7a5a7a, pants: 0x5c4038, cloak: 0x9c6a8c, hair: 0x5c3a26 };
   return { ...base, shirt: 0x4d7c3a, pants: 0x5c4a33, cloak: 0x6b8f45 };
 }
 
@@ -454,6 +493,8 @@ function tierFigur(name: string): Creature {
   if (name.includes('Hase')) return makeRabbit();
   if (name.includes('Fuchs')) return makeFox();
   if (name.includes('Ziege')) return makeGoat();
+  if (name.includes('Wildschwein') || name.includes('Keiler')) return makeBoar();
+  if (name.includes('Pferd')) return makeHorse(0x7a5230, false);
   if (name.includes('Möwe')) return makeBird(0xd8dde2, 0xffffff);
   if (name.includes('Katze')) return makeCat();
   if (name.includes('Hund')) { const c = makeWolf(); c.group.scale.setScalar(0.85); return c; }
@@ -500,7 +541,7 @@ function spawnNpcs(m: GameMap, terr: Terrain): void {
     hpBar.sprite.position.y = sprite.position.y - 0.42;
     group.add(hpBar.sprite);
 
-    const y = terr.heightAt(def.x, def.z);
+    const y = terr.groundAt(def.x, def.z); // Kai/Deck/Steg zählen als Boden
     const pos = new THREE.Vector3(def.x, y, def.z);
     group.traverse((o) => { o.castShadow = false; });
     group.position.copy(pos);
@@ -568,7 +609,7 @@ function clearWorld(): void {
   portalVisuals = [];
   for (const l of mapLights) scene.remove(l);
   mapLights = [];
-  faunaStoppen();
+  leben.stoppen();
   chunks.dispose();
   if (terrain?.mesh) scene.remove(terrain.mesh);
   terrain?.dispose();
@@ -608,13 +649,21 @@ async function loadMap(id: string, arrivalPortalId?: string): Promise<void> {
   chunks.build(map, terrain);
   spawnNpcs(map, terrain);
   spawnPortals(map, terrain);
-  faunaStarten(map);
+  leben.starten(map, terrain);
   // Effekte: Rauch aus Schornsteinen, Glitzer an Portalen/Teleportern,
   // Nachtlichter an Laternen/Fackeln/Teleportern (Pool, Budget!).
-  const rauchTypen = new Set(['haus', 'haus2', 'haus-klein', 'haus-fachwerk-gross', 'haus-stein',
-    'haus-holzhuette', 'schmiede', 'scheune', 'wassermuehle', 'kirche']);
-  effekte.setRauchQuellen(map.objects.filter((o) => rauchTypen.has(o.type))
-    .map((o) => new THREE.Vector3(o.x + 1.2, terrain!.heightAt(o.x, o.z) + 6.4, o.z - 0.8)));
+  const rauchHoehe: Record<string, number> = {
+    lagerfeuer: 1.5, 'lager-zeltplatz': 1.6, schmiede: 5.2, leuchtturm: 4.6,
+    haus: 6.4, haus2: 7.2, 'haus-klein': 5.2, 'haus-fachwerk-gross': 8.2,
+    'haus-stein': 6.8, 'haus-holzhuette': 5.4, scheune: 7.0, wassermuehle: 6.4,
+    kirche: 9.5, lagerhaus: 8.6,
+  };
+  const rauchObjekte = map.objects.filter((o) => o.type in rauchHoehe)
+    .sort((a, b) => (a.type === 'lagerfeuer' || a.type === 'lager-zeltplatz' ? 0 : 1)
+      - (b.type === 'lagerfeuer' || b.type === 'lager-zeltplatz' ? 0 : 1));
+  effekte.setRauchQuellen(rauchObjekte
+    .map((o) => new THREE.Vector3(o.x + 1.2,
+      terrain!.heightAt(o.x, o.z) + o.y + rauchHoehe[o.type] * o.s, o.z - 0.8)));
   effekte.setTeleporter([
     ...map.portals.map((pt) => new THREE.Vector3(pt.x, terrain!.heightAt(pt.x, pt.z), pt.z)),
     ...map.objects.filter((o) => o.type === 'teleporter')
@@ -623,6 +672,11 @@ async function loadMap(id: string, arrivalPortalId?: string): Promise<void> {
   lichtQuellen = [
     ...map.objects.filter((o) => ['lampe', 'laterne-strasse', 'fackelstaender'].includes(o.type))
       .map((o) => ({ x: o.x, y: terrain!.heightAt(o.x, o.z) + 3.2, z: o.z, farbe: 0xffb84d })),
+    ...map.objects.filter((o) => o.type === 'kai')
+      .map((o) => ({ x: o.x + Math.cos(o.ry) * 2.6 * o.s, y: terrain!.heightAt(o.x, o.z) + 4.2 * o.s,
+        z: o.z - Math.sin(o.ry) * 2.6 * o.s, farbe: 0xffc98a })),
+    ...map.objects.filter((o) => o.type === 'lagerfeuer' || o.type === 'lager-zeltplatz')
+      .map((o) => ({ x: o.x, y: terrain!.heightAt(o.x, o.z) + 1.4, z: o.z, farbe: 0xff8c3a })),
     ...map.objects.filter((o) => o.type === 'teleporter')
       .map((o) => ({ x: o.x, y: terrain!.heightAt(o.x, o.z) + 2.4, z: o.z, farbe: 0x9a7bff })),
     ...map.portals.map((pt) => ({ x: pt.x, y: terrain!.heightAt(pt.x, pt.z) + 1.8, z: pt.z, farbe: 0x8a5cff })),
@@ -705,7 +759,7 @@ function adminSpotsFuer(m: GameMap): [string, number, number][] {
  * eins hat, sonst am Spawn der Ziel-Map.
  */
 async function travelTo(zielId: string): Promise<void> {
-  if (traveling || !ready) return;
+  if (traveling || !ready || benchmarkLaeuft) return;
   hud.showGebiete(false);
   hud.showEsc(false);
   hud.hideDialog();
@@ -763,7 +817,7 @@ async function travelTo(zielId: string): Promise<void> {
 
 /** Karten-Klick auf Dorf/Ruinen/Friedhof: Reisepunkt in derselben Welt. */
 async function kartenReise(label: string, x: number, z: number): Promise<void> {
-  if (traveling || !ready) return;
+  if (traveling || !ready || benchmarkLaeuft) return;
   hud.showGebiete(false);
   hud.showEsc(false);
   if (map?.id !== WELT_ID) {
@@ -864,7 +918,17 @@ function nearestNpc(maxDist: number): RuntimeNpc | null {
 function talkTo(n: RuntimeNpc): void {
   const name = n.def.name;
   n.yaw = Math.atan2(player.pos.x - n.pos.x, player.pos.z - n.pos.z);
-  if (n.def.kind === 'tier') { hud.toast(name === 'Huhn' ? '🐔 Gack gack.' : '🐑 Mäh.'); return; }
+  if (n.def.kind === 'tier') {
+    hud.toast(name.includes('Huhn') ? '🐔 Gack gack.'
+      : name.includes('Ziege') ? '🐐 Mecker!'
+      : name.includes('Wildschwein') || name.includes('Keiler') ? '🐗 Grunz!'
+      : name.includes('Möwe') ? '🕊 Kreisch!'
+      : name.includes('Katze') ? '🐱 Miau.'
+      : name.includes('Hund') ? '🐶 Wuff!'
+      : name.includes('Reh') || name.includes('Hirsch') ? '🦌 Das Tier äugt scheu zu dir.'
+      : '🐑 Mäh.');
+    return;
+  }
   if (n.def.kind === 'gegner') return;
   let text = '';
   if (n.def.kind === 'questgeber') {
@@ -1061,6 +1125,10 @@ document.addEventListener('pointerlockchange', () => {
 
 window.addEventListener('keydown', (ev) => {
   if ((ev.target as HTMLElement | null)?.closest('input, textarea, select')) return;
+  if (benchmarkLaeuft) {
+    if (ev.code === 'Escape') benchmarkAbbrechen();
+    return; // keine Eingabe ins Spielgeschehen während der Messung
+  }
   sound.unlock();
   if (ev.code === 'F1') { ev.preventDefault(); hud.toggleAdmin(adminInfo()); return; }
   if (ev.code === 'F7') {
@@ -1296,7 +1364,8 @@ function logicStep(dt: number): void {
       }
     } else if (n.def.kind === 'tier' && distToPlayer < 9 && started
       && (n.def.name.includes('Reh') || n.def.name.includes('Hase')
-        || n.def.name.includes('Hirsch') || n.def.name.includes('Fuchs'))) {
+        || n.def.name.includes('Hirsch') || n.def.name.includes('Fuchs')
+        || n.def.name.includes('Wildschwein'))) {
       // Scheue Tiere fliehen vom Spieler weg
       n.yaw = Math.atan2(n.pos.x - player.pos.x, n.pos.z - player.pos.z);
       moveSpeed = n.def.name.includes('Hase') ? 4.6 : 5.4;
@@ -1329,9 +1398,25 @@ function logicStep(dt: number): void {
       if (dTarget < 0.6) {
         n.waitT -= dt;
         if (n.waitT <= 0) {
-          const a = Math.random() * Math.PI * 2;
-          const r = Math.random() * (n.def.patrol ?? 0);
-          n.target.set(n.home.x + Math.sin(a) * r, 0, n.home.z + Math.cos(a) * r);
+          const pr = n.def.patrol ?? 0;
+          if (n.def.name.includes('Hafenarbeiter') || n.def.name.includes('Träger')) {
+            // Kai entlang: Ware zwischen Schiff und Lagerhaus schleppen
+            const richtung = Math.random() < 0.5 ? -1 : 1;
+            n.target.set(n.home.x, 0, n.home.z + richtung * pr * (0.55 + Math.random() * 0.45));
+          } else if (n.def.name.includes('Salzarbeiter')) {
+            // Auf dem Laufsteg der Salzpfanne hin und her (Rechen)
+            const richtung = Math.random() < 0.5 ? -1 : 1;
+            n.target.set(n.home.x + richtung * pr * (0.5 + Math.random() * 0.5), 0, n.home.z);
+          } else if (n.def.name.includes('Matrose')) {
+            // Nur auf dem Schiffsdeck (kleiner Radius um den Mast)
+            const a = Math.random() * Math.PI * 2;
+            n.target.set(n.home.x + Math.sin(a) * Math.min(pr, 2.2), 0,
+              n.home.z + Math.cos(a) * Math.min(pr, 5.5));
+          } else {
+            const a = Math.random() * Math.PI * 2;
+            const r = Math.random() * pr;
+            n.target.set(n.home.x + Math.sin(a) * r, 0, n.home.z + Math.cos(a) * r);
+          }
           n.waitT = 1.5 + Math.random() * 3.5;
         }
       } else {
@@ -1346,7 +1431,13 @@ function logicStep(dt: number): void {
     n.pos.y = terrain.groundAt(n.pos.x, n.pos.z);
     n.group.position.copy(n.pos);
     n.group.rotation.y = n.yaw;
-    if (n.fig) animateFigure(n.fig, dt, moveSpeed);
+    if (n.fig) {
+      const arbeitet = moveSpeed === 0 && (n.def.name.includes('Fischer')
+        || n.def.name.includes('Salzarbeiter') || n.def.name.includes('Schmied')
+        || n.def.name.includes('Hafenarbeiter') || n.def.name.includes('Matrose'));
+      animateFigure(n.fig, dt, moveSpeed,
+        arbeitet ? (performance.now() / 1400 + n.fig.phase) % 1 : -1);
+    }
     if (n.creature) animateCreature(n.creature, dt, moveSpeed);
     if (n.cart && n.horse && terrain) {
       const fx = Math.sin(n.yaw), fz = Math.cos(n.yaw);
@@ -1365,76 +1456,10 @@ function logicStep(dt: number): void {
   }
 }
 
-// ---------- Ambient-Fauna (Vögel + Schmetterlinge, nur Oberwelt) ----------
-// Wenige, sichtbarkeits-gegatete Wesen statt Fake-Multiplayer: Vögel kreisen
-// über Wald/Hafen/Stadt, Schmetterlinge flattern um den Spieler (Wiesen).
-interface FaunaVogel { c: WingedCreature; cx: number; cz: number; r: number; h: number; speed: number; phase: number }
-interface FaunaFalter { c: WingedCreature; x: number; z: number; phase: number }
-let faunaVoegel: FaunaVogel[] = [];
-let faunaFalter: FaunaFalter[] = [];
-
-function faunaStarten(m: GameMap): void {
-  faunaStoppen();
-  if (m.id === 'keller') return;
-  const schwarm = (cx: number, cz: number, n: number, farbe: number, bauch: number): void => {
-    for (let i = 0; i < n; i++) {
-      const c = makeBird(farbe, bauch);
-      c.group.scale.setScalar(1.5);
-      scene.add(c.group);
-      faunaVoegel.push({
-        c, cx, cz, r: 42 + i * 9, h: 34 + (i % 4) * 6,
-        speed: 0.055 + (i % 3) * 0.012, phase: i * 1.7,
-      });
-    }
-  };
-  schwarm(0, 560, 5, 0x3d4a3a, 0xd8d3c0);      // über dem Eichenwald
-  schwarm(-60, -600, 5, 0xd8dde2, 0xffffff);   // Möwen über der Salzbucht
-  schwarm(120, 120, 4, 0x4a5a6a, 0xe8e2d4);    // über den Feldern bei Grauwacht
-  const farben = [0xe8a33d, 0xd86a9a, 0x8a6ad8, 0xe8e2f2, 0x5aa8d8];
-  for (let i = 0; i < 6; i++) {
-    const c = makeButterfly(farben[i % farben.length]);
-    c.group.scale.setScalar(0.55);
-    scene.add(c.group);
-    faunaFalter.push({ c, x: player.pos.x, z: player.pos.z, phase: i * 2.3 });
-  }
-}
-
-function faunaStoppen(): void {
-  for (const v of faunaVoegel) { scene.remove(v.c.group); disposeFigure(v.c.group); }
-  for (const f of faunaFalter) { scene.remove(f.c.group); disposeFigure(f.c.group); }
-  faunaVoegel = [];
-  faunaFalter = [];
-}
-
-function faunaUpdate(dt: number, t: number): void {
-  for (const v of faunaVoegel) {
-    const a = t * v.speed + v.phase;
-    const x = v.cx + Math.cos(a) * v.r;
-    const z = v.cz + Math.sin(a) * v.r;
-    const dist = Math.hypot(x - player.pos.x, z - player.pos.z);
-    v.c.group.visible = dist < 95;
-    if (!v.c.group.visible) continue;
-    const y = (terrain ? terrain.heightAt(x, z) : 0) + v.h + Math.sin(t * 0.7 + v.phase) * 2.5;
-    v.c.group.position.set(x, y, z);
-    v.c.group.rotation.y = Math.atan2(-Math.sin(a), Math.cos(a)) + Math.PI / 2;
-    animateWings(v.c, dt);
-  }
-  for (const f of faunaFalter) {
-    // Falter bleiben in Spielernähe: zu weit weg = an neuer Wiesenstelle neu
-    if (Math.hypot(f.x - player.pos.x, f.z - player.pos.z) > 55) {
-      const a = Math.random() * Math.PI * 2;
-      const r = 8 + Math.random() * 26;
-      f.x = player.pos.x + Math.sin(a) * r;
-      f.z = player.pos.z + Math.cos(a) * r;
-    }
-    const x = f.x + Math.sin(t * 0.45 + f.phase) * 3.2;
-    const z = f.z + Math.cos(t * 0.38 + f.phase * 1.3) * 3.2;
-    const y = (terrain ? terrain.groundAt(x, z) : 0) + 1.5 + Math.sin(t * 1.6 + f.phase) * 0.5;
-    f.c.group.position.set(x, y, z);
-    f.c.group.rotation.y = Math.atan2(Math.cos(t * 0.45 + f.phase), -Math.sin(t * 0.38 + f.phase * 1.3));
-    animateWings(f.c, dt, true);
-  }
-}
+// ---------- Ambient-Leben (v0.9.0, engine/leben.ts) ----------
+// Herden, Vogelschwärme/Möwen, Fische, Falter/Libellen, Wimpel im Wind,
+// Salzbucht-Meer, schaukelnde Boote, Leuchtturm-Strahl: InstancedMesh-
+// Pools mit Distanz-Gating statt Einzelwesen (Draw-Call-Budget).
 
 // ---------- Kamera / Frame ----------
 const camTarget = new THREE.Vector3();
@@ -1467,7 +1492,8 @@ let visTimer = 0;
 
 function frame(now: number, prev: number): void {
   requestAnimationFrame((t) => frame(t, now));
-  const dt = Math.min(0.1, (now - prev) / 1000 || 0.016);
+  const rohDtMs = now - prev;
+  const dt = Math.min(0.1, rohDtMs / 1000 || 0.016);
   if (dt > 0) fpsEma = fpsEma * 0.94 + (1 / dt) * 0.06;
 
   if (started && !paused && !traveling && !hud.gebieteOpen) {
@@ -1498,15 +1524,15 @@ function frame(now: number, prev: number): void {
     visTimer = 0.3;
     chunks.updateVisibility(player.pos);
     // NPCs/Portale nur in der Nähe rendern (Draw Calls!)
+    // 42 m Sichtweite (v0.9.0: viel mehr NPCs, Draw-Call-Budget <150)
     npcDistanzGating(npcs.map((n) => ({
       group: n.group, pos: n.pos, alive: n.alive, hpSichtbar: n.hp < n.maxHp,
-    })), player.pos);
+    })), player.pos, { sichtWeite: 42, schildWeite: 24 });
     for (const pv of portalVisuals) {
       pv.group.visible = pv.group.position.distanceTo(player.pos) < 125;
     }
   }
   loader.timeUniform.value = t;
-  faunaUpdate(dt, t);
 
   // Tag/Nacht + Wetter laufen auch im Menü (Vorschau in ESC/Admin),
   // Umgebungssound folgt Wetter und Ort (Keller = kein Regen/Wind).
@@ -1515,6 +1541,7 @@ function frame(now: number, prev: number): void {
   const nachtFaktor = map?.id === 'keller' ? 1
     : THREE.MathUtils.clamp((Math.abs(wetter.stunde - 12.5) - 5.2) / 2.2, 0, 1);
   loader.setNightFactor(nachtFaktor);
+  leben.update(dt, t, player.pos, nachtFaktor);
   if (visTimer <= 0.01 || nachtFaktor > 0) {
     const nah = lichtQuellen
       .map((q) => ({ q, d: Math.hypot(q.x - player.pos.x, q.z - player.pos.z) }))
@@ -1544,6 +1571,7 @@ function frame(now: number, prev: number): void {
     drawCalls: renderer.info.render.calls,
     triangles: renderer.info.render.triangles,
   };
+  benchmarkFrame(rohDtMs, lastPerf.drawCalls, lastPerf.triangles);
 
   uiTimer -= dt;
   if (uiTimer <= 0 && map) {
@@ -1611,6 +1639,264 @@ function showFatal(err: unknown): void {
 window.addEventListener('error', (ev) => showFatal(ev.error ?? ev.message));
 window.addEventListener('unhandledrejection', (ev) => showFatal(ev.reason));
 
+
+// ---------- Benchmark (Hauptmenü, v0.9.0) ----------
+// Automatische Kamerafahrt: Teleport zu 8 Messpunkten, je Punkt
+// Aufwärmen + Messung mit langsamem Kamera-Schwenk. Greift nicht ins
+// Spielgeschehen ein: gestartet=false (keine Gegner-Aggro, keine
+// Eingabe), Position/Zeit/Wetter/Kamera werden danach exakt
+// wiederhergestellt, Speichern + Cloud-Map-Wechsel sind während des
+// Laufs gesperrt (Guards oben). Sound bleibt unverändert (stumm ok,
+// keine Einstellung wird angefasst). Abbrechen: Knopf oder ESC,
+// Teilergebnis wird trotzdem als Log gezeigt.
+const BENCH_AUFWARM_MS = 900;
+const BENCH_MESS_MS = 4000;
+const BENCH_PUNKTE: BenchmarkPunkt[] = [
+  { id: 'spawn', name: 'Stadt-Spawn (Grauwacht)', x: 0, z: 42, yaw: Math.PI, pitch: 0.38, stunde: 10.5,
+    beschreibung: 'Startpunkt in der Stadt, Blick zum Marktplatz' },
+  { id: 'markt', name: 'Marktplatz', x: 0, z: 14, yaw: Math.PI, pitch: 0.34, stunde: 10.5,
+    beschreibung: 'Marktstände, NPCs und Häuser rundum – typische Stadtlast' },
+  { id: 'wald', name: 'Eichenwald', x: 0, z: 736, yaw: Math.PI, pitch: 0.36, stunde: 10.5,
+    beschreibung: 'Dichter Wald mit viel Flora' },
+  { id: 'bruecke', name: 'Fluss / Brücke (Salzach)', x: 18, z: 345, yaw: Math.PI * 0.75, pitch: 0.4, stunde: 10.5,
+    beschreibung: 'Auf der Brücke über die Salzach, Blick flussabwärts' },
+  { id: 'hafen', name: 'Salzbucht / Hafen', x: -45, z: -536, yaw: Math.PI * 1.5, pitch: 0.36, stunde: 10.5,
+    beschreibung: 'Hafen mit Stegen, Booten und Markt' },
+  { id: 'ruinen', name: 'Alte Ruinen', x: 300, z: -142, yaw: Math.PI, pitch: 0.38, stunde: 10.5,
+    beschreibung: 'Ruinentempel im Osten' },
+  { id: 'nacht', name: 'Nacht in Grauwacht', x: 0, z: 14, yaw: Math.PI, pitch: 0.34, stunde: 23,
+    beschreibung: 'Marktplatz um 23:00 Uhr, Laternen und Nachtlichter an' },
+  { id: 'drinnen', name: 'Drinnen (Haus)', x: 15, z: 29, yaw: Math.PI, pitch: 0.3, stunde: 10.5, drinnen: true,
+    kandidaten: [[15, 29], [-24, 17], [-26, 3], [26, 4], [-13, -24], [25, -13]],
+    beschreibung: 'Innenraum eines Hauses in Grauwacht (enge Kamera)' },
+];
+
+// Sampler: frame() meldet jeden Frame hierher, solange gemessen wird.
+let benchSampler: {
+  phase: 'aufwaermen' | 'messen';
+  frameMs: number[]; drawCalls: number[]; dreiecke: number[];
+} | null = null;
+
+function benchmarkFrame(rohDtMs: number, drawCalls: number, dreiecke: number): void {
+  if (!benchSampler || benchSampler.phase !== 'messen') return;
+  // Rohes Frame-Intervall (nicht gekappt), damit Ruckler ehrlich zählen.
+  // Nur absurde Werte verwerfen (Tab lange versteckt): echte Ruckler
+  // und langsame Geräte müssen ehrlich in der Messung landen.
+  if (rohDtMs <= 0 || rohDtMs > 15000) return;
+  benchSampler.frameMs.push(rohDtMs);
+  benchSampler.drawCalls.push(drawCalls);
+  benchSampler.dreiecke.push(dreiecke);
+}
+
+function benchmarkAbbrechen(): void {
+  if (benchmarkLaeuft) benchmarkAbbruch = true;
+}
+
+const benchWarten = (ms: number): Promise<void> =>
+  new Promise((resolve) => window.setTimeout(resolve, ms));
+
+/** Warten mit Fortschrittsanzeige + Kamera-Schwenk + Abbruch-Prüfung. */
+async function benchmarkPhase(
+  punktIndex: number, punkt: BenchmarkPunkt, phaseText: string,
+  dauerMs: number, schwenkVon: number, schwenkBis: number,
+): Promise<boolean> {
+  const start = performance.now();
+  let letzteAnzeige = 0;
+  while (performance.now() - start < dauerMs) {
+    if (benchmarkAbbruch) return false;
+    const anteil = Math.min(1, (performance.now() - start) / dauerMs);
+    camYaw = schwenkVon + (schwenkBis - schwenkVon) * anteil;
+    player.yaw = camYaw;
+    if (performance.now() - letzteAnzeige > 120) {
+      letzteAnzeige = performance.now();
+      const gesamtAnteil = ((punktIndex - 1) + anteil * (dauerMs / (BENCH_AUFWARM_MS + BENCH_MESS_MS))
+        + (phaseText.startsWith('Messen') ? BENCH_AUFWARM_MS / (BENCH_AUFWARM_MS + BENCH_MESS_MS) : 0))
+        / BENCH_PUNKTE.length;
+      hud.showBenchmarkProgress(punktIndex, BENCH_PUNKTE.length, punkt.name,
+        `${phaseText} – Kamera schwenkt automatisch, nichts drücken nötig.`,
+        gesamtAnteil, lastPerf.fps);
+    }
+    await benchWarten(30);
+  }
+  return !benchmarkAbbruch;
+}
+
+async function benchmarkStarten(): Promise<void> {
+  if (benchmarkLaeuft || traveling) return;
+  if (!ready || !map) {
+    hud.toast('📊 Benchmark geht erst, wenn die Welt geladen ist.');
+    return;
+  }
+  benchmarkLaeuft = true;
+  benchmarkAbbruch = false;
+  // Ausstehendes Speichern verwerfen, damit es nicht mitten im Lauf
+  // mit einer Messposition feuert (wird nicht neu ausgelöst).
+  if (speichernTimer !== null) { window.clearTimeout(speichernTimer); speichernTimer = null; }
+
+  // Ausgangszustand exakt merken (wird im finally wiederhergestellt).
+  const vorher = {
+    mapId: map.id,
+    pos: player.pos.clone(), yaw: player.yaw, vy: player.vy,
+    grounded: player.grounded, fly: player.fly, flyY: player.flyY,
+    camYaw, camPitch, camDist, started, paused,
+    stunde: wetter.stunde, automatik: wetter.automatik, wetterArt: wetter.wetter,
+  };
+  const laufStart = performance.now();
+  const ergebnisse: ReturnType<typeof benchmarkAuswerten>[] = [];
+  let fehler: string | null = null;
+  try {
+    started = false;
+    paused = false;
+    keys.clear();
+    mausFreigeben();
+    hud.showMenu(false);
+    hud.showEsc(false);
+    hud.showGebiete(false);
+    hud.hideDialog();
+    log.info(`Benchmark gestartet (${BENCH_PUNKTE.length} Messpunkte, ca. ${
+      Math.round(BENCH_PUNKTE.length * (BENCH_AUFWARM_MS + BENCH_MESS_MS) / 1000)} s)`);
+    // Messpunkte liegen in der einen Welt; aus dem Keller erst dorthin.
+    if (map.id !== WELT_ID) {
+      hud.showBenchmarkProgress(0, BENCH_PUNKTE.length, 'Welt wird geladen …',
+        'Benchmark startet in der Oberwelt.', 0, lastPerf.fps);
+      traveling = true;
+      try { await loadMap(WELT_ID); } finally { traveling = false; }
+    }
+    // Feste Bedingungen für alle Punkte: klares Wetter, Zeit je Punkt.
+    wetter.automatik = false;
+    wetter.setWeather('klar');
+    hud.setWetterState(wetter.automatik, wetter.wetter);
+
+    for (let i = 0; i < BENCH_PUNKTE.length; i++) {
+      if (benchmarkAbbruch) break;
+      const punkt = BENCH_PUNKTE[i];
+      benchmarkPunktName = punkt.name;
+      wetter.setTime(punkt.stunde);
+      // Drinnen-Punkt: Kandidaten durchprobieren, bis insideAt trifft.
+      let gebaeude: string | null = null;
+      if (punkt.drinnen && punkt.kandidaten) {
+        for (const [kx, kz] of punkt.kandidaten) {
+          teleport(kx, kz);
+          const drin = collision?.insideAt(player.pos, 0.2);
+          if (drin) { gebaeude = drin.name; break; }
+        }
+        if (!gebaeude) {
+          log.warn(`Benchmark: kein Innenraum gefunden, messe an ${punkt.x}, ${punkt.z}`);
+          teleport(punkt.x, punkt.z);
+        }
+      } else {
+        teleport(punkt.x, punkt.z);
+      }
+      player.vy = 0;
+      player.fly = false;
+      camPitch = punkt.pitch;
+      camDist = 9.5;
+      chunks.updateVisibility(player.pos);
+      // Aufwärmen: Chunks einblenden, Texturen/Schatten bereit, Schwenk beginnt.
+      benchSampler = { phase: 'aufwaermen', frameMs: [], drawCalls: [], dreiecke: [] };
+      const warmOk = await benchmarkPhase(i + 1, punkt, 'Aufwärmen (Welt lädt ein)',
+        BENCH_AUFWARM_MS, punkt.yaw - 0.8, punkt.yaw - 0.35);
+      if (!warmOk) break;
+      // Messen: Sampler scharf stellen, Schwenk weiter über den Punkt.
+      benchSampler = { phase: 'messen', frameMs: [], drawCalls: [], dreiecke: [] };
+      const messOk = await benchmarkPhase(i + 1, punkt, 'Messen',
+        BENCH_MESS_MS, punkt.yaw - 0.35, punkt.yaw + 0.85);
+      const roh = benchSampler;
+      benchSampler = null;
+      if (!messOk) break;
+      if (roh.frameMs.length < 1) {
+        // Fast keine Frames: Tab war vermutlich im Hintergrund (rAF pausiert).
+        log.warn('Benchmark: kaum Frames gemessen – Tab im Hintergrund? Lauf abgebrochen.');
+        benchmarkAbbruch = true;
+        break;
+      }
+      // Drinnen-Nachweis nach der Messung (Kollision kann schieben).
+      if (punkt.drinnen) {
+        gebaeude = collision?.insideAt(player.pos, 0.2)?.name ?? gebaeude;
+      }
+      const cs = chunks.stats();
+      const rs = loader.stats();
+      const rohDaten: BenchmarkRohdaten = {
+        punkt,
+        x: player.pos.x, y: player.pos.y, z: player.pos.z, gebaeude,
+        frameMs: roh.frameMs, drawCalls: roh.drawCalls, dreiecke: roh.dreiecke,
+        texturen: rs.textures,
+        gpuTexturen: renderer.info.memory.textures,
+        geometrien: renderer.info.memory.geometries,
+        vramMB: rs.vramEstimateMB,
+        aktiveZellen: cs.activeCells, zellenGesamt: cs.cells,
+        objekte: cs.objects, gemergteMeshes: cs.mergedMeshes,
+      };
+      const ergebnis = benchmarkAuswerten(rohDaten);
+      ergebnisse.push(ergebnis);
+      log.info(`Benchmark ${i + 1}/${BENCH_PUNKTE.length} ${punkt.name}: ` +
+        `${ergebnis.fpsAvg.toFixed(1)} FPS Ø, 1 % Low ${ergebnis.fpsLow1.toFixed(1)}, ` +
+        `${Math.round(ergebnis.drawCallsAvg)} Draw Calls Ø`);
+    }
+  } catch (err) {
+    fehler = err instanceof Error ? err.message : String(err);
+    log.error(`Benchmark-Fehler: ${fehler}`);
+  } finally {
+    benchSampler = null;
+    benchmarkPunktName = null;
+    // Zustand exakt wiederherstellen, auch bei Abbruch/Fehler.
+    try {
+      if (map && map.id !== vorher.mapId) {
+        traveling = true;
+        try { await loadMap(vorher.mapId); } finally { traveling = false; }
+      }
+      player.pos.copy(vorher.pos);
+      player.yaw = vorher.yaw;
+      player.vy = vorher.vy;
+      player.grounded = vorher.grounded;
+      player.fly = vorher.fly;
+      player.flyY = vorher.flyY;
+      camYaw = vorher.camYaw;
+      camPitch = vorher.camPitch;
+      camDist = vorher.camDist;
+      wetter.setTime(vorher.stunde);
+      wetter.automatik = vorher.automatik;
+      wetter.setWeather(vorher.wetterArt);
+      hud.setWetterState(wetter.automatik, wetter.wetter);
+      started = vorher.started;
+      paused = vorher.paused;
+      keys.clear();
+      chunks.updateVisibility(player.pos);
+      hud.setGebiete(GEBIETE, aktuelleRegion());
+    } catch (err) {
+      log.error(`Benchmark: Wiederherstellen fehlgeschlagen: ${String(err)}`);
+    }
+    benchmarkLaeuft = false;
+  }
+
+  // Bericht bauen + Ergebnis-Screen (auch bei Abbruch: Teilergebnis).
+  const ohneLog: Omit<BenchmarkBericht, 'log'> = {
+    version: SPIEL_VERSION,
+    datum: new Date().toLocaleString('de-DE'),
+    abgebrochen: benchmarkAbbruch || fehler !== null,
+    punkteGesamt: BENCH_PUNKTE.length,
+    ladezeitMs,
+    dauerS: (performance.now() - laufStart) / 1000,
+    system: benchmarkSysteminfo(renderer.getContext(), renderer.domElement,
+      renderer.getPixelRatio()),
+    einstellungen: `Schatten ${hud.einstellungen.schatten ? 'an' : 'aus'}, ` +
+      `Kantenglättung an, PixelRatio ${renderer.getPixelRatio().toFixed(2)} (volle Schärfe), ` +
+      `Schattenkarte ${sun.shadow.mapSize.x}×${sun.shadow.mapSize.y}, ` +
+      `Ton ${hud.einstellungen.stumm ? 'stumm' : 'an'} (Benchmark ohne eigenen Sound)` +
+      (fehler ? ` · FEHLER im Lauf: ${fehler}` : ''),
+    ergebnisse,
+  };
+  const bericht: BenchmarkBericht = { ...ohneLog, log: benchmarkLogErstellen(ohneLog) };
+  benchmarkLetzterBericht = bericht;
+  hud.showMenu(!vorher.started);
+  hud.showBenchmarkResult(bericht);
+  hud.toast(bericht.abgebrochen
+    ? '📊 Benchmark abgebrochen – Teilergebnis mit Log ist da.'
+    : '📊 Benchmark fertig – Log kopieren oder als .txt laden.');
+  log.info(`Benchmark ${bericht.abgebrochen ? 'abgebrochen' : 'fertig'}: ` +
+    `${ergebnisse.length}/${BENCH_PUNKTE.length} Punkte, Log bereit`);
+}
+
 // ---------- Test-Hooks (Playwright) ----------
 interface AuralisHooks {
   ready: boolean;
@@ -1627,9 +1913,13 @@ interface AuralisHooks {
   mapIds: () => string[];
   region: () => string;
   mausGefangen: () => boolean;
-  fauna: () => { voegel: number; schmetterlinge: number };
+  fauna: () => { voegel: number; schmetterlinge: number; fische: number; tiere: number; flaggen: number };
   npcCount: () => number;
+  szene: () => Record<string, number>;
   haendlerPos: () => { x: number; z: number } | null;
+  benchmarkState: () => { laeuft: boolean; punkt: string | null; ergebnisse: number };
+  benchmarkLog: () => string | null;
+  startBenchmark: () => Promise<void>;
 }
 const hooks: AuralisHooks = {
   get ready() { return ready; },
@@ -1650,19 +1940,37 @@ const hooks: AuralisHooks = {
   mapIds: () => Object.keys(MAP_TEXTS),
   region: () => aktuelleRegion(),
   mausGefangen: () => mausGefangen,
-  fauna: () => ({ voegel: faunaVoegel.length, schmetterlinge: faunaFalter.length }),
+  fauna: () => leben.stats(),
   npcCount: () => npcs.length,
+  szene: () => {
+    // Sichtbare Zeichenobjekte nach Namens-Präfix (Draw-Call-Diagnose)
+    const zaehler: Record<string, number> = {};
+    scene.traverseVisible((o) => {
+      if (o instanceof THREE.Mesh || o instanceof THREE.Sprite || o instanceof THREE.Points) {
+        const key = (o.name || o.type).split('-')[0];
+        zaehler[key] = (zaehler[key] ?? 0) + 1;
+      }
+    });
+    return zaehler;
+  },
   haendlerPos: () => {
     const h = npcs.find((n) => n.def.name.includes('Fahrender Händler'));
     return h ? { x: h.pos.x, z: h.pos.z } : null;
   },
+  benchmarkState: () => ({
+    laeuft: benchmarkLaeuft,
+    punkt: benchmarkPunktName,
+    ergebnisse: benchmarkLetzterBericht?.ergebnisse.length ?? 0,
+  }),
+  benchmarkLog: () => benchmarkLetzterBericht?.log ?? null,
+  startBenchmark: () => benchmarkStarten(),
 };
 (window as unknown as { __auralis: AuralisHooks }).__auralis = hooks;
 
 // ---------- Boot ----------
 async function boot(): Promise<void> {
   const cat = catalogStats();
-  log.info(`Auralis Neu v0.8.0 startet · Katalog: ${cat.types} Typen · Eine Welt (1792 m): ${GEBIETE.map((g) => g.name).join(', ')}`);
+  log.info(`Auralis Neu v0.9.0 startet · Katalog: ${cat.types} Typen · Eine Welt (1792 m): ${GEBIETE.map((g) => g.name).join(', ')}`);
   // Editor-Testmap: ?testmap=1 liest den Entwurf aus localStorage (Editor-Knopf „Im Spiel testen“)
   const bootParams = new URLSearchParams(window.location.search);
   let startMap = WELT_ID;
@@ -1711,6 +2019,7 @@ async function boot(): Promise<void> {
   hud.showLoading('Welt wird geladen …', 0.02);
   await loadMap(startMap);
   ready = true;
+  ladezeitMs = performance.now() - BOOT_START;
   if (pendingCharakter) {
     const stand = pendingCharakter;
     pendingCharakter = null;

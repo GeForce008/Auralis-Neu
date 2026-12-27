@@ -87,6 +87,33 @@ export interface FloraSettings {
   density: number;
 }
 
+/**
+ * Terraforming (Editor-Landschaftspinsel): Höhen-Deltas über dem
+ * analytischen Noise-Terrain. Sparse Grid: Nur berührte Chunks stehen
+ * in der JSON. Ein Chunk deckt HEIGHT_DELTA_CHUNK_CELLS×… Zellen ab und
+ * speichert (…+1)² Vertex-Werte (Rand-Vertices sind mit Nachbar-Chunks
+ * geteilt und werden beim Malen in allen betroffenen Chunks gleich
+ * gehalten). Vertex (ix,iz) liegt bei (-size/2 + ix*cell, -size/2 + iz*cell),
+ * dazwischen wird bilinear interpoliert. Spiel und Editor lesen dieselbe
+ * Formel (Terrain.deltaAt in src/world/terrain.ts).
+ */
+export const HEIGHT_DELTA_CHUNK_CELLS = 16;
+/** Vertex-Werte je Chunk-Kante (Zellen + 1). */
+export const HEIGHT_DELTA_CHUNK_VERTS = HEIGHT_DELTA_CHUNK_CELLS + 1;
+
+export interface HeightDeltaChunk {
+  /** Chunk-Index im Grid (Vertex-Bereich cx*16 .. cx*16+16). */
+  cx: number; cz: number;
+  /** HEIGHT_DELTA_CHUNK_VERTS² Delta-Werte in Metern, Zeilen-major (iz, dann ix). */
+  v: number[];
+}
+
+export interface HeightDeltas {
+  /** Grid-Abstand der Vertices in Metern (große Welt 4 m, kleine Maps feiner). */
+  cell: number;
+  chunks: HeightDeltaChunk[];
+}
+
 export interface GameMap {
   version: 1;
   id: string;
@@ -102,6 +129,13 @@ export interface GameMap {
     texture: string;
     /** Abflachungs-Zonen (Stadtplätze): Höhe wird dort gegen 0 gezogen. */
     flatten?: { x: number; z: number; r: number }[];
+    /**
+     * Terraforming-Deltas des Editors (optional, alte Maps ohne Feld
+     * laden unverändert). Wird auf die Noise-Höhe addiert, BEVOR Wege
+     * glätten und Flüsse ihr Bett graben – Wege/Flüsse/Objekte/Kollision
+     * folgen also automatisch der neuen Höhe.
+     */
+    deltas?: HeightDeltas;
   };
   objects: MapObject[];
   npcs: MapNpc[];
@@ -159,6 +193,34 @@ export function validateMap(raw: unknown): { ok: true; map: GameMap } | { ok: fa
     lineCheck('Fluss', river.id, river.width, river.points);
     if (!Number.isFinite(river.depth) || river.depth < 0.1 || river.depth > 8) {
       errors.push(`Fluss ${river.id}: Tiefe ungültig`);
+    }
+  }
+  const deltas = m.terrain?.deltas;
+  if (deltas !== undefined) {
+    if (!deltas || typeof deltas !== 'object'
+      || !Number.isFinite(deltas.cell) || deltas.cell < 0.5 || deltas.cell > 16) {
+      errors.push('terrain.deltas: cell ungültig (0,5..16 m)');
+    } else if (!Array.isArray(deltas.chunks) || deltas.chunks.length > 8192) {
+      errors.push('terrain.deltas: chunks ungültig');
+    } else {
+      const gridVerts = Math.round((m.size ?? 0) / deltas.cell);
+      const seenChunks = new Set<string>();
+      for (const c of deltas.chunks) {
+        const key = `${c?.cx},${c?.cz}`;
+        if (!c || !Number.isInteger(c.cx) || !Number.isInteger(c.cz)
+          || c.cx < 0 || c.cz < 0
+          || c.cx * HEIGHT_DELTA_CHUNK_CELLS > gridVerts
+          || c.cz * HEIGHT_DELTA_CHUNK_CELLS > gridVerts) {
+          errors.push(`terrain.deltas: Chunk-Lage ungültig (${key})`);
+        } else if (seenChunks.has(key)) {
+          errors.push(`terrain.deltas: Chunk doppelt (${key})`);
+        } else if (!Array.isArray(c.v)
+          || c.v.length !== HEIGHT_DELTA_CHUNK_VERTS * HEIGHT_DELTA_CHUNK_VERTS
+          || c.v.some((v) => !Number.isFinite(v) || Math.abs(v) > 80)) {
+          errors.push(`terrain.deltas: Chunk ${key} braucht ${HEIGHT_DELTA_CHUNK_VERTS ** 2} Werte in ±80 m`);
+        }
+        seenChunks.add(key);
+      }
     }
   }
   for (const g of m.groundPaint ?? []) {

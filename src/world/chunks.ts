@@ -13,7 +13,7 @@
 
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { CATALOG, buildGeometry } from './catalog';
+import { CATALOG, buildGeometry, weltUv } from './catalog';
 import { floraSpots, pathGeometry, pathMaterialKey, riverWaterGeometry } from './landscape';
 import type { GameMap } from './mapformat';
 import type { Terrain } from './terrain';
@@ -129,8 +129,16 @@ export class ChunkManager {
         v.set(obj.x, y, obj.z); sc.setScalar(obj.s);
         m.compose(v, q, sc);
         const innenByMat = new Map<string, THREE.BufferGeometry[]>();
+        // Segment-Typen (Mauer/Zaun/…): weltbasierte UVs, damit benachbarte
+        // Segmente optisch zu einem Stück verschmelzen (kein Muster-Neustart
+        // an der Naht). Objekte bleiben einzeln in den Map-Daten.
+        const verbindbar = CATALOG[obj.type]?.verbindbar !== undefined;
         for (const part of buildGeometry(obj.type)) {
           const clone = part.geometry.clone().applyMatrix4(m);
+          if (verbindbar && part.materialKey !== 'plain'
+            && part.materialKey !== 'emissive' && part.materialKey !== 'glas') {
+            weltUv(clone, obj.ry);
+          }
           sammeln(part.interior ? innenByMat : byMat, part.materialKey, clone);
         }
         if (innenByMat.size > 0) {
@@ -274,7 +282,7 @@ export class ChunkManager {
         cell.visible = vis;
         for (const mesh of cell.meshes) mesh.visible = vis;
       }
-      const schatten = vis && d <= 85;
+      const schatten = vis && d <= 66; // Schattenkamera ±46 m, Diagonale ~65 m
       for (const mesh of cell.meshes) {
         const soll = schatten && mesh.userData.schatten === true;
         if (mesh.castShadow !== soll) mesh.castShadow = soll;

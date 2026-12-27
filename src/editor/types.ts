@@ -12,6 +12,9 @@ export interface CatalogEntry {
   kategorie: string;
   radius: number;
   hoehe: number;
+  /** Segment-Typ: Länge entlang lokal X (Mauer/Zaun/…). Editor rastet
+   *  Segmente an Enden gleicher Typen ein, UVs weltbasiert (Nahtlos). */
+  verbindbar?: number;
   buildGeometry: () => CatalogPart[];
 }
 
@@ -29,6 +32,19 @@ export interface Selection {
 
 /** Rasterfang in Metern, 0 = aus. */
 export type SnapMode = 4 | 2 | 1 | 0.25 | 0;
+
+/** Terraforming-Pinsel (Landschafts-Tab), Modi siehe SculptMode in world/terrain. */
+export interface SculptSettings {
+  mode: 'heben' | 'senken' | 'glaetten' | 'einebnen' | 'berg' | 'tal';
+  /** Radius in Metern. */
+  radius: number;
+  /** 0..1 */
+  strength: number;
+  /** Zielhöhe für 'einebnen' in Metern, null = Höhe am Strich-Startpunkt. */
+  targetHeight: number | null;
+  /** Betroffene Objekte am Strich-Ende auf den Boden setzen (Y-Offset 0). */
+  groundAffected: boolean;
+}
 
 /** Ein Gebiet/eine Map in der Gebiete-Liste des Editors. */
 export interface GebietInfo {
@@ -85,6 +101,11 @@ export interface EditorHooks {
   dayPreviewHour: () => number | null;
   /** Objektzahlen je Region. */
   regionStats: () => { name: string; objects: number; npcs: number; portals: number }[];
+  /** Bodenhöhe (Spiel=Editor) an einem Punkt. */
+  heightAt: (x: number, z: number) => number;
+  /** Ein Terraforming-Stempel als ein Undo-Schritt (Test-Hook). */
+  sculptAt: (mode: SculptSettings['mode'], x: number, z: number,
+    radius?: number, strength?: number, targetHeight?: number) => void;
 }
 
 declare global {

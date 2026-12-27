@@ -16,6 +16,14 @@
 
 ## Einträge
 
+### HF-4: Mauer-Segmente mit sichtbaren Nähten/Lücken (v0.8.1, 2026-12-27)
+
+- **Symptom:** Ronny-Screenshot Stadtmauer: Segmente als Einzelstücke erkennbar, Kanten/Lücken zwischen ihnen. Wunsch: optisch ein großes Stück, Objekte einzeln bleiben.
+- **Ursache:** Segmente stehen 8,6 m auseinander, Mauer-Geometrie war nur 8 m lang (Wehrgang 8,2 m) → 0,6-m-Lücke; Zinnen-Muster startete je Segment neu; Textur-UVs pro Objekt → Muster-Neustart an jeder Naht. Zaun gleich: 4,1-m-Abstand, Doppelpfosten an der Naht.
+- **Fix:** `verbindbar`-Segmentlänge im Katalog (Mauer/Ruinenmauer 8,6 m, Zaun 4,1 m, Busch 1,7 m als Hecke); Geometrie füllt Länge + 2 cm Überlappung (Endkappen im Nachbarn versteckt), Zinnen/Pfosten periodisch; weltbasierte UVs (`weltUv` Chunks, `weltUvLokal` Editor) entlang der Segment-Achse; Editor-Rastung an Segment-Enden beim Setzen/Ziehen. Objekte bleiben einzelne Datenobjekte.
+- **Beweis:** tsc/Build/test:cloud grün, Playwright-Screenshot Stadtmauer vorher/nachher angesehen, Editor-Segment-Rastung per Test-Hook geprüft.
+- **Offen:** Look auf Ronnys PC.
+
 ### HF-3: AudioParam-Fehlerbanner + Wasser-Glanz überstrahlt (v0.8.0, 2026-12-27)
 
 - **Symptom:** Ronny-Screenshot live v0.7.0: Fehlerbanner „Failed to set the 'value' property on 'AudioParam': The provided float value is non-finite.“ Zweiter Screenshot: Wasser/Ufer bei Dämmerung/Nebel mit hellem Reflexions-Streifen, dunkle Felsen.
