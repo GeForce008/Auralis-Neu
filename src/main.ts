@@ -1,4 +1,4 @@
-// Auralis Neu – Spiel-Einstieg (v0.6.0: Terrain-Blend-Pass, EINE große Welt).
+// Auralis Neu – Spiel-Einstieg (v0.7.0: Überraschungs-Paket, EINE große Welt).
 // Grauwacht + Eichenwald + Salzbucht liegen in einer 1792-m-Map (welt.json),
 // nahtlos begehbar über Wege/Brücken; Gebiete-Menü M = Reisepunkte in
 // derselben Map, Portale = Schnellreise, Keller = eigene Dungeon-Instanz.
@@ -22,10 +22,11 @@ import {
   animateCreature, makeNameSprite, HpBar, disposeFigure,
   type Figure, type Creature, type FigureStyle, type WingedCreature,
 } from './entities/figures';
-import { Hud, type GebietInfo } from './ui/hud';
+import { Hud, type GebietInfo, type Einstellungen } from './ui/hud';
 import { log } from './engine/log';
 import { WetterSystem, type WetterArt, type ZeitPreset } from './engine/wetter';
-import { SoundSystem } from './engine/sound';
+import { SoundSystem, regionAusGebiet, type Untergrund } from './engine/sound';
+import { npcDistanzGating } from './engine/sichtbarkeit';
 import { EffektSystem } from './engine/effekte';
 import { LocalTransport, type Transport } from './net/transport';
 import { cloud, type GeladeneMap } from './net/firebase';
@@ -54,6 +55,7 @@ const GEBIETE: GebietInfo[] = GEBIETE_REGISTRY.map((g) => ({
   name: g.name,
   icon: GEBIET_ICONS[g.id] ?? '📍',
   beschreibung: g.beschreibung,
+  x: g.x, z: g.z,
 }));
 const gebietName = (id: string): string =>
   GEBIETE.find((g) => g.id === id)?.name ?? id;
@@ -175,6 +177,33 @@ let paused = false;
 let traveling = false;
 let ready = false;
 
+// Einstellungen (ESC-Menü, v0.7.0): Maus-Faktor + Schatten hier,
+// Ton über die Sound-Schnittstelle (Effekte = Master, Musik optional,
+// falls das Sound-System einen eigenen Musik-Regler bekommt).
+let mausFaktor = 1;
+function einstellungenAnwenden(e: Einstellungen): void {
+  mausFaktor = e.maus;
+  const soundErweitert = sound as typeof sound & {
+    setMusikLautstaerke?: (wert: number) => void;
+    setEffektLautstaerke?: (wert: number) => void;
+  };
+  if (soundErweitert.setEffektLautstaerke) soundErweitert.setEffektLautstaerke(e.effekte);
+  else sound.setLautstaerke(e.effekte);
+  soundErweitert.setMusikLautstaerke?.(e.musik);
+  sound.setStumm(e.stumm);
+  if (renderer.shadowMap.enabled !== e.schatten) {
+    renderer.shadowMap.enabled = e.schatten;
+    sun.castShadow = e.schatten;
+    scene.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      const mat = mesh.material as THREE.Material | THREE.Material[] | undefined;
+      if (Array.isArray(mat)) mat.forEach((m) => { m.needsUpdate = true; });
+      else if (mat) mat.needsUpdate = true;
+    });
+    log.info(`Schatten ${e.schatten ? 'an' : 'aus'} (Einstellung)`);
+  }
+}
+
 const hud = new Hud(document.getElementById('ui')!, {
   onPlay: () => { started = true; paused = false; hud.showMenu(false); mausFangen(); log.info('Spiel gestartet'); },
   onResume: () => { paused = false; hud.showEsc(false); mausFangen(); },
@@ -186,16 +215,12 @@ const hud = new Hud(document.getElementById('ui')!, {
   onGebieteClose: () => { if (paused && started) hud.showEsc(true); },
   onZeitPreset: (preset) => zeitPresetSetzen(preset),
   onWetter: (art) => wetterSetzen(art),
-  onLautstaerke: (wert) => { sound.setLautstaerke(wert); hud.setSoundState(sound.lautstaerke, sound.stumm); },
-  onStumm: (stumm) => {
-    sound.setStumm(stumm);
-    hud.setSoundState(sound.lautstaerke, sound.stumm);
-    hud.toast(stumm ? '🔇 Ton stumm' : '🔊 Ton an');
-  },
+  onEinstellungen: (e) => einstellungenAnwenden(e),
+  onKartenReise: (label, x, z) => { void kartenReise(label, x, z); },
 });
 hud.setGebiete(GEBIETE, null);
 hud.setWetterState(wetter.automatik, wetter.wetter);
-hud.setSoundState(sound.lautstaerke, sound.stumm);
+einstellungenAnwenden(hud.einstellungen);
 
 const WETTER_LABEL: Record<WetterArt, string> = {
   klar: '☀ Klar', bewoelkt: '☁ Bewölkt', regen: '🌧 Regen', nebel: '🌫 Nebel',
@@ -736,6 +761,28 @@ async function travelTo(zielId: string): Promise<void> {
   }
 }
 
+/** Karten-Klick auf Dorf/Ruinen/Friedhof: Reisepunkt in derselben Welt. */
+async function kartenReise(label: string, x: number, z: number): Promise<void> {
+  if (traveling || !ready) return;
+  hud.showGebiete(false);
+  hud.showEsc(false);
+  if (map?.id !== WELT_ID) {
+    traveling = true;
+    try { await loadMap(WELT_ID); } catch (err) { showFatal(err); return; }
+    finally { traveling = false; }
+  }
+  teleport(x, z);
+  started = true;
+  paused = false;
+  hud.showMenu(false);
+  hud.setGebiete(GEBIETE, aktuelleRegion());
+  hud.toast(`📍 ${label} – Reisepunkt in derselben Welt`);
+  log.info(`Kartenreise: ${label} (${x}, ${z})`);
+  sound.portal();
+  charakterSpeichernBald();
+  mausFangen();
+}
+
 async function travelThrough(portal: MapPortal): Promise<void> {
   if (traveling) return;
   // Schnellreise innerhalb derselben Map (kein Laden, kein Ausladen)
@@ -775,6 +822,17 @@ function updateQuestHud(): void {
   else if (quest.state === 'ratten') hud.setQuest('Quest: Ratten im Keller', `Besiege 3 Ratten im Keller der Taverne. (${quest.kills}/3)`);
   else if (quest.state === 'abgabe') hud.setQuest('Quest: Ratten im Keller', 'Kehre zu Bürgermeisterin Elna zurück.');
   else hud.setQuest('', '');
+  const schritte = [
+    { titel: 'Mit Elna sprechen', text: 'Bürgermeisterin Elna steht auf dem Marktplatz von Grauwacht.', fertig: quest.state !== 'sprich' },
+    { titel: 'Ratten im Keller besiegen', text: `Besiege 3 Ratten im Keller der Taverne (Eingang südöstlich vom Marktplatz). Fortschritt: ${quest.kills}/3`, fertig: quest.state === 'abgabe' || quest.state === 'fertig' },
+    { titel: 'Belohnung abholen', text: 'Kehre zu Bürgermeisterin Elna zurück: 50 Gold, 60 XP und ein Heiltrank.', fertig: quest.state === 'fertig' },
+  ];
+  let aktivGesetzt = false;
+  hud.setQuestlog(schritte.map((s) => {
+    if (s.fertig) return { titel: s.titel, text: s.text, status: 'erledigt' as const };
+    if (!aktivGesetzt) { aktivGesetzt = true; return { titel: s.titel, text: s.text, status: 'aktiv' as const }; }
+    return { titel: s.titel, text: s.text, status: 'offen' as const };
+  }));
 }
 
 function gainXp(amount: number): void {
@@ -983,7 +1041,7 @@ let lastMouse = { x: 0, y: 0 };
 let mausGefangen = false;
 
 function mausFangen(): void {
-  if (!started || paused || hud.dialogOpen || hud.inventoryOpen || hud.gebieteOpen) return;
+  if (!started || paused || hud.dialogOpen || hud.inventoryOpen || hud.gebieteOpen || hud.questlogOpen) return;
   if (document.pointerLockElement === renderer.domElement) return;
   try {
     const p = renderer.domElement.requestPointerLock() as unknown as Promise<void> | undefined;
@@ -1033,8 +1091,16 @@ window.addEventListener('keydown', (ev) => {
       if (paused) hud.showEsc(true); else mausFangen();
     }
     else if (hud.dialogOpen) { hud.hideDialog(); mausFangen(); }
+    else if (hud.questlogOpen) { hud.showQuestlog(false); if (paused) hud.showEsc(true); else mausFangen(); }
     else if (hud.inventoryOpen) { hud.toggleInventory(player.items, player.gold); mausFangen(); }
     else { paused = !paused; hud.showEsc(paused); if (paused) mausFreigeben(); else mausFangen(); }
+  }
+  if (ev.code === 'KeyJ' && !hud.gebieteOpen) {
+    hud.toggleQuestlog();
+    if (hud.questlogOpen) { hud.showEsc(false); mausFreigeben(); }
+    else if (paused) hud.showEsc(true);
+    else mausFangen();
+    return;
   }
   if (paused || hud.gebieteOpen) return;
   if (ev.code === 'KeyE') interact();
@@ -1078,8 +1144,8 @@ renderer.domElement.addEventListener('pointerdown', (ev) => {
 window.addEventListener('pointermove', (ev) => {
   if (mausGefangen) {
     if (started && !paused) {
-      camYaw -= ev.movementX * 0.0026;
-      camPitch = THREE.MathUtils.clamp(camPitch + ev.movementY * 0.0022, -0.08, 1.3);
+      camYaw -= ev.movementX * 0.0026 * mausFaktor;
+      camPitch = THREE.MathUtils.clamp(camPitch + ev.movementY * 0.0022 * mausFaktor, -0.08, 1.3);
     }
     return;
   }
@@ -1088,8 +1154,8 @@ window.addEventListener('pointermove', (ev) => {
   lastMouse = { x: ev.clientX, y: ev.clientY };
   dragMoved += Math.abs(dx) + Math.abs(dy);
   if (started && !paused) {
-    camYaw -= dx * 0.0052;
-    camPitch = THREE.MathUtils.clamp(camPitch + dy * 0.0042, -0.08, 1.3);
+    camYaw -= dx * 0.0052 * mausFaktor;
+    camPitch = THREE.MathUtils.clamp(camPitch + dy * 0.0042 * mausFaktor, -0.08, 1.3);
   }
 });
 window.addEventListener('pointerup', (ev) => {
@@ -1118,6 +1184,14 @@ function adminInfo(): string {
     `Texturen: ${rs.textures} · Geometrien entsorgt: ${rs.geometriesDisposed}`;
 }
 
+function untergrundHier(): Untergrund {
+  if (!map || map.id === 'keller') return 'stein';
+  if (collision?.insideAt(player.pos, 0.4)) return 'holz';
+  const r = aktuelleRegion();
+  if (r === 'hafen') return 'sand';
+  if (r === 'grauwacht') return 'stein';
+  return 'gras';
+}
 // ---------- Logik-Schritt (fester Zeitschritt) ----------
 const _move = new THREE.Vector3();
 let schrittDistanz = 0;
@@ -1180,7 +1254,7 @@ function logicStep(dt: number): void {
     const schrittLaenge = sprint ? 3.0 : 2.2;
     if (schrittDistanz >= schrittLaenge) {
       schrittDistanz = 0;
-      sound.schritt(sprint);
+      sound.schritt(untergrundHier(), sprint);
     }
   } else {
     schrittDistanz = Math.min(schrittDistanz, 1.2);
@@ -1317,7 +1391,7 @@ function faunaStarten(m: GameMap): void {
   schwarm(-60, -600, 5, 0xd8dde2, 0xffffff);   // Möwen über der Salzbucht
   schwarm(120, 120, 4, 0x4a5a6a, 0xe8e2d4);    // über den Feldern bei Grauwacht
   const farben = [0xe8a33d, 0xd86a9a, 0x8a6ad8, 0xe8e2f2, 0x5aa8d8];
-  for (let i = 0; i < 10; i++) {
+  for (let i = 0; i < 6; i++) {
     const c = makeButterfly(farben[i % farben.length]);
     c.group.scale.setScalar(0.55);
     scene.add(c.group);
@@ -1338,7 +1412,7 @@ function faunaUpdate(dt: number, t: number): void {
     const x = v.cx + Math.cos(a) * v.r;
     const z = v.cz + Math.sin(a) * v.r;
     const dist = Math.hypot(x - player.pos.x, z - player.pos.z);
-    v.c.group.visible = dist < 165;
+    v.c.group.visible = dist < 95;
     if (!v.c.group.visible) continue;
     const y = (terrain ? terrain.heightAt(x, z) : 0) + v.h + Math.sin(t * 0.7 + v.phase) * 2.5;
     v.c.group.position.set(x, y, z);
@@ -1365,13 +1439,15 @@ function faunaUpdate(dt: number, t: number): void {
 // ---------- Kamera / Frame ----------
 const camTarget = new THREE.Vector3();
 function updateCamera(dt: number): void {
+  const drinnen = collision?.insideAt(player.pos, 0.4);
+  const effDist = drinnen ? Math.min(camDist, 2.6) : camDist;
   camTarget.copy(player.pos).add(new THREE.Vector3(0, 1.7, 0));
   const fx = Math.sin(camYaw) * Math.cos(camPitch);
   const fz = Math.cos(camYaw) * Math.cos(camPitch);
   const desired = new THREE.Vector3(
-    camTarget.x - fx * camDist,
-    camTarget.y + Math.sin(camPitch) * camDist,
-    camTarget.z - fz * camDist,
+    camTarget.x - fx * effDist,
+    camTarget.y + Math.sin(camPitch) * effDist,
+    camTarget.z - fz * effDist,
   );
   const minY = (terrain ? terrain.heightAt(desired.x, desired.z) : 0) + 0.6;
   desired.y = Math.max(desired.y, minY);
@@ -1422,16 +1498,9 @@ function frame(now: number, prev: number): void {
     visTimer = 0.3;
     chunks.updateVisibility(player.pos);
     // NPCs/Portale nur in der Nähe rendern (Draw Calls!)
-    for (const n of npcs) {
-      const d = n.pos.distanceTo(player.pos);
-      n.group.visible = n.alive && d < 58;
-      if (n.group.visible) {
-        // Namensschild/HP-Balken nur in Lesedistanz (Draw Calls)
-        for (const child of n.group.children) {
-          if (child instanceof THREE.Sprite) child.visible = d < 42;
-        }
-      }
-    }
+    npcDistanzGating(npcs.map((n) => ({
+      group: n.group, pos: n.pos, alive: n.alive, hpSichtbar: n.hp < n.maxHp,
+    })), player.pos);
     for (const pv of portalVisuals) {
       pv.group.visible = pv.group.position.distanceTo(player.pos) < 125;
     }
@@ -1459,10 +1528,13 @@ function frame(now: number, prev: number): void {
       } else l.intensity = 0;
     });
   }
+  const musikRegion = regionAusGebiet(aktuelleRegion(), map?.id !== 'keller', wetter.tag);
+  effekte.setRegion(musikRegion);
   sound.update(dt, {
     draussen: map?.id !== 'keller',
     regen: wetter.wetter === 'regen',
     tag: wetter.tag,
+    region: aktuelleRegion(),
   });
 
   updateCamera(dt);
@@ -1485,6 +1557,8 @@ function frame(now: number, prev: number): void {
       `Objekte ${cs.objects} → ${cs.mergedMeshes} Meshes`);
     hud.setCoords(player.pos.x, player.pos.y, player.pos.z,
       map.id === 'keller' ? map.name : gebietName(aktuelleRegion()));
+    hud.setKompass(THREE.MathUtils.radToDeg(Math.atan2(Math.sin(camYaw), -Math.cos(camYaw))));
+    hud.setKartenSpieler(player.pos.x, player.pos.z, camYaw, map.id === 'keller');
     hud.setWetterText(map.id === 'keller'
       ? '🕯 Keller'
       : `${wetter.tag ? '🕐' : '🌙'} ${wetter.uhrzeit()} · ${WETTER_LABEL[wetter.wetter]}`);
@@ -1588,7 +1662,7 @@ const hooks: AuralisHooks = {
 // ---------- Boot ----------
 async function boot(): Promise<void> {
   const cat = catalogStats();
-  log.info(`Auralis Neu v0.6.0 startet · Katalog: ${cat.types} Typen · Eine Welt (1792 m): ${GEBIETE.map((g) => g.name).join(', ')}`);
+  log.info(`Auralis Neu v0.7.0 startet · Katalog: ${cat.types} Typen · Eine Welt (1792 m): ${GEBIETE.map((g) => g.name).join(', ')}`);
   // Editor-Testmap: ?testmap=1 liest den Entwurf aus localStorage (Editor-Knopf „Im Spiel testen“)
   const bootParams = new URLSearchParams(window.location.search);
   let startMap = WELT_ID;

@@ -17,6 +17,7 @@ import { FALLBACK_CATALOG, unknownTypeEntry } from './fallback-catalog';
 import { MaterialFactory } from './materials';
 import { TerrainModel, buildTerrainMesh } from './terrain';
 import { Panels, type EditorHost, type EditorStats, type PortalTargetInfo } from './panels';
+import { buildValidationReport, dayPreviewAt, regionStats, type ValidationIssue } from './qol';
 import { cloud } from '../net/firebase';
 import { loginBox } from '../ui/login';
 import { GEBIETE as REGISTRY_GEBIETE, MAP_IDS, WELT_ID } from '../maps/registry';
@@ -203,6 +204,12 @@ export class Editor implements EditorHost {
   private border: THREE.LineLoop | null = null;
   private northMarker: THREE.Group | null = null;
   private sun!: THREE.DirectionalLight;
+  private hemi!: THREE.HemisphereLight;
+  private skyUniforms: Record<string, { value: THREE.Color }> | null = null;
+  /** Sonnen-Versatz zum Kamera-Ziel; Tag/Nacht-Vorschau ändert nur diesen + Lichtwerte. */
+  private sunOffset = new THREE.Vector3(90, 140, 55);
+  /** Aktive Tag/Nacht-Vorschau (Uhrzeit) oder null = Standardlicht. */
+  private dayPreviewHour: number | null = null;
   private entityGroup = new THREE.Group();
   private nodes = new Map<string, THREE.Group>();
   private templates = new Map<string, Template>();
@@ -354,15 +361,16 @@ export class Editor implements EditorHost {
     this.scene.fog = new THREE.Fog(0xc3d2e4, 260, 900);
 
     // Himmel als Farbverlauf.
+    this.skyUniforms = {
+      top: { value: new THREE.Color(0x4a76b8) },
+      horizon: { value: new THREE.Color(0xc3d2e4) },
+      bottom: { value: new THREE.Color(0x8a94a2) },
+    };
     const sky = new THREE.Mesh(
       new THREE.SphereGeometry(1400, 24, 14),
       new THREE.ShaderMaterial({
         side: THREE.BackSide, depthWrite: false, fog: false,
-        uniforms: {
-          top: { value: new THREE.Color(0x4a76b8) },
-          horizon: { value: new THREE.Color(0xc3d2e4) },
-          bottom: { value: new THREE.Color(0x8a94a2) },
-        },
+        uniforms: this.skyUniforms,
         vertexShader: 'varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
         fragmentShader: `varying vec3 vP; uniform vec3 top; uniform vec3 horizon; uniform vec3 bottom;
           void main(){ float h = normalize(vP).y;
@@ -372,8 +380,8 @@ export class Editor implements EditorHost {
     );
     this.scene.add(sky);
 
-    const hemi = new THREE.HemisphereLight(0xcfe4ff, 0x5c6650, 0.85);
-    this.scene.add(hemi);
+    this.hemi = new THREE.HemisphereLight(0xcfe4ff, 0x5c6650, 0.85);
+    this.scene.add(this.hemi);
     this.sun = new THREE.DirectionalLight(0xfff1d6, 2.4);
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(2048, 2048);
@@ -1352,7 +1360,74 @@ export class Editor implements EditorHost {
     this.panels.refreshList();
     this.panels.refreshActors();
     this.panels.refreshProps();
+    this.panels.updateMinimapCamera();
     if (sel && fly) this.focusSelection();
+  }
+
+  /** Kamera zu einem Weltpunkt fliegen (Minimap-/Statistik-/Bericht-Klick). */
+  flyToPoint(x: number, z: number, radius?: number): void {
+    const half = this.map.size / 2 + 30;
+    const target = new THREE.Vector3(clamp(x, -half, half), 0, clamp(z, -half, half));
+    target.y = this.terrainModel.heightAt(
+      clamp(x, -this.map.size / 2, this.map.size / 2),
+      clamp(z, -this.map.size / 2, this.map.size / 2),
+    );
+    this.flyTo(target, radius ?? clamp(this.camRadius, 45, 170));
+  }
+
+  cameraView(): { x: number; z: number; radius: number } {
+    return { x: this.camTarget.x, z: this.camTarget.z, radius: this.camRadius };
+  }
+
+  groundHeightAt(x: number, z: number): number {
+    return this.terrainModel.heightAt(x, z);
+  }
+
+  /** Mehrere Objekte exakt auf den Boden setzen (Y-Offset 0), ein Undo-Schritt. */
+  groundObjects(ids: string[]): void {
+    if (ids.length === 0) return;
+    const idSet = new Set(ids);
+    this.commit(() => {
+      for (const o of this.map.objects) if (idSet.has(o.id)) o.y = 0;
+    });
+    for (const id of ids) this.refreshNode('object', id);
+    this.panels.refreshDynamic();
+  }
+
+  /**
+   * Tag/Nacht-Vorschau (nur Editor): Sonnenstand/-farbe, Himmelslicht,
+   * Nebel und Himmel für eine Uhrzeit setzen. Ändert keine Map-Daten,
+   * spielt keinen Sound. null stellt das Standardlicht exakt wieder her.
+   */
+  setDayPreview(hour: number | null): void {
+    this.dayPreviewHour = hour;
+    const fog = this.scene.fog as THREE.Fog;
+    if (hour === null) {
+      this.sunOffset.set(90, 140, 55);
+      this.sun.intensity = 2.4;
+      this.sun.color.setHex(0xfff1d6);
+      this.hemi.intensity = 0.85;
+      this.hemi.color.setHex(0xcfe4ff);
+      this.hemi.groundColor.setHex(0x5c6650);
+      fog.color.setHex(0xc3d2e4);
+      this.skyUniforms?.top.value.setHex(0x4a76b8);
+      this.skyUniforms?.horizon.value.setHex(0xc3d2e4);
+      this.skyUniforms?.bottom.value.setHex(0x8a94a2);
+      this.renderer.toneMappingExposure = 1.05;
+      return;
+    }
+    const preview = dayPreviewAt(hour);
+    this.sunOffset.set(preview.sunOffset.x, preview.sunOffset.y, preview.sunOffset.z);
+    this.sun.intensity = preview.sunIntensity;
+    this.sun.color.setHex(preview.sunColor);
+    this.hemi.intensity = preview.hemiIntensity;
+    this.hemi.color.setHex(preview.hemiSky);
+    this.hemi.groundColor.setHex(preview.hemiGround);
+    fog.color.setHex(preview.fogColor);
+    this.skyUniforms?.top.value.setHex(preview.skyTop);
+    this.skyUniforms?.horizon.value.setHex(preview.skyHorizon);
+    this.skyUniforms?.bottom.value.setHex(preview.skyBottom);
+    this.renderer.toneMappingExposure = preview.exposure;
   }
 
   focusSelection(): void {
@@ -2039,59 +2114,22 @@ export class Editor implements EditorHost {
   }
 
   // ---------------------------------------------------------- Prüfung & Statistik
+  /** Ausführlicher Prüf-Bericht (schwebend, doppelte IDs, Portale, …). */
+  validationReport(): ValidationIssue[] {
+    return buildValidationReport(
+      this.map,
+      this.catalog,
+      this.portalTargets(),
+      this.materials.setNames(),
+    );
+  }
+
   validation(): { errors: string[]; warnings: string[] } {
-    const errors: string[] = [];
-    const warnings: string[] = [];
-    const result = validateMap(structuredClone(this.map));
-    if (!result.ok) errors.push(...result.errors);
-    const half = this.map.size / 2;
-    const targets = this.portalTargets();
-    for (const o of this.map.objects) {
-      if (!this.catalog[o.type]) warnings.push(`Objekt ${o.id}: Typ „${o.type}“ ist nicht im Katalog.`);
-      if (Math.abs(o.x) > half || Math.abs(o.z) > half) {
-        warnings.push(`Objekt ${o.id} (${o.type}) steht außerhalb der Map (${o.x}, ${o.z}).`);
-      }
-      if (o.s < 0.1 || o.s > 5) warnings.push(`Objekt ${o.id}: ungewöhnliche Skalierung ${o.s}.`);
-    }
-    for (const n of this.map.npcs) {
-      if (!n.name.trim()) warnings.push(`NPC ${n.id} hat keinen Namen.`);
-      if (Math.abs(n.x) > half || Math.abs(n.z) > half) warnings.push(`NPC „${n.name}“ steht außerhalb der Map.`);
-    }
-    for (const p of this.map.portals) {
-      const target = targets.find((t) => t.mapId === p.toMap);
-      if (p.toPoint) {
-        if (Math.abs(p.toPoint.x) > half || Math.abs(p.toPoint.z) > half) {
-          warnings.push(`Schnellreise-Portal ${p.id}: Zielpunkt liegt außerhalb der Map.`);
-        }
-      } else if (!p.toMap || !p.toPortal) {
-        errors.push(`Portal ${p.id} hat kein vollständiges Ziel (Ziel-Map + Ziel-Portal oder Schnellreise-Punkt nötig).`);
-      } else if (target && !target.portals.includes(p.toPortal)) {
-        errors.push(`Portal ${p.id}: Ziel-Portal „${p.toPortal}“ existiert nicht in Map „${p.toMap}“. Dort muss ein Portal mit genau dieser ID stehen.`);
-      } else if (!target) {
-        warnings.push(`Portal ${p.id}: Ziel-Map „${p.toMap}“ ist hier unbekannt – ID prüfen (Datei src/maps/${p.toMap}.json).`);
-      }
-      if (Math.abs(p.x) > half || Math.abs(p.z) > half) warnings.push(`Portal ${p.id} steht außerhalb der Map.`);
-    }
-    for (const path of this.map.paths ?? []) {
-      if (path.points.some((pt) => Math.abs(pt.x) > half || Math.abs(pt.z) > half)) {
-        warnings.push(`Weg „${path.name}“ hat Punkte außerhalb der Map.`);
-      }
-    }
-    for (const river of this.map.rivers ?? []) {
-      if (river.points.some((pt) => Math.abs(pt.x) > half || Math.abs(pt.z) > half)) {
-        warnings.push(`Fluss „${river.name}“ hat Punkte außerhalb der Map.`);
-      }
-      if (river.points.some((pt) => pt.y === undefined)) {
-        warnings.push(`Fluss „${river.name}“: Punkte ohne Wasserhöhe (y) – im Spiel wird die Höhe geraten.`);
-      }
-    }
-    if (Math.abs(this.map.spawn.x) > half || Math.abs(this.map.spawn.z) > half) {
-      warnings.push('Spawn-Punkt liegt außerhalb der Map.');
-    }
-    if (!this.materials.setNames().includes(this.map.terrain.texture)) {
-      warnings.push(`Boden-Textur „${this.map.terrain.texture}“ ist kein bekanntes Textur-Set.`);
-    }
-    return { errors, warnings };
+    const report = this.validationReport();
+    return {
+      errors: report.filter((i) => i.severity === 'error').map((i) => i.message),
+      warnings: report.filter((i) => i.severity === 'warning').map((i) => i.message),
+    };
   }
 
   stats(): EditorStats {
@@ -2456,6 +2494,15 @@ export class Editor implements EditorHost {
         this.setSnap(SNAP_STEPS[(index + 1) % SNAP_STEPS.length]);
         break;
       }
+      case '?': {
+        const help = document.getElementById('help-overlay');
+        if (help) help.hidden = !help.hidden;
+        break;
+      }
+      case 'm':
+      case 'M':
+        this.panels.toggleMinimap();
+        break;
       case 'ArrowUp': e.preventDefault(); this.nudgeSelection(0, e.shiftKey ? -1 : -0.25); break;
       case 'ArrowDown': e.preventDefault(); this.nudgeSelection(0, e.shiftKey ? 1 : 0.25); break;
       case 'ArrowLeft': e.preventDefault(); this.nudgeSelection(e.shiftKey ? -1 : -0.25, 0); break;
@@ -2517,7 +2564,7 @@ export class Editor implements EditorHost {
       this.camTarget.z + this.camRadius * sinPhi * Math.cos(this.camTheta),
     );
     this.camera.lookAt(this.camTarget);
-    this.sun.position.copy(this.camTarget).add(new THREE.Vector3(90, 140, 55));
+    this.sun.position.copy(this.camTarget).add(this.sunOffset);
     this.sun.target.position.copy(this.camTarget);
 
     if (this.lineTool && this.lastPointerNdc) {
@@ -2552,6 +2599,7 @@ export class Editor implements EditorHost {
       const dir = this.camTarget.clone().sub(this.camera.position);
       const heading = (Math.atan2(dir.x, -dir.z) * 180) / Math.PI;
       this.panels.setCompass(-heading);
+      this.panels.updateMinimapCamera();
       const m = this.mouseGround;
       const mouseText = m
         ? `Maus x ${m.x.toFixed(1).replace('.', ',')} · z ${m.z.toFixed(1).replace('.', ',')} · Höhe ${m.y.toFixed(1).replace('.', ',')} m`
@@ -2608,6 +2656,16 @@ export class Editor implements EditorHost {
         paths: (this.map.paths ?? []).length,
         rivers: (this.map.rivers ?? []).length,
       }),
+      validationReport: () => this.validationReport().map((i) => ({
+        severity: i.severity, category: i.category, message: i.message,
+      })),
+      flyToPoint: (x: number, z: number) => this.flyToPoint(x, z),
+      cameraView: () => this.cameraView(),
+      setDayPreview: (hour: number | null) => this.setDayPreview(hour),
+      dayPreviewHour: () => this.dayPreviewHour,
+      regionStats: () => regionStats(this.map).map((r) => ({
+        name: r.name, objects: r.objects, npcs: r.npcs, portals: r.portals,
+      })),
     };
   }
 }
@@ -2629,6 +2687,12 @@ export async function startEditor(): Promise<void> {
     addPath: () => '',
     addRiver: () => '',
     lineCount: () => ({ paths: 0, rivers: 0 }),
+    validationReport: () => [],
+    flyToPoint: () => undefined,
+    cameraView: () => ({ x: 0, z: 0, radius: 0 }),
+    setDayPreview: () => undefined,
+    dayPreviewHour: () => null,
+    regionStats: () => [],
   };
   try {
     const editor = new Editor();

@@ -18,7 +18,13 @@ Enthält: Vite + TypeScript + Three.js/WebGL, Module `engine/world/entities/net/
 - [ ] Auslade-Beweis: Ressourcenzähler nach Laufrunde wieder auf Ausgangsniveau.
 - [ ] Kein Fake-Multiplayer, keine Auto-Qualität, keine 512-Textur im Paket.
 
-## v0.6.0 – Terrain-Blend-Pass (2026-12-27) ← aktueller Stand
+## v0.7.0 – Überraschungs-Paket (2026-12-27) ← aktueller Stand
+
+Begehbare Gebäude + Fenster, Editor-QoL (Minimap/Properties/
+Validierung/Tag-Nacht/Statistik), Menü/HUD/Karte/Einstellungen,
+Musik+Ambiente pro Region. Offen: Ronnys PC-Test.
+
+## v0.6.0 – Terrain-Blend-Pass (2026-12-27)
 
 Dynamisches Boden-Blending (Splat + Shader-Warp, Anti-Kachel), weiche
 Weg-/Flusskanten, Bodenpinsel im Editor. Offen: Ronnys PC-Test

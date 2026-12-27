@@ -54,7 +54,7 @@
         <label class="check"><input type="checkbox" id="toggle-shadow" checked /> Schatten</label>
       </div>
 
-      <button id="btn-help" class="btn btn-icon" title="Bedienung anzeigen">?</button>
+      <button id="btn-help" class="btn btn-icon" title="Tastatur-Shortcuts und Bedienung anzeigen (Taste ?)">?</button>
       <input type="file" id="file-input" accept=".json,application/json" hidden />
     </header>
 
@@ -71,10 +71,12 @@
     </aside>
 
     <aside id="panel-right" class="panel">
+      <section id="minimap-section"></section>
       <section id="props-section"></section>
-      <section id="map-section"></section>
+      <section id="day-section"></section>
       <section id="validation-section"></section>
       <section id="stats-section"></section>
+      <section id="map-section"></section>
     </aside>
 
     <button id="collapse-left" class="collapse-btn collapse-left" title="Linkes Panel ein-/ausklappen">‹</button>
@@ -141,6 +143,31 @@
             <li>Gras/Büsche/Blumen streut das Spiel automatisch (Dichte rechts in den Map-Einstellungen); Bäume, Büsche, Schilf, Farn gibt es einzeln im Katalog.</li>
             <li>Wege/Flüsse in der Liste anklicken = auswählen, <b>Entf</b> löscht.</li>
           </ul></div>
+          <div><h3>Karte, Prüfung &amp; Vorschau (rechts)</h3><ul>
+            <li><b>Minimap:</b> zeigt Regionen, Objekte, NPCs, Portale (violett) und Spawn (grün). <b>Klick</b> fliegt die Kamera dorthin, Klick nahe einem Eintrag wählt ihn gleich aus. <b>M</b> klappt die Karte ein/aus.</li>
+            <li><b>Eigenschaften:</b> Position X/Z, Y-Offset, Drehung und Skalierung als Zahl oder Regler ändern, dann <b>Werte anwenden</b> (oder Enter). <b>Auf Boden (Y = 0)</b> setzt Objekte exakt auf die Bodenhöhe.</li>
+            <li><b>Prüfung:</b> Bericht über schwebende/eingegrabene Objekte, doppelte IDs, Portale ohne Ziel, NPCs ohne Namen und Einträge außerhalb der Map. <b>Klick auf einen Eintrag</b> springt dorthin.</li>
+            <li><b>Tag/Nacht-Vorschau:</b> Regler oder Knöpfe (Nacht/Morgen/Mittag/Abend) – nur Vorschau im Editor, wird nicht gespeichert, kein Sound. <b>Standard</b> stellt das normale Licht wieder her.</li>
+            <li><b>Statistik:</b> Objektzahlen je Region (Klick fliegt zur Region), häufigste Typen und Draw-Call-Schätzung.</li>
+          </ul></div>
+          <div><h3>Alle Tastatur-Shortcuts</h3>
+            <table class="shortcut-table">
+              <tr><td><b>?</b></td><td>Diese Übersicht öffnen/schließen</td></tr>
+              <tr><td><b>W A S D</b> / <b>Q E</b></td><td>Kamera fliegen / runter / rauf (Shift = schneller)</td></tr>
+              <tr><td><b>F</b></td><td>Zur Auswahl fliegen</td></tr>
+              <tr><td><b>M</b></td><td>Minimap ein-/ausklappen</td></tr>
+              <tr><td><b>R</b> / <b>Shift+R</b></td><td>Auswahl drehen 15° / 45°</td></tr>
+              <tr><td><b>Pfeiltasten</b></td><td>Fein verschieben (Shift = 1 m)</td></tr>
+              <tr><td><b>G</b></td><td>Snap wechseln (4 / 2 / 1 / 0,25 m / aus)</td></tr>
+              <tr><td><b>Strg+Klick</b></td><td>Mehrfachauswahl hinzufügen/herausnehmen</td></tr>
+              <tr><td><b>Strg+A</b> / <b>ESC</b></td><td>Alles auswählen / Auswahl oder Werkzeug abbrechen</td></tr>
+              <tr><td><b>Strg+C / V / D</b></td><td>Kopieren / Einfügen / Duplizieren</td></tr>
+              <tr><td><b>Entf</b></td><td>Auswahl löschen</td></tr>
+              <tr><td><b>Strg+Z / Y</b></td><td>Rückgängig / Wiederholen</td></tr>
+              <tr><td><b>Strg+S / O</b></td><td>Map als JSON speichern / öffnen</td></tr>
+              <tr><td><b>Enter</b></td><td>Weg/Fluss fertig · Werte in Eigenschaften anwenden</td></tr>
+            </table>
+          </div>
           <div><h3>Portale &amp; Dungeons</h3><ul>
             <li>Ein Dungeon ist eine eigene Map.</li>
             <li>Ein Portal zeigt immer exakt auf ein Portal in der Ziel-Map (<i>Ziel-Map</i> + <i>Ziel-Portal</i>). Dort kommt man heraus – und durch dasselbe Portal geht es zurück ans Einstiegsportal.</li>

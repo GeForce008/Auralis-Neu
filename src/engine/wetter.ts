@@ -145,8 +145,10 @@ export class WetterSystem {
   wetter: WetterArt = 'klar';
   aktiv = true;
 
-  private regen: THREE.Points;
+  private regen: THREE.LineSegments;
   private regenPos: Float32Array;
+  private mondGlow: THREE.Sprite;
+  private mondGlowMat: THREE.SpriteMaterial;
   private sterne: THREE.Points;
   private sterneMat: THREE.PointsMaterial;
   private mond: THREE.Mesh;
@@ -232,10 +234,18 @@ export class WetterSystem {
           vec3 farbe = mix(horizont, mitte, smoothstep(0.0, 0.15, h));
           farbe = mix(farbe, oben, smoothstep(0.07, 0.48, h));
           farbe = mix(farbe, boden, smoothstep(0.0, -0.28, h));
+          // Dunstband am Horizont: leicht aufgehellte Schicht über dem
+          // Nebel, damit Fernes weich in den Himmel übergeht.
+          float dunst = exp(-abs(h - 0.012) * 26.0);
+          farbe += horizont * dunst * 0.16;
           // Vorwärts-Streuung: Glut um die Sonne, am stärksten am Horizont.
           float zurSonne = max(dot(dir, sonnenRichtung), 0.0);
-          float glut = pow(zurSonne, 10.0) * 0.34 + pow(zurSonne, 90.0) * 0.55;
+          float glut = pow(zurSonne, 6.0) * 0.18 + pow(zurSonne, 10.0) * 0.34
+                     + pow(zurSonne, 90.0) * 0.55;
           farbe += sonnenFarbe * glut * sonnenGlow;
+          // Dithering gegen Farb-Banding im Verlauf (1/255-Rauschen).
+          float rauschen = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453);
+          farbe += (rauschen - 0.5) / 255.0;
           gl_FragColor = vec4(farbe, 1.0);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
@@ -293,18 +303,21 @@ export class WetterSystem {
     if (this.wolkenMesh.instanceColor) this.wolkenMesh.instanceColor.needsUpdate = true;
     scene.add(this.wolkenMesh);
 
-    // Regen: EIN Points-Objekt um den Spieler, Tropfen fallen und
-    // springen oben wieder rein. Kein Schatten, kein Post-Processing.
-    this.regenPos = new Float32Array(REGEN_TROPFEN * 3);
+    // Regen: EIN LineSegments-Objekt um den Spieler (1 Draw Call).
+    // Jeder Tropfen ist ein kurzer, leicht schräger Strich statt eines
+    // Punktes – liest sich als fallender Regen, nicht als Schnee.
+    this.regenPos = new Float32Array(REGEN_TROPFEN * 6);
     for (let i = 0; i < REGEN_TROPFEN; i++) {
-      this.regenPos[i * 3] = (Math.random() - 0.5) * REGEN_BREITE;
-      this.regenPos[i * 3 + 1] = Math.random() * REGEN_HOEHE;
-      this.regenPos[i * 3 + 2] = (Math.random() - 0.5) * REGEN_BREITE;
+      const x = (Math.random() - 0.5) * REGEN_BREITE;
+      const y = Math.random() * REGEN_HOEHE;
+      const z = (Math.random() - 0.5) * REGEN_BREITE;
+      this.regenPos.set([x, y, z, x + 0.06, y + 0.55, z], i * 6);
     }
     const regenGeo = new THREE.BufferGeometry();
-    regenGeo.setAttribute('position', new THREE.BufferAttribute(this.regenPos, 3));
-    this.regen = new THREE.Points(regenGeo, new THREE.PointsMaterial({
-      color: 0xbdd6ee, size: 0.11, transparent: true, opacity: 0.5,
+    regenGeo.setAttribute('position',
+      new THREE.BufferAttribute(this.regenPos, 3).setUsage(THREE.DynamicDrawUsage));
+    this.regen = new THREE.LineSegments(regenGeo, new THREE.LineBasicMaterial({
+      color: 0xbdd6ee, transparent: true, opacity: 0.42,
       depthWrite: false,
     }));
     this.regen.frustumCulled = false;
@@ -342,6 +355,19 @@ export class WetterSystem {
     this.mond.visible = false;
     this.mond.renderOrder = -18;
     scene.add(this.mond);
+
+    // Mond-Hof: weiches Glow-Sprite hinter der Scheibe (nur nachts,
+    // 1 Draw Call, wie der Sonnen-Glow).
+    this.mondGlowMat = new THREE.SpriteMaterial({
+      map: glowTextur(), color: 0xaec6e8, transparent: true, opacity: 0,
+      fog: false, depthWrite: false, blending: THREE.AdditiveBlending,
+    });
+    this.mondGlow = new THREE.Sprite(this.mondGlowMat);
+    this.mondGlow.scale.set(150, 150, 1);
+    this.mondGlow.frustumCulled = false;
+    this.mondGlow.visible = false;
+    this.mondGlow.renderOrder = -19;
+    scene.add(this.mondGlow);
   }
 
   /** Dungeon an/aus: aus = keine Wetter-Objekte, main.ts setzt Dunkelheit. */
@@ -351,6 +377,7 @@ export class WetterSystem {
       this.regen.visible = false;
       this.sterne.visible = false;
       this.mond.visible = false;
+      this.mondGlow.visible = false;
       this.kuppel.visible = false;
       this.sonnenScheibe.visible = false;
       this.sonnenGlow.visible = false;
@@ -562,20 +589,24 @@ export class WetterSystem {
 
     const mondAlpha = nacht * (this.wetter === 'klar' ? 1 : this.wetter === 'bewoelkt' ? 0.4 : 0.08);
     this.mond.visible = mondAlpha > 0.03;
+    this.mondGlow.visible = this.mond.visible;
     this.mondMat.opacity = mondAlpha;
+    this.mondGlowMat.opacity = mondAlpha * 0.5;
     this.mond.position.copy(spieler).addScaledVector(lichtDir, 410);
     this.mond.lookAt(spieler.x, spieler.y + 2, spieler.z);
+    this.mondGlow.position.copy(this.mond.position);
 
-    // Regen um den Spieler
+    // Regen um den Spieler (Striche fallen, springen oben wieder rein)
     const regnet = this.wetter === 'regen';
     this.regen.visible = regnet;
     if (regnet) {
       const pos = this.regenPos;
       const fall = 24 * dt;
       for (let i = 0; i < REGEN_TROPFEN; i++) {
-        let y = pos[i * 3 + 1] - fall;
+        let y = pos[i * 6 + 1] - fall;
         if (y < 0) y += REGEN_HOEHE;
-        pos[i * 3 + 1] = y;
+        pos[i * 6 + 1] = y;
+        pos[i * 6 + 4] = y + 0.55;
       }
       (this.regen.geometry.getAttribute('position') as THREE.BufferAttribute).needsUpdate = true;
       this.regen.position.set(spieler.x, spieler.y, spieler.z);

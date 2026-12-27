@@ -108,6 +108,20 @@ export class ResourceLoader {
         roughness: 0.6, metalness: 0, vertexColors: true,
       }));
     }
+    if (!this.materials.has('glas')) {
+      // Fensterglas (v0.7.0): tags durchsichtig (rein/raus sehen, Licht
+      // fällt durch die Öffnung), nachts warm leuchtend wie früher die
+      // emissiven Fenster – setNightFactor() fährt das hoch. Vertex-Farben
+      // tönten einzelne Scheiben (Buntglas Kapelle). Kein Schattenwurf
+      // (chunks.ts), depthWrite aus gegen Sortier-Artefakte.
+      this.materials.set('glas', new THREE.MeshStandardMaterial({
+        color: 0xffffff, transparent: true, opacity: 0.24,
+        roughness: 0.08, metalness: 0.15, vertexColors: true,
+        emissive: 0xffb84d, emissiveIntensity: 0,
+        side: THREE.DoubleSide, depthWrite: false,
+        envMapIntensity: 0.9,
+      }));
+    }
   }
 
   material(key: string): THREE.Material {
@@ -169,34 +183,45 @@ export class ResourceLoader {
     return m;
   }
 
-  /** Animierte Wasserfläche: zwei bewegte Wellen-Normalen im Shader,
-   *  Fresnel-Glanz, Ufer weich ausblendend (Vertex-Farbe Alpha-Ersatz). */
+  /** Animierte Wasserfläche: Wellen im Shader, Fresnel-Glanz, Ufer weich
+   *  ausblendend. Mit Szenen-Nebel + Tone-Mapping (v0.7.0: vorher leuchtete
+   *  der Fluss durch Nebel/Nacht, weil beides im Shader fehlte). */
   private makeWaterMaterial(): THREE.ShaderMaterial {
-    return new THREE.ShaderMaterial({
+    const mat = new THREE.ShaderMaterial({
       transparent: true,
       depthWrite: false,
       side: THREE.DoubleSide,
-      uniforms: {
-        uTime: this.timeUniform,
-        uDeep: { value: new THREE.Color(0x1d4e63) },
-        uShallow: { value: new THREE.Color(0x3d8aa8) },
-        uSky: { value: new THREE.Color(0xbfe0f2) },
-      },
+      fog: true,
+      uniforms: THREE.UniformsUtils.merge([
+        THREE.UniformsLib.fog,
+        {
+          uTime: { value: 0 },
+          uDeep: { value: new THREE.Color(0x1d4e63) },
+          uShallow: { value: new THREE.Color(0x3d8aa8) },
+          uSky: { value: new THREE.Color(0xbfe0f2) },
+          uGlanz: { value: new THREE.Color(0xfff3d0) },
+        },
+      ]),
       vertexShader: `
         attribute float aEdge;
         varying vec2 vUv;
         varying vec3 vWorld;
         varying float vEdge;
+        #include <fog_pars_vertex>
         void main() {
           vUv = uv;
           vEdge = aEdge;
           vec4 wp = modelMatrix * vec4(position, 1.0);
           vWorld = wp.xyz;
-          gl_Position = projectionMatrix * viewMatrix * wp;
+          vec4 mvPosition = viewMatrix * wp;
+          gl_Position = projectionMatrix * mvPosition;
+          #include <fog_vertex>
         }`,
       fragmentShader: `
         uniform float uTime;
         uniform vec3 uDeep; uniform vec3 uShallow; uniform vec3 uSky;
+        uniform vec3 uGlanz;
+        #include <fog_pars_fragment>
         varying vec2 vUv;
         varying vec3 vWorld;
         varying float vEdge;
@@ -213,7 +238,8 @@ export class ResourceLoader {
           float fresnel = pow(1.0 - max(viewDir.y, 0.0), 2.0);
           vec3 col = mix(uDeep, uShallow, 0.45 + w * 0.3);
           col = mix(col, uSky, fresnel * 0.68);
-          col += sparkle * 0.55;
+          // Sonnen-Glitzern: warm getönt, bei flachem Blickwinkel stärker.
+          col += uGlanz * sparkle * (0.28 + fresnel * 0.55);
           float foam = smoothstep(0.86, 1.0, wave(flow * 11.0 + 9.1));
           col += foam * 0.12;
           // Ufer (v0.6.0): aEdge -0.62..0.62 quer zum Fluss. Flachwasser
@@ -227,18 +253,35 @@ export class ResourceLoader {
           col = mix(col, vec3(0.96), foamBand * foamPulse * 0.55);
           float edge = 1.0 - smoothstep(0.42, 0.62, ae);
           gl_FragColor = vec4(col, 0.86 * edge);
+          #include <fog_fragment>
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
         }`,
     });
+    // UniformsUtils.merge klont – Zeit-Uniform wieder ans Original hängen,
+    // damit main.ts per loader.timeUniform weiter animiert.
+    mat.uniforms.uTime = this.timeUniform;
+    return mat;
   }
 
   /** Fenster/Feuer leuchten abends/nachts stärker (0 = Tag, 1 = Nacht). */
   setNightFactor(f: number): void {
     const m = this.materials.get('emissive') as THREE.MeshStandardMaterial | undefined;
     if (m) m.emissiveIntensity = 1.15 + THREE.MathUtils.clamp(f, 0, 1) * 2.1;
+    const g = this.materials.get('glas') as THREE.MeshStandardMaterial | undefined;
+    if (g) {
+      const n = THREE.MathUtils.clamp(f, 0, 1);
+      // Tags klares Glas, nachts warmes Leuchten (Innenraum bleibt ahnbar)
+      g.emissiveIntensity = n * 1.5;
+      g.opacity = 0.24 + n * 0.48;
+    }
     const w = this.materials.get('wasser') as THREE.ShaderMaterial | undefined;
     if (w) {
-      w.uniforms.uSky.value.setHex(0xbfe0f2).lerp(new THREE.Color(0x1c2c4a), f * 0.85);
-      w.uniforms.uDeep.value.setHex(0x1d4e63).lerp(new THREE.Color(0x0d2233), f * 0.8);
+      const n = THREE.MathUtils.clamp(f, 0, 1);
+      w.uniforms.uSky.value.setHex(0xbfe0f2).lerp(new THREE.Color(0x1c2c4a), n * 0.85);
+      w.uniforms.uDeep.value.setHex(0x1d4e63).lerp(new THREE.Color(0x0d2233), n * 0.8);
+      // Nachts nur noch Mond-Glitzern statt Sonnen-Glanz.
+      w.uniforms.uGlanz.value.setHex(0xfff3d0).lerp(new THREE.Color(0x5a74a8), n * 0.85);
     }
   }
 

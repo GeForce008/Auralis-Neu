@@ -9340,11 +9340,11 @@
    "id": "npc-schmied",
    "kind": "haendler",
    "name": "Schmied Bram",
-   "x": 24.5,
-   "z": 15.5,
+   "x": 27.3,
+   "z": 13.8,
    "ry": -2.2,
    "level": 4,
-   "patrol": 2.5
+   "patrol": 0.8
   },
   {
    "id": "npc-wache-tor",
@@ -9370,11 +9370,11 @@
    "id": "npc-wirtin",
    "kind": "haendler",
    "name": "Wirtin Marla",
-   "x": 17.5,
-   "z": 25,
+   "x": 16.5,
+   "z": 30.5,
    "ry": -2.6,
    "level": 3,
-   "patrol": 1.5
+   "patrol": 0
   },
   {
    "id": "tier-schaf-1",

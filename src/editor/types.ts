@@ -73,6 +73,18 @@ export interface EditorHooks {
   addRiver: (points: { x: number; z: number }[], width?: number) => string;
   /** Anzahl Wege + Flüsse der aktuellen Map. */
   lineCount: () => { paths: number; rivers: number };
+  /** Prüf-Bericht (Kategorie + Meldung) für Tests. */
+  validationReport: () => { severity: string; category: string; message: string }[];
+  /** Kamera zu einem Weltpunkt fliegen (Minimap-Test). */
+  flyToPoint: (x: number, z: number) => void;
+  /** Aktuelles Kamera-Ziel + Abstand. */
+  cameraView: () => { x: number; z: number; radius: number };
+  /** Tag/Nacht-Vorschau setzen (Uhrzeit oder null = Standard). */
+  setDayPreview: (hour: number | null) => void;
+  /** Aktive Vorschau-Uhrzeit oder null. */
+  dayPreviewHour: () => number | null;
+  /** Objektzahlen je Region. */
+  regionStats: () => { name: string; objects: number; npcs: number; portals: number }[];
 }
 
 declare global {

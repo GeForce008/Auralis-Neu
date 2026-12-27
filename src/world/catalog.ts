@@ -6,8 +6,17 @@
 // (Textur-Set) viele Farbvarianten abdeckt, ohne neue Draw Calls zu kosten.
 //
 // Material-Keys: Name eines Textur-Sets (siehe TEXTURE_SETS) oder die
-// Spezial-Materialien 'plain' (nur Vertex-Farbe) und 'emissive' (Fenster/Feuer).
+// Spezial-Materialien 'plain' (nur Vertex-Farbe), 'emissive' (Laternen/Feuer)
+// und 'glas' (durchsichtiges Fensterglas, nachts warm leuchtend, loader.ts).
 // Frontseite jedes Gebäudes ist lokal +Z (Tür/Fenster dort), Boden ist y=0.
+//
+// Begehbare Gebäude (v0.7.0): Wände sind Segmente mit echten Tür- und
+// Fensteröffnungen (schale()/ringWand()), die Tür steht offen, dahinter liegt
+// ein eingerichteter Innenraum. Möbel-Teile tragen interior=true und werden
+// von den Chunks nur in der Nähe gezeichnet (Distanz-Gating, chunks.ts).
+// Kollision kommt aus ColliderSpecs (Wand-Segmente mit Türlücke + Möbel),
+// die build() in p.colliders sammelt; collidersForType() liefert sie an
+// collision.ts. Kein Voll-Kreis mehr ums Haus, keine Phantom-Kollisionen.
 
 import * as THREE from 'three';
 
@@ -20,16 +29,42 @@ export type TextureSet = (typeof TEXTURE_SETS)[number];
 export interface CatalogPart {
   geometry: THREE.BufferGeometry;
   materialKey: string;
+  /** Innenraum-Möbel: Chunks zeichnen das nur in der Nähe (Gating). */
+  interior?: boolean;
+}
+
+/** Kollisions-Körper in Objekt-lokalen Koordinaten (Meter, ry = Drehung um Y).
+ *  Entweder Box (w×d) oder Kreis (r). Wird von collision.ts in die Welt
+ *  transformiert (Position + ry + Skalierung des Map-Objekts). */
+export interface ColliderSpec {
+  x: number; z: number;
+  w?: number; d?: number; r?: number; ry?: number;
+}
+
+/** Innenraum-Grundriss lokal (für „Spieler ist drinnen“-Erkennung, Kamera). */
+export interface RaumSpec {
+  cx?: number; cz?: number;
+  w?: number; d?: number; r?: number;
 }
 
 export interface CatalogEntry {
   /** Deutscher Anzeigename (Editor/UI). */
   name: string;
   category: 'Gebäude' | 'Natur' | 'Deko' | 'Befestigung' | 'Hafen' | 'Ruinen';
-  /** Kollisionsradius in Metern (0 = keine Kollision, z. B. Tor-Durchgang). */
+  /** Kollisionsradius in Metern (0 = keine Kollision, z. B. Tor-Durchgang).
+   *  Gilt nur, wenn der Typ keine ColliderSpecs liefert (siehe colliders). */
   footprint: number;
   /** Ungefähre Gesamthöhe in Metern. */
   height: number;
+  /** Gebäude ist betretbar (offene Tür, eingerichteter Innenraum). */
+  enterable?: boolean;
+  /** Grundriss des Innenraums (nur bei enterable). */
+  raum?: RaumSpec;
+  /** Lokale Position der Innen-Lichtquelle (Kamin/Kerzen), falls vorhanden. */
+  interiorLight?: [number, number, number];
+  /** Von build() gefüllt (Wand-Segmente + Möbel). Nicht von Hand pflegen:
+   *  schale()/ringWand()/Möbel-Helfer tragen hier ein, ende() übernimmt. */
+  colliders?: ColliderSpec[];
   build: () => CatalogPart[];
 }
 
@@ -50,10 +85,12 @@ function scaleUv(geo: THREE.BufferGeometry, su: number, sv: number): THREE.Buffe
   return geo;
 }
 
-interface PartOpts { ry?: number; rx?: number; rz?: number }
+interface PartOpts { ry?: number; rx?: number; rz?: number; innen?: boolean }
 
 class Parts {
   list: CatalogPart[] = [];
+  /** Kollisions-Körper, die die Bau-Helfer einsammeln (lokale Koordinaten). */
+  colliders: ColliderSpec[] = [];
   add(geo: THREE.BufferGeometry, materialKey: string, hex: number,
       x = 0, y = 0, z = 0, o: PartOpts = {}): this {
     // mergeGeometries braucht einheitlich indizierte Geometrien
@@ -65,7 +102,7 @@ class Parts {
     if (o.rz) geo.rotateZ(o.rz);
     if (o.ry) geo.rotateY(o.ry);
     geo.translate(x, y, z);
-    this.list.push({ geometry: tint(geo, hex), materialKey });
+    this.list.push({ geometry: tint(geo, hex), materialKey, interior: o.innen === true });
     return this;
   }
   box(w: number, h: number, d: number, mat: string, hex: number,
@@ -84,10 +121,10 @@ class Parts {
     return this.add(g, mat, hex, x, y, z, o);
   }
   sph(r: number, mat: string, hex: number, x = 0, y = 0, z = 0,
-      sx = 1, sy = 1, sz = 1): this {
+      sx = 1, sy = 1, sz = 1, o: PartOpts = {}): this {
     const g = new THREE.SphereGeometry(r, 10, 8);
     g.scale(sx, sy, sz);
-    return this.add(g, mat, hex, x, y, z);
+    return this.add(g, mat, hex, x, y, z, o);
   }
   /** Satteldach-Prisma: First entlang Z, Traufe bei y=0, Giebel an ±Z. */
   prism(w: number, h: number, d: number, mat: string, hex: number,
@@ -220,28 +257,89 @@ function krone(p: TreeParts, cx: number, cy: number, cz: number, r: number,
 const HOLZ_DUNKEL = 0x6b4a2f;
 const HOLZ = 0x9a7148;
 
+/**
+ * Fenster mit echtem Glas (v0.7.0): Holzrahmen als vier Leisten, durchsichtige
+ * Scheibe ('glas', nachts warm leuchtend), Kreuzsprosse, Fensterbank.
+ * Sitzt in einer Wandöffnung von schale() (Öffnung = w+0,1 × h+0,1) oder auf
+ * solider Wand (Obergeschoss/Giebel) – dann sieht man die Wand durchs Glas,
+ * was wie eine dunkle Scheibe wirkt. Front = Richtung ry.
+ */
 function fenster(p: Parts, x: number, y: number, z: number, ry = 0, w = 0.7, h = 0.95): void {
-  p.box(w + 0.16, h + 0.16, 0.1, 'planks', HOLZ_DUNKEL, x, y, z, { ry });
-  const dx = Math.sin(ry) * 0.04, dz = Math.cos(ry) * 0.04;
-  p.box(w, h, 0.1, 'emissive', 0xffc978, x + dx, y, z + dz, { ry });
-  p.box(0.07, h, 0.12, 'planks', HOLZ_DUNKEL, x + dx, y, z + dz, { ry });
+  const fx = Math.sin(ry), fz = Math.cos(ry);          // Front-Richtung
+  const rx = Math.cos(ry), rz = -Math.sin(ry);         // rechts entlang der Wand
+  const at = (u: number, v: number, yy: number): [number, number, number] =>
+    [x + rx * u + fx * v, yy, z + rz * u + fz * v];
+  // Rahmen-Leisten (decken die Öffnungskanten ab)
+  for (const s of [-1, 1]) {
+    const [lx, ly, lz] = at(s * (w / 2 + 0.045), 0, y);
+    p.box(0.11, h + 0.2, 0.16, 'planks', HOLZ_DUNKEL, lx, ly, lz, { ry });
+    const [tx, ty, tz] = at(0, 0, y + s * (h / 2 + 0.045));
+    p.box(w + 0.2, 0.11, 0.16, 'planks', HOLZ_DUNKEL, tx, ty, tz, { ry });
+  }
+  // Scheibe in Wandmitte + Sprossen
+  const [gx, gy, gz] = at(0, -0.02, y);
+  p.box(w, h, 0.035, 'glas', 0xd7e6ee, gx, gy, gz, { ry });
+  p.box(0.055, h, 0.07, 'planks', HOLZ_DUNKEL, gx, gy, gz, { ry });
+  p.box(w, 0.055, 0.07, 'planks', HOLZ_DUNKEL, gx, gy, gz, { ry });
+  // Fensterbank
+  const [bx, by, bz] = at(0, 0.05, y - h / 2 - 0.13);
+  p.box(w + 0.3, 0.09, 0.26, 'stone', 0x9a958c, bx, by, bz, { ry });
 }
 
-function tuer(p: Parts, x: number, z: number, ry = 0, w = 1.1, h = 2.15): void {
-  const dx = Math.sin(ry), dz = Math.cos(ry);
-  p.box(w + 0.24, h + 0.18, 0.14, 'stone', 0x9a958c, x, h / 2, z, { ry });
-  p.box(w, h, 0.16, 'planks', 0x5d3f27, x + dx * 0.03, h / 2, z + dz * 0.03, { ry });
-  p.box(w * 0.8, 0.12, 0.2, 'plain', 0x2e2a26, x + dx * 0.05, h * 0.72, z + dz * 0.05, { ry });
-  p.sph(0.06, 'plain', 0xc9a227, x + dx * 0.12 + Math.cos(ry) * w * 0.32, h * 0.5,
-        z + dz * 0.12 - Math.sin(ry) * w * 0.32);
+/**
+ * Offene Tür in einer Wandöffnung (v0.7.0): Stein-/Holzrahmen, Schwelle und
+ * ein Türblatt, das nach innen an die Wand geschwenkt ist – der Durchgang
+ * bleibt frei und blockiert nicht (kein Collider auf dem Blatt).
+ * (x,z) = Öffnungsmitte in der Wandebene, Front = Richtung ry.
+ * seite: -1 = Scharnier links (Standard), +1 = Scharnier rechts.
+ */
+function tuerOffen(p: Parts, x: number, z: number, ry = 0, w = 1.2, h = 2.25,
+                   seite: -1 | 1 = -1, blattHex = 0x5d3f27): void {
+  const fx = Math.sin(ry), fz = Math.cos(ry);
+  const rx = Math.cos(ry), rz = -Math.sin(ry);
+  // Rahmen: zwei Pfosten + Sturz + Schwelle
+  for (const s of [-1, 1])
+    p.box(0.16, h + 0.1, 0.42, 'stone', 0x9a958c,
+          x + rx * s * (w / 2 + 0.05), (h + 0.1) / 2, z + rz * s * (w / 2 + 0.05), { ry });
+  p.box(w + 0.42, 0.2, 0.42, 'stone', 0x8f8a82, x, h + 0.08, z, { ry });
+  p.box(w + 0.2, 0.09, 0.55, 'stone', 0xa39d94, x, 0.045, z, { ry });
+  // Blatt: Scharnier an einer Seite, ~108° nach innen geschwenkt
+  const hx = x + rx * seite * (w / 2), hz = z + rz * seite * (w / 2);
+  const schwenk = 1.88; // rad, etwas über 90° = liegt fast an der Innenwand
+  const dirRy = ry + (seite < 0 ? schwenk : Math.PI - schwenk);
+  const dx = Math.cos(dirRy), dz = -Math.sin(dirRy);   // Blatt-Richtung ab Scharnier
+  const cx = hx + dx * (w / 2), cz = hz + dz * (w / 2);
+  p.box(w, h - 0.06, 0.07, 'planks', blattHex, cx, h / 2, cz, { ry: dirRy, innen: true });
+  for (const yy of [h * 0.28, h * 0.74])
+    p.box(w * 0.92, 0.11, 0.1, 'plain', 0x2e2a26, cx, yy, cz, { ry: dirRy, innen: true });
+  p.sph(0.055, 'plain', 0xc9a227,
+        hx + dx * (w - 0.14), h * 0.5, hz + dz * (w - 0.14), 1, 1, 1, { innen: true });
 }
 
-function fachwerkBalken(p: Parts, w: number, h: number, d: number): void {
+/** Doppelflügel-Tür, beide Blätter nach innen offen (Scheune/Kirche/Kapelle). */
+function tuerDoppelOffen(p: Parts, x: number, z: number, ry = 0, w = 3.4, h = 3.3,
+                         blattHex = 0x6e4530): void {
+  const rx = Math.cos(ry), rz = -Math.sin(ry);
+  const fluegel = w / 2;
+  tuerOffen(p, x - rx * fluegel / 2, z - rz * fluegel / 2, ry, fluegel, h, -1, blattHex);
+  tuerOffen(p, x + rx * fluegel / 2, z + rz * fluegel / 2, ry, fluegel, h, 1, blattHex);
+}
+
+function fachwerkBalken(p: Parts, w: number, h: number, d: number,
+                        tuerAt?: number, tuerW = 1.3): void {
   const hw = w / 2, hd = d / 2;
   for (const sx of [-1, 1]) for (const sz of [-1, 1])
     p.box(0.24, h, 0.24, 'planks', HOLZ_DUNKEL, sx * hw, h / 2, sz * hd);
   for (const y of [0.18, h - 0.18]) {
-    p.box(w + 0.1, 0.24, 0.14, 'planks', HOLZ_DUNKEL, 0, y, hd + 0.02);
+    if (y < 1 && tuerAt !== undefined) {
+      // Unterer Front-Balken mit Lücke an der Tür (sonst Stolperbalken)
+      const links = tuerAt - tuerW / 2, rechts = tuerAt + tuerW / 2;
+      const lw = links + hw, rw = hw - rechts;
+      if (lw > 0.1) p.box(lw, 0.24, 0.14, 'planks', HOLZ_DUNKEL, -hw + lw / 2, y, hd + 0.02);
+      if (rw > 0.1) p.box(rw, 0.24, 0.14, 'planks', HOLZ_DUNKEL, rechts + rw / 2, y, hd + 0.02);
+    } else {
+      p.box(w + 0.1, 0.24, 0.14, 'planks', HOLZ_DUNKEL, 0, y, hd + 0.02);
+    }
     p.box(w + 0.1, 0.24, 0.14, 'planks', HOLZ_DUNKEL, 0, y, -hd - 0.02);
     p.box(0.14, 0.24, d + 0.1, 'planks', HOLZ_DUNKEL, hw + 0.02, y, 0);
     p.box(0.14, 0.24, d + 0.1, 'planks', HOLZ_DUNKEL, -hw - 0.02, y, 0);
@@ -396,40 +494,431 @@ function holzStapel(p: Parts, x: number, z: number, ry = 0): void {
     }
 }
 
+// ---------- Begehbare Gebäude (v0.7.0): Schale, Ringwand, Möbel ----------
+
+/** Fenster-Öffnung in einer Wand: at = Mitte entlang der Wand, y = Mitte Höhe. */
+interface FensterOeffnung { at: number; y: number; w?: number; h?: number }
+
+interface SchaleSpec {
+  /** Außenmaße der Wände (Meter), Mitte optional verschoben (cx/cz). */
+  w: number; d: number; cx?: number; cz?: number;
+  /** Wandoberkante (Wand läuft von y=0 bis hier). */
+  wandTop: number;
+  mat: string; hex: number;
+  /** Wandstärke (Standard 0,34). */
+  t?: number;
+  /** Türöffnung in der Frontwand (+Z): at = Mitte, w/h = Öffnung. */
+  tuer?: { at: number; w: number; h: number };
+  fensterVorn?: FensterOeffnung[];
+  fensterHinten?: FensterOeffnung[];
+  /** at = z-Position des Fensters. */
+  fensterLinks?: FensterOeffnung[];
+  fensterRechts?: FensterOeffnung[];
+  /** Sockelstreifen außen (mit Lücke an der Tür), null = keiner. */
+  sockel?: { h: number; mat: string; hex: number } | null;
+  /** Innenboden-Platte (Oberkante y=0,1), null = keiner. */
+  boden?: { mat: string; hex: number } | null;
+}
+
+interface Oeffnung { at: number; w: number; y0: number; y1: number; tuer?: boolean }
+
+/**
+ * Eine Wand als Segmente mit Öffnungen bauen + Collider eintragen.
+ * Wandmitte (x,z), Achse entlang lokal X, gedreht um ry. Kollision deckt die
+ * ganze Wand ab außer der Türlücke – durchs Fenster klettert niemand (2D),
+ * durch die Tür geht es frei durch. Keine Phantom-Kollision daneben.
+ */
+function wand(p: Parts, x: number, z: number, ry: number, len: number,
+              top: number, t: number, mat: string, hex: number,
+              oeffnungen: Oeffnung[]): void {
+  const cos = Math.cos(ry), sin = Math.sin(ry);
+  const seg = (at0: number, at1: number, y0: number, y1: number, kollision: boolean) => {
+    const l = at1 - at0, h = y1 - y0;
+    if (l < 0.03 || h < 0.03) return;
+    const at = (at0 + at1) / 2;
+    const wx = x + at * cos, wz = z - at * sin;
+    p.box(l, h, t, mat, hex, wx, y0 + h / 2, wz, { ry });
+    if (kollision) p.colliders.push({ x: wx, z: wz, w: l, d: t, ry });
+  };
+  // Intervall-Sweep: Öffnungen dürfen sich überlagern (Fenster über der Tür).
+  // Für jeden Abschnitt zwischen zwei Öffnungskanten wird die Wand als
+  // Komplement der dort offenen Höhenbereiche gebaut.
+  const punkte = new Set<number>([-len / 2, len / 2]);
+  for (const o of oeffnungen) {
+    punkte.add(Math.max(-len / 2, o.at - o.w / 2));
+    punkte.add(Math.min(len / 2, o.at + o.w / 2));
+  }
+  const xs = [...punkte].sort((a, b) => a - b);
+  for (let i = 0; i < xs.length - 1; i++) {
+    const a = xs[i], b = xs[i + 1], mitte = (a + b) / 2;
+    const offen = oeffnungen
+      .filter((o) => mitte > o.at - o.w / 2 && mitte < o.at + o.w / 2)
+      .map((o) => [o.y0, o.y1] as [number, number])
+      .sort((p, q) => p[0] - q[0]);
+    let y = 0;
+    for (const [y0, y1] of offen) {
+      // Wandstück unter der Öffnung; Kollision nur, wenn es in Körperhöhe liegt
+      if (y0 > y) seg(a, b, y, Math.min(y0, top), y < 2.0);
+      y = Math.max(y, y1);
+    }
+    if (y < top) seg(a, b, y, top, y < 2.0);
+  }
+}
+
+/**
+ * Rechteckige Gebäudeschale: vier Wände mit Tür-/Fensteröffnungen, Sockel
+ * außen, Innenboden. Das Dach/OG setzt der jeweilige Typ selbst obendrauf.
+ * Fenster-Öffnungen sind etwas größer als die Scheibe, fenster() rahmt sie.
+ */
+function schale(p: Parts, s: SchaleSpec): void {
+  const cx = s.cx ?? 0, cz = s.cz ?? 0, t = s.t ?? 0.34;
+  const hw = s.w / 2, hd = s.d / 2;
+  const fo = (f: FensterOeffnung): Oeffnung => ({
+    at: f.at, w: (f.w ?? 0.7) + 0.1, y0: f.y - (f.h ?? 0.95) / 2 - 0.05,
+    y1: f.y + (f.h ?? 0.95) / 2 + 0.05,
+  });
+  const vorn: Oeffnung[] = (s.fensterVorn ?? []).map(fo);
+  if (s.tuer) vorn.push({ at: s.tuer.at, w: s.tuer.w, y0: 0, y1: s.tuer.h, tuer: true });
+  wand(p, cx, cz + hd - t / 2, 0, s.w, s.wandTop, t, s.mat, s.hex, vorn);
+  wand(p, cx, cz - hd + t / 2, 0, s.w, s.wandTop, t, s.mat, s.hex,
+       (s.fensterHinten ?? []).map(fo));
+  // Seitenwände zwischen Front/Rückwand; at = z-Position -> Wandachse -Z bei ry=π/2
+  const seite = (liste?: FensterOeffnung[]): Oeffnung[] =>
+    (liste ?? []).map((f) => ({ ...fo(f), at: -(f.at - cz) }));
+  wand(p, cx + hw - t / 2, cz, Math.PI / 2, s.d - 2 * t, s.wandTop, t, s.mat, s.hex,
+       seite(s.fensterRechts));
+  wand(p, cx - hw + t / 2, cz, Math.PI / 2, s.d - 2 * t, s.wandTop, t, s.mat, s.hex,
+       seite(s.fensterLinks));
+  if (s.sockel) {
+    const { h, mat, hex } = s.sockel;
+    const st = 0.42; // Streifenstärke, steht außen vor der Wand
+    // Front mit Türlücke
+    const tuerAt = s.tuer ? cx + s.tuer.at : 0, tuerW = s.tuer ? s.tuer.w + 0.3 : 0;
+    const linksW = (tuerAt - tuerW / 2) - (cx - hw - 0.2);
+    const rechtsW = (cx + hw + 0.2) - (tuerAt + tuerW / 2);
+    if (!s.tuer || linksW > 0.1)
+      p.box(s.tuer ? linksW : s.w + 0.4, h, st, mat, hex,
+            s.tuer ? cx - hw - 0.2 + linksW / 2 : cx, h / 2, cz + hd + 0.1);
+    if (s.tuer && rechtsW > 0.1)
+      p.box(rechtsW, h, st, mat, hex, tuerAt + tuerW / 2 + rechtsW / 2, h / 2, cz + hd + 0.1);
+    p.box(s.w + 0.4, h, st, mat, hex, cx, h / 2, cz - hd - 0.1);
+    p.box(st, h, s.d + 0.4, mat, hex, cx + hw + 0.1, h / 2, cz);
+    p.box(st, h, s.d + 0.4, mat, hex, cx - hw - 0.1, h / 2, cz);
+  }
+  if (s.boden) {
+    // Platte bis unter die Wände, Oberkante 0,1 über dem Gelände
+    p.box(s.w - 0.2, 0.14, s.d - 0.2, s.boden.mat, s.boden.hex, cx, 0.03, cz);
+  }
+}
+
+/**
+ * Runde Turmwand aus Segmenten (Wachturm/Windmühle/Leuchtturm/Ruininturm):
+ * unteres Band mit Türlücke an +Z, darüber voller Ring als Sturz.
+ * Collider je Segment außer an der Tür.
+ */
+function ringWand(p: Parts, r: number, yBase: number, yTop: number,
+                  mat: string, hex: number, tuerW: number, tuerTop: number,
+                  segmente = 14): void {
+  const t = 0.38;
+  const schritt = (Math.PI * 2) / segmente;
+  const chord = 2 * r * Math.sin(schritt / 2) + 0.12;
+  const tuerHalbWinkel = Math.asin(Math.min(0.95, (tuerW / 2 + 0.1) / r));
+  for (let i = 0; i < segmente; i++) {
+    const a = i * schritt;
+    const x = Math.sin(a) * r, z = Math.cos(a) * r;
+    const winkelZuTuer = Math.min(a, Math.PI * 2 - a);
+    const istTuer = winkelZuTuer < tuerHalbWinkel + schritt / 2;
+    if (!istTuer || tuerTop <= yBase) {
+      p.box(chord, yTop - yBase, t, mat, hex, x, (yBase + yTop) / 2, z, { ry: a });
+      p.colliders.push({ x, z, w: chord, d: t, ry: a });
+    } else if (tuerTop < yTop) {
+      // Sturz über der Tür, keine Kollision (Durchgang bleibt frei)
+      p.box(chord, yTop - tuerTop, t, mat, hex, x, (tuerTop + yTop) / 2, z, { ry: a });
+    }
+  }
+}
+
+/** Runder Innenboden (Turm), Oberkante y=0,12. */
+function bodenScheibe(p: Parts, r: number, mat: string, hex: number): void {
+  p.cyl(r, r, 0.14, mat, hex, 0, 0.05, 0, 18);
+}
+
+/** build() abschließen: gesammelte Collider am Katalog-Eintrag ablegen. */
+function ende(p: Parts, type: string): CatalogPart[] {
+  CATALOG[type].colliders = p.colliders;
+  return p.list;
+}
+
+// ----- Möbel (innen=true, nur 'planks' + 'plain' = max. 2 Draw Calls je Haus) -----
+
+/** Lokalen Offset (u=rechts, v=vorne) um (x,z) drehen. */
+function rotXZ(x: number, z: number, ry: number, u: number, v: number): [number, number] {
+  return [x + u * Math.cos(ry) + v * Math.sin(ry), z - u * Math.sin(ry) + v * Math.cos(ry)];
+}
+
+function tisch(p: Parts, x: number, z: number, ry = 0, w = 1.7, d = 0.95): void {
+  p.box(w, 0.09, d, 'planks', 0x8a6844, x, 0.76, z, { ry, innen: true });
+  for (const su of [-1, 1]) for (const sv of [-1, 1]) {
+    const [lx, lz] = rotXZ(x, z, ry, su * (w / 2 - 0.12), sv * (d / 2 - 0.12));
+    p.box(0.1, 0.72, 0.1, 'planks', HOLZ_DUNKEL, lx, 0.38, lz, { ry, innen: true });
+  }
+  p.colliders.push({ x, z, w, d, ry });
+}
+
+function stuhl(p: Parts, x: number, z: number, ry = 0): void {
+  p.box(0.46, 0.07, 0.44, 'planks', 0x7d5c3d, x, 0.47, z, { ry, innen: true });
+  const [bx, bz] = rotXZ(x, z, ry, 0, -0.2);
+  p.box(0.46, 0.62, 0.06, 'planks', 0x7d5c3d, bx, 0.82, bz, { ry, innen: true });
+  for (const su of [-1, 1]) for (const sv of [-1, 1]) {
+    const [lx, lz] = rotXZ(x, z, ry, su * 0.18, sv * 0.17);
+    p.box(0.06, 0.45, 0.06, 'planks', HOLZ_DUNKEL, lx, 0.23, lz, { ry, innen: true });
+  }
+}
+
+function bank(p: Parts, x: number, z: number, ry = 0, w = 1.8): void {
+  p.box(w, 0.08, 0.42, 'planks', 0x8a6844, x, 0.47, z, { ry, innen: true });
+  for (const s of [-1, 1]) {
+    const [lx, lz] = rotXZ(x, z, ry, s * (w / 2 - 0.15), 0);
+    p.box(0.1, 0.45, 0.38, 'planks', HOLZ_DUNKEL, lx, 0.23, lz, { ry, innen: true });
+  }
+  p.colliders.push({ x, z, w, d: 0.42, ry });
+}
+
+/** Kirchenbank mit Rückenlehne (Front = ry-Richtung). */
+function kirchenbank(p: Parts, x: number, z: number, ry = 0, w = 3.0): void {
+  p.box(w, 0.09, 0.5, 'planks', 0x7d5c3d, x, 0.48, z, { ry, innen: true });
+  const [bx, bz] = rotXZ(x, z, ry, 0, -0.28);
+  p.box(w, 0.75, 0.08, 'planks', 0x6e5138, bx, 0.85, bz, { ry, innen: true });
+  for (const s of [-1, 1]) {
+    const [lx, lz] = rotXZ(x, z, ry, s * (w / 2 - 0.12), 0);
+    p.box(0.12, 0.95, 0.62, 'planks', HOLZ_DUNKEL, lx, 0.48, lz, { ry, innen: true });
+  }
+  p.colliders.push({ x, z, w, d: 0.72, ry });
+}
+
+function bett(p: Parts, x: number, z: number, ry = 0, deckeHex = 0x7a4a3a): void {
+  // Länge 2,1 entlang lokal Z, Kopfende bei -Z
+  p.box(1.15, 0.32, 2.1, 'planks', 0x6e5138, x, 0.28, z, { ry, innen: true });
+  p.box(1.05, 0.18, 1.95, 'plain', 0xe3dac6, x, 0.52, z, { ry, innen: true });
+  const [dx, dz] = rotXZ(x, z, ry, 0, 0.28);
+  p.box(1.08, 0.12, 1.35, 'plain', deckeHex, dx, 0.6, dz, { ry, innen: true });
+  const [kx, kz] = rotXZ(x, z, ry, 0, -0.78);
+  p.box(0.72, 0.16, 0.42, 'plain', 0xf0e9d8, kx, 0.64, kz, { ry, innen: true });
+  const [hx, hz] = rotXZ(x, z, ry, 0, -1.05);
+  p.box(1.15, 0.95, 0.09, 'planks', HOLZ_DUNKEL, hx, 0.62, hz, { ry, innen: true });
+  p.colliders.push({ x, z, w: 1.15, d: 2.1, ry });
+}
+
+function regal(p: Parts, x: number, z: number, ry = 0, w = 1.7): void {
+  for (const s of [-1, 1]) {
+    const [lx, lz] = rotXZ(x, z, ry, s * (w / 2 - 0.05), 0);
+    p.box(0.09, 1.95, 0.42, 'planks', HOLZ_DUNKEL, lx, 1.02, lz, { ry, innen: true });
+  }
+  const buchFarben = [0x8e3b34, 0x3f5e78, 0x5c7247, 0xc2a057, 0x6e4a63, 0xa8684a];
+  for (let ebene = 0; ebene < 4; ebene++) {
+    const y = 0.18 + ebene * 0.52;
+    p.box(w, 0.07, 0.42, 'planks', 0x7d5c3d, x, y, z, { ry, innen: true });
+    if (ebene < 3) {
+      let u = -w / 2 + 0.18;
+      let i = ebene * 3;
+      while (u < w / 2 - 0.22) {
+        const bw = 0.09 + ((i * 37) % 5) * 0.018;
+        const [bx, bz] = rotXZ(x, z, ry, u, 0.02);
+        p.box(bw, 0.34 + ((i * 53) % 4) * 0.035, 0.28, 'plain',
+              buchFarben[i % buchFarben.length], bx, y + 0.22, bz, { ry, innen: true });
+        u += bw + 0.035; i++;
+      }
+    }
+  }
+  p.colliders.push({ x, z, w, d: 0.45, ry });
+}
+
+/** Kamin an einer Wand, Feueröffnung zeigt in ry-Richtung. */
+function kamin(p: Parts, x: number, z: number, ry = 0): void {
+  const steinHex = [0x8d8880, 0x7e7a72, 0x99938a];
+  // Rauchfang-Brust (läuft nach oben schmaler weiter)
+  p.box(1.55, 1.5, 0.72, 'plain', steinHex[0], x, 0.75, z, { ry, innen: true });
+  const [ox, oz] = rotXZ(x, z, ry, 0, -0.08);
+  p.box(1.15, 1.6, 0.55, 'plain', steinHex[1], ox, 2.3, oz, { ry, innen: true });
+  // Feueröffnung dunkel + Glut + Flammen + Scheite
+  const [fx, fz] = rotXZ(x, z, ry, 0, 0.3);
+  p.box(0.95, 0.85, 0.2, 'plain', 0x241d18, fx, 0.55, fz, { ry, innen: true });
+  p.box(0.8, 0.14, 0.16, 'plain', 0xff7a2a, fx, 0.2, fz, { ry, innen: true });
+  p.cone(0.3, 0.72, 'plain', 0xff8c3a, fx, 0.58, fz, 8, { ry, innen: true });
+  p.cone(0.17, 0.52, 'plain', 0xffd23a, fx, 0.52, fz, 8, { ry, innen: true });
+  for (const s of [-1, 1]) {
+    const [lx, lz] = rotXZ(x, z, ry, s * 0.18, 0.34);
+    p.cyl(0.07, 0.07, 0.62, 'planks', 0x4c3520, lx, 0.2, lz, 7,
+          { rz: Math.PI / 2, ry, innen: true });
+  }
+  // Sims + Steinplatte davor
+  const [sx, sz] = rotXZ(x, z, ry, 0, 0.06);
+  p.box(1.75, 0.1, 0.88, 'planks', HOLZ_DUNKEL, sx, 1.56, sz, { ry, innen: true });
+  const [px, pz] = rotXZ(x, z, ry, 0, 0.62);
+  p.box(1.7, 0.07, 0.65, 'plain', steinHex[2], px, 0.13, pz, { ry, innen: true });
+  p.colliders.push({ x, z, w: 1.55, d: 0.85, ry });
+}
+
+function theke(p: Parts, x: number, z: number, ry = 0, w = 3.6): void {
+  p.box(w, 1.02, 0.75, 'planks', 0x7d5c3d, x, 0.56, z, { ry, innen: true });
+  p.box(w + 0.25, 0.09, 0.95, 'planks', 0xa87f57, x, 1.12, z, { ry, innen: true });
+  // Krüge auf der Theke
+  for (let i = 0; i < Math.floor(w / 0.9); i++) {
+    const [kx, kz] = rotXZ(x, z, ry, -w / 2 + 0.55 + i * 0.9, 0.12);
+    p.cyl(0.09, 0.11, 0.24, 'plain', i % 2 ? 0xb8b0a0 : 0x8a9a8e, kx, 1.29, kz, 8,
+          { innen: true });
+  }
+  p.colliders.push({ x, z, w: w + 0.2, d: 0.95, ry });
+}
+
+function truhe(p: Parts, x: number, z: number, ry = 0): void {
+  p.box(1.05, 0.55, 0.58, 'planks', 0x6e5138, x, 0.38, z, { ry, innen: true });
+  p.box(1.1, 0.16, 0.62, 'planks', 0x7d5c3d, x, 0.73, z, { ry, innen: true });
+  p.box(0.14, 0.2, 0.06, 'plain', 0xc9a227, x, 0.62, z, { ry, innen: true });
+  p.colliders.push({ x, z, w: 1.05, d: 0.6, ry });
+}
+
+function kisteInnen(p: Parts, x: number, z: number, ry = 0, s = 0.72): void {
+  p.box(s, s, s, 'planks', 0xb08c5e, x, 0.1 + s / 2, z, { ry, innen: true });
+  p.box(s + 0.06, 0.09, s + 0.06, 'planks', HOLZ_DUNKEL, x, 0.1 + s, z, { ry, innen: true });
+  p.colliders.push({ x, z, w: s, d: s, ry });
+}
+
+function fassInnen(p: Parts, x: number, z: number): void {
+  p.cyl(0.36, 0.4, 0.95, 'planks', 0x8a6844, x, 0.58, z, 11, { innen: true });
+  p.cyl(0.41, 0.41, 0.07, 'plain', 0x2e2a26, x, 0.82, z, 11, { innen: true });
+  p.cyl(0.41, 0.41, 0.07, 'plain', 0x2e2a26, x, 0.34, z, 11, { innen: true });
+  p.colliders.push({ x, z, r: 0.42 });
+}
+
+function kerze(p: Parts, x: number, y: number, z: number): void {
+  p.cyl(0.045, 0.055, 0.22, 'plain', 0xf0e9d8, x, y + 0.11, z, 7, { innen: true });
+  p.cone(0.035, 0.13, 'plain', 0xffc93a, x, y + 0.29, z, 6, { innen: true });
+}
+
+function teppich(p: Parts, x: number, z: number, ry = 0, w = 2.6, d = 1.8,
+                 hex = 0x8e3b34): void {
+  p.box(w, 0.035, d, 'plain', hex, x, 0.12, z, { ry, innen: true });
+  p.box(w - 0.35, 0.04, d - 0.35, 'plain', 0xc2a057, x, 0.125, z, { ry, innen: true });
+}
+
+/** Leiter, lehnt in ry-Richtung an der Wand (Fuß bei x,z). */
+function leiter(p: Parts, x: number, z: number, ry = 0, h = 3.0): void {
+  for (const s of [-1, 1]) {
+    const [lx, lz] = rotXZ(x, z, ry, s * 0.24, 0.22);
+    p.box(0.07, h, 0.07, 'planks', HOLZ_DUNKEL, lx, h / 2, lz,
+          { ry, rx: -0.16, innen: true });
+  }
+  for (let i = 0; i < Math.floor(h / 0.42); i++) {
+    const y = 0.35 + i * 0.42;
+    const [lx, lz] = rotXZ(x, z, ry, 0, 0.22 - (y / h) * 0.44);
+    p.box(0.52, 0.06, 0.06, 'planks', HOLZ, lx, y, lz, { ry, innen: true });
+  }
+}
+
+/** Deckenbalken quer über den Raum (innen). */
+function deckenbalken(p: Parts, cx: number, cz: number, w: number, d: number,
+                      y: number): void {
+  const n = Math.max(2, Math.round(d / 1.7));
+  for (let i = 0; i < n; i++) {
+    const z = cz - d / 2 + ((i + 0.5) / n) * d;
+    p.box(w - 0.5, 0.2, 0.24, 'planks', HOLZ_DUNKEL, cx, y, z, { innen: true });
+  }
+}
+
+/** Mühlstein auf Holzgestell (Wind-/Wassermühle). */
+function muhlstein(p: Parts, x: number, z: number, ry = 0): void {
+  p.box(1.7, 0.75, 1.7, 'planks', 0x7d5c3d, x, 0.48, z, { ry, innen: true });
+  p.cyl(0.78, 0.78, 0.3, 'plain', 0x9a958c, x, 1.02, z, 16, { innen: true });
+  p.cyl(0.16, 0.16, 0.5, 'planks', HOLZ_DUNKEL, x, 1.3, z, 8, { innen: true });
+  const [tx, tz] = rotXZ(x, z, ry, 0, 0);
+  p.cone(0.55, 0.8, 'planks', 0xa87f57, tx, 1.95, tz, 4, { ry: ry + Math.PI / 4, innen: true });
+  p.colliders.push({ x, z, w: 1.7, d: 1.7, ry });
+}
+
+function saecke(p: Parts, x: number, z: number): void {
+  p.sph(0.52, 'plain', 0xcabfa2, x, 0.48, z, 0.95, 0.85, 0.95, { innen: true });
+  p.sph(0.46, 'plain', 0xb8a888, x + 0.75, 0.44, z + 0.25, 0.95, 0.82, 0.95, { innen: true });
+  p.sph(0.44, 'plain', 0xc2b498, x + 0.35, 1.05, z + 0.1, 0.95, 0.8, 0.95, { innen: true });
+  p.colliders.push({ x: x + 0.35, z: z + 0.1, r: 0.85 });
+}
+
+function altar(p: Parts, x: number, z: number, ry = 0): void {
+  p.box(2.3, 1.0, 1.0, 'plain', 0xa8a294, x, 0.6, z, { ry, innen: true });
+  p.box(2.55, 0.14, 1.2, 'plain', 0x8f8a82, x, 1.17, z, { ry, innen: true });
+  p.box(1.7, 0.06, 0.8, 'plain', 0xf0e9d8, x, 1.27, z, { ry, innen: true });
+  const [kx, kz] = rotXZ(x, z, ry, 0, -0.18);
+  p.box(0.09, 0.85, 0.09, 'plain', 0xc9a227, kx, 1.72, kz, { ry, innen: true });
+  p.box(0.5, 0.09, 0.09, 'plain', 0xc9a227, kx, 1.88, kz, { ry, innen: true });
+  for (const s of [-1, 1]) {
+    const [cx2, cz2] = rotXZ(x, z, ry, s * 0.85, 0.1);
+    kerze(p, cx2, 1.24, cz2);
+  }
+  p.colliders.push({ x, z, w: 2.55, d: 1.2, ry });
+}
+
 // ---------- Katalog ----------
 
 export const CATALOG: Record<string, CatalogEntry> = {
   haus: {
     name: 'Fachwerkhaus', category: 'Gebäude', footprint: 4.1, height: 6.4,
+    enterable: true, raum: { w: 7, d: 6 }, interiorLight: [2.3, 1.1, -1.9],
     build() {
       const p = new Parts();
-      p.box(7.4, 0.5, 6.4, 'stone', 0x8f8a82, 0, 0.25, 0);              // Sockel
-      p.box(7, 3.1, 6, 'plaster', 0xf2e6cf, 0, 2.05, 0);                // Wände
-      fachwerkBalken(p, 7, 3.1, 6);
+      schale(p, {
+        w: 7, d: 6, wandTop: 3.6, mat: 'plaster', hex: 0xf2e6cf,
+        tuer: { at: -1.6, w: 1.25, h: 2.25 },
+        fensterVorn: [{ at: 0.1, y: 2.2 }, { at: 1.7, y: 2.2 }],
+        fensterHinten: [{ at: -1.8, y: 2.2 }, { at: 1.8, y: 2.2 }],
+        fensterLinks: [{ at: 0, y: 2.2 }], fensterRechts: [{ at: 0, y: 2.2 }],
+        sockel: { h: 0.5, mat: 'stone', hex: 0x8f8a82 },
+        boden: { mat: 'planks', hex: 0x9a7a54 },
+      });
+      fachwerkBalken(p, 7, 3.1, 6, -1.6, 1.45);
       p.prism(8.2, 2.6, 7.2, 'roof', 0xb5563c, 0, 3.6, 0);              // Dach
       p.box(0.3, 0.24, 7.3, 'planks', HOLZ_DUNKEL, 0, 6.24, 0);         // Firstbalken
-      tuer(p, -1.6, 3.02);
+      tuerOffen(p, -1.6, 3.0, 0, 1.25, 2.25);
       fenster(p, 1.7, 2.2, 3.02); fenster(p, 0.1, 2.2, 3.02);
       fenster(p, -1.8, 2.2, -3.02, Math.PI); fenster(p, 1.8, 2.2, -3.02, Math.PI);
       fenster(p, 3.52, 2.2, 0, Math.PI / 2); fenster(p, -3.52, 2.2, 0, -Math.PI / 2);
       fenster(p, 0, 4.6, 3.62, 0, 0.55, 0.7);                           // Giebelfenster
       schornstein(p, 2.2, 5.6, -1.2);
       p.box(1.6, 0.18, 0.9, 'stone', 0xa39d94, -1.6, 0.09, 3.7);        // Stufe
-      return p.list;
+      // Innenraum: Kamin, Tisch, Bett, Regal
+      deckenbalken(p, 0, 0, 7, 6, 3.42);
+      kamin(p, 2.3, -2.42, 0);
+      teppich(p, 0.5, 0.4, 0, 2.8, 2.0);
+      tisch(p, 0.5, -0.5, 0, 1.8, 1.0);
+      stuhl(p, 0.0, 0.35, Math.PI); stuhl(p, 1.05, 0.35, Math.PI);
+      stuhl(p, 0.5, -1.35, 0);
+      kerze(p, 0.5, 0.81, -0.5);
+      bett(p, -2.55, -1.55, 0, 0x5c7247);
+      regal(p, -3.08, 0.9, Math.PI / 2, 1.7);
+      truhe(p, 2.75, 2.05, 0);
+      kisteInnen(p, -2.85, 2.15, 0.3, 0.62);
+      return ende(p, 'haus');
     },
   },
   haus2: {
     name: 'Stadthaus (zweistöckig)', category: 'Gebäude', footprint: 4.6, height: 9.2,
+    enterable: true, raum: { w: 8, d: 7 }, interiorLight: [3.1, 1.1, -1.6],
     build() {
       const p = new Parts();
-      p.box(8.4, 0.5, 7.4, 'stone', 0x87827a, 0, 0.25, 0);
-      p.box(8, 3.2, 7, 'brick', 0xc4a08a, 0, 2.1, 0);                   // EG Backstein
-      p.box(8.3, 0.28, 7.3, 'planks', HOLZ_DUNKEL, 0, 3.82, 0);         // Gesims
+      schale(p, {
+        w: 8, d: 7, wandTop: 3.7, mat: 'brick', hex: 0xc4a08a,
+        tuer: { at: 0, w: 1.4, h: 2.5 },
+        fensterVorn: [{ at: -2.6, y: 2.2 }, { at: 2.6, y: 2.2 }],
+        fensterHinten: [{ at: -2.4, y: 2.2 }, { at: 2.4, y: 2.2 }],
+        fensterLinks: [{ at: 0, y: 2.2 }], fensterRechts: [{ at: 1.4, y: 2.2 }],
+        sockel: { h: 0.5, mat: 'stone', hex: 0x87827a },
+        boden: { mat: 'planks', hex: 0x8a6c48 },
+      });
+      p.box(8.3, 0.28, 7.3, 'planks', HOLZ_DUNKEL, 0, 3.82, 0);         // Gesims (= EG-Decke)
       p.box(7.8, 2.9, 6.8, 'plaster', 0xe9dcc0, 0, 5.4, 0);             // OG Putz
       fachwerkBalken(p, 7.8, 2.9, 6.8);
       p.prism(9.2, 3.1, 8.2, 'roof', 0x5d6e7e, 0, 6.85, 0);             // Schieferdach
       p.box(0.3, 0.24, 8.3, 'planks', HOLZ_DUNKEL, 0, 9.98, 0);
-      tuer(p, 0, 3.52, 0, 1.3, 2.4);
+      tuerOffen(p, 0, 3.5, 0, 1.4, 2.5);
       p.box(2.4, 0.16, 1.1, 'planks', HOLZ, 0, 2.85, 3.9, { rx: 0.32 }); // Vordach
       fenster(p, -2.6, 2.2, 3.52); fenster(p, 2.6, 2.2, 3.52);
       fenster(p, -2.6, 5.5, 3.42); fenster(p, 0, 5.5, 3.42); fenster(p, 2.6, 5.5, 3.42);
@@ -441,18 +930,50 @@ export const CATALOG: Record<string, CatalogEntry> = {
       for (let i = -3; i <= 3; i++) p.box(0.08, 0.85, 0.08, 'planks', HOLZ_DUNKEL, i * 0.52, 4.55, 4.45);
       schornstein(p, -2.6, 8.9, -1.4);
       p.box(2, 0.18, 1, 'stone', 0xa39d94, 0, 0.09, 4.1);
-      return p.list;
+      fenster(p, -2.4, 2.2, -3.52, Math.PI); fenster(p, 2.4, 2.2, -3.52, Math.PI);
+      fenster(p, -4.02, 2.2, 0, -Math.PI / 2); fenster(p, 4.02, 2.2, 1.4, Math.PI / 2);
+      // Innenraum EG: Gaststube mit Theke, Tischen und Kamin
+      deckenbalken(p, 0, 0, 8, 7, 3.52);
+      theke(p, -0.6, -2.75, 0, 4.6);
+      regal(p, -0.6, -3.22, 0, 3.4);
+      kamin(p, 3.55, -1.6, -Math.PI / 2);
+      tisch(p, -2.4, 0.9, 0, 1.5, 0.95);
+      stuhl(p, -2.85, 1.75, Math.PI); stuhl(p, -1.95, 1.75, Math.PI);
+      stuhl(p, -2.4, 0.05, 0);
+      kerze(p, -2.4, 0.81, 0.9);
+      tisch(p, 2.35, 1.15, 0, 1.5, 0.95);
+      stuhl(p, 1.9, 2.0, Math.PI); stuhl(p, 2.8, 2.0, Math.PI);
+      bank(p, 2.35, 0.3, 0, 1.5);
+      fassInnen(p, -3.45, -2.7); fassInnen(p, -3.45, -1.8);
+      teppich(p, 0, 1.6, 0, 2.2, 2.6, 0x6e3a4a);
+      return ende(p, 'haus2');
     },
   },
   kirche: {
     name: 'Kirche', category: 'Gebäude', footprint: 6.2, height: 17,
+    enterable: true, raum: { cz: 1.7, w: 9, d: 22.8 }, interiorLight: [0, 1.7, -5.6],
     build() {
       const p = new Parts();
-      p.box(9.4, 0.6, 15.4, 'stone', 0x7e7a72, 0, 0.3, 0);
-      p.box(9, 6.5, 15, 'stone', 0xb5aea2, 0, 3.85, 0);                 // Schiff
+      // Kirchenschiff: Wände mit hohen Glasfenstern, Durchgang zum Turm vorn
+      schale(p, {
+        w: 9, d: 15, wandTop: 7.1, mat: 'stone', hex: 0xb5aea2, t: 0.45,
+        tuer: { at: 0, w: 2.2, h: 3.6 },
+        fensterHinten: [{ at: 0, y: 4.4, w: 1.4, h: 3.4 }],
+        fensterLinks: [-5, -1.7, 1.7, 5].map((at) => ({ at, y: 4.1, w: 0.95, h: 2.9 })),
+        fensterRechts: [-5, -1.7, 1.7, 5].map((at) => ({ at, y: 4.1, w: 0.95, h: 2.9 })),
+        sockel: { h: 0.6, mat: 'stone', hex: 0x7e7a72 },
+        boden: { mat: 'plain', hex: 0x8d8880 },
+      });
       p.prism(10.2, 3.6, 16.2, 'roof', 0x4e5a68, 0, 7.1, 0);
-      // Turm vorn (+Z)
-      p.box(4.6, 12, 4.6, 'stone', 0xa8a195, 0, 6, 8.6);
+      // Turm vorn (+Z) als Vorhalle: Portal offen, Durchgang ins Schiff
+      schale(p, {
+        w: 4.6, d: 4.6, cz: 8.6, wandTop: 12, mat: 'stone', hex: 0xa8a195, t: 0.45,
+        tuer: { at: 0, w: 1.8, h: 3.2 },
+        fensterVorn: [{ at: 0, y: 9.6, w: 1.1, h: 2.2 }],
+        fensterHinten: [{ at: 0, y: 1.8, w: 2.2, h: 3.6 }],
+        sockel: { h: 0.6, mat: 'stone', hex: 0x7e7a72 },
+        boden: { mat: 'plain', hex: 0x8d8880 },
+      });
       p.box(5.2, 0.5, 5.2, 'stone', 0x8f8a82, 0, 12.2, 8.6);
       p.cone(3.6, 5.2, 'roof', 0x44586e, 0, 15.05, 8.6, 4, { ry: Math.PI / 4 });
       p.sph(0.32, 'plain', 0xc9a227, 0, 17.9, 8.6);
@@ -462,22 +983,45 @@ export const CATALOG: Record<string, CatalogEntry> = {
       p.cyl(0.95, 0.95, 0.14, 'plain', 0xe8e2d2, 0, 11.1, 10.95, 20, { rx: Math.PI / 2 }); // Uhr
       p.box(0.09, 0.75, 0.06, 'plain', 0x22201e, 0, 11.32, 11.05);
       p.box(0.6, 0.09, 0.06, 'plain', 0x22201e, 0.24, 11.1, 11.05);
-      tuer(p, 0, 10.92, 0, 1.7, 3.1);                                   // Portal
+      tuerDoppelOffen(p, 0, 10.9, 0, 1.8, 3.2, 0x4c3520);               // Portal offen
       for (const z of [-5, -1.7, 1.7, 5]) {                             // hohe Fenster
         fenster(p, 4.52, 4.1, z, Math.PI / 2, 0.95, 2.9);
         fenster(p, -4.52, 4.1, z, -Math.PI / 2, 0.95, 2.9);
       }
       fenster(p, 0, 4.4, -7.52, Math.PI, 1.4, 3.4);                     // Chorfenster
-      for (const sx of [-1, 1]) for (const z of [-6.8, 6.8])            // Strebepfeiler
+      for (const sx of [-1, 1]) for (const z of [-6.8, 6.8]) {          // Strebepfeiler
         p.box(0.9, 4.6, 0.9, 'stone', 0x99938a, sx * 4.8, 2.3, z);
-      return p.list;
+        p.colliders.push({ x: sx * 4.8, z, w: 0.9, d: 0.9 });
+      }
+      // Innenraum: Bänke, Mittelgang, Altar, Kerzen, Turmdecke über der Vorhalle
+      p.box(4.2, 0.16, 4.2, 'planks', 0x7d5c3d, 0, 6.6, 8.6, { innen: true });
+      deckenbalken(p, 0, 0, 9, 15, 6.85);
+      teppich(p, 0, -0.6, 0, 1.9, 12.5, 0x7a2e35);
+      for (const z of [4.2, 2.2, 0.2, -1.8]) {
+        kirchenbank(p, -2.45, z, 0, 3.1);
+        kirchenbank(p, 2.45, z, 0, 3.1);
+      }
+      altar(p, 0, -6.15, 0);
+      for (const sx of [-1, 1]) {
+        p.cyl(0.07, 0.16, 1.35, 'plain', 0x3c4046, sx * 1.9, 0.78, -5.3, 8, { innen: true });
+        kerze(p, sx * 1.9, 1.46, -5.3);
+        p.colliders.push({ x: sx * 1.9, z: -5.3, r: 0.2 });
+      }
+      truhe(p, -3.7, -6.4, 0.2);
+      regal(p, 3.95, 5.6, -Math.PI / 2, 1.6);
+      return ende(p, 'kirche');
     },
   },
   turm: {
     name: 'Wachturm', category: 'Befestigung', footprint: 2.7, height: 13.5,
+    enterable: true, raum: { r: 2.82 }, interiorLight: [-1.1, 1.3, -0.9],
     build() {
       const p = new Parts();
-      p.cyl(2.5, 2.9, 9.5, 'stone', 0xa39d92, 0, 4.75, 0, 14);
+      // Unterer Ring mit Türlücke, darüber der Schaft (Boden = Decke der Stube)
+      ringWand(p, 2.82, 0, 3.5, 'stone', 0xa39d92, 1.3, 2.4, 14);
+      bodenScheibe(p, 2.62, 'planks', 0x8a6c48);
+      p.cyl(2.5, 2.72, 6.0, 'stone', 0xa39d92, 0, 6.5, 0, 14);
+      p.cyl(2.92, 2.92, 0.28, 'stone', 0x8f8a82, 0, 3.56, 0, 14);       // Band über der Stube
       p.cyl(3.1, 2.7, 1.1, 'stone', 0x8f8a82, 0, 10.05, 0, 14);         // Kranz
       for (let i = 0; i < 10; i++) {                                    // Zinnen
         const a = (i / 10) * Math.PI * 2;
@@ -487,11 +1031,20 @@ export const CATALOG: Record<string, CatalogEntry> = {
       p.sph(0.22, 'plain', 0xc9a227, 0, 14.75, 0);
       p.box(0.08, 1.5, 0.08, 'planks', HOLZ_DUNKEL, 0, 15.3, 0);        // Fahnenmast
       p.box(1.15, 0.62, 0.05, 'plain', 0x8e2f35, 0.6, 15.75, 0);        // Fahne
-      tuer(p, 0, 2.78, 0, 1.1, 2.2);
+      tuerOffen(p, 0, 2.82, 0, 1.3, 2.4);
       fenster(p, 0, 6.4, 2.56, 0, 0.55, 1.0);
       fenster(p, 2.56, 7.8, 0, Math.PI / 2, 0.55, 1.0);
       fenster(p, -2.56, 5.2, 0, -Math.PI / 2, 0.55, 1.0);
-      return p.list;
+      // Wachstube: Tisch, Bett, Kisten, Leiter nach oben
+      p.cyl(2.6, 2.6, 0.14, 'planks', 0x7d5c3d, 0, 3.4, 0, 16, { innen: true });
+      tisch(p, -1.1, -0.9, 0.4, 1.35, 0.85);
+      stuhl(p, -0.55, -0.15, Math.PI + 0.4);
+      kerze(p, -1.1, 0.81, -0.9);
+      bett(p, 1.35, -1.05, 0.5, 0x4a5a6e);
+      kisteInnen(p, 1.75, 1.05, 0.3, 0.66);
+      fassInnen(p, -1.95, 0.95);
+      leiter(p, -2.05, -0.35, -Math.PI / 2, 3.3);
+      return ende(p, 'turm');
     },
   },
   mauer: {
@@ -504,7 +1057,9 @@ export const CATALOG: Record<string, CatalogEntry> = {
       for (let i = 0; i < 6; i++)                                       // Zinnen vorn
         p.box(0.8, 0.75, 0.38, 'stone', 0x99938a, -3.35 + i * 1.34, 5.2, 0.92);
       p.box(8.2, 0.55, 0.3, 'stone', 0x99938a, 0, 5.1, -0.95);          // Rückbrüstung
-      return p.list;
+      // Kollision exakt als Mauer-Box (vorher Kreis: Enden waren durchlässig)
+      p.colliders.push({ x: 0, z: 0, w: 8, d: 1.7 });
+      return ende(p, 'mauer');
     },
   },
   tor: {
@@ -526,7 +1081,12 @@ export const CATALOG: Record<string, CatalogEntry> = {
       p.box(1.1, 0.75, 0.16, 'plain', 0xc9a227, 0, 6.9, 1.43);
       for (let i = 0; i < 7; i++)                                       // Fallgitter-Zähne oben
         p.box(0.12, 0.85, 0.12, 'plain', 0x2e2a26, -1.8 + i * 0.6, 5.55, 0.9);
-      return p.list;
+      // Pfeiler + offene Torflügel kollidieren, Durchgang in der Mitte frei
+      for (const sx of [-1, 1]) {
+        p.colliders.push({ x: sx * 3.4, z: 0, w: 2.4, d: 2.6 });
+        p.colliders.push({ x: sx * 2.15, z: -1.5, w: 2.1, d: 0.22, ry: sx * 1.15 });
+      }
+      return ende(p, 'tor');
     },
   },
   baum: {
@@ -644,7 +1204,8 @@ export const CATALOG: Record<string, CatalogEntry> = {
       }
       p.box(4.2, 0.16, 0.09, 'planks', HOLZ, 0, 0.98, 0.1);
       p.box(4.2, 0.16, 0.09, 'planks', HOLZ, 0, 0.48, 0.1);
-      return p.list;
+      p.colliders.push({ x: 0, z: 0, w: 4.2, d: 0.28 });
+      return ende(p, 'zaun');
     },
   },
   marktstand: {
@@ -670,89 +1231,163 @@ export const CATALOG: Record<string, CatalogEntry> = {
           p.sph(0.14, 'plain', obst[k], -1.45 + k * 1.28 + (i % 3) * 0.26,
                 1.68 + Math.floor(i / 3) * 0.2, 0.2 + (i % 2) * 0.3);
       p.cyl(0.34, 0.28, 0.7, 'planks', 0x8a6844, -2.25, 0.35, 0.9, 10); // Fass daneben
-      return p.list;
+      // Theke + Pfosten kollidieren, dahinter kann der Händler stehen
+      p.colliders.push({ x: 0, z: 0.35, w: 3.6, d: 1.5 });
+      for (const sx of [-1, 1]) for (const sz of [-1, 1])
+        p.colliders.push({ x: sx * 1.85, z: sz * 1.05, r: 0.14 });
+      p.colliders.push({ x: -2.25, z: 0.9, r: 0.38 });
+      return ende(p, 'marktstand');
     },
   },
   schmiede: {
     name: 'Schmiede', category: 'Gebäude', footprint: 2.8, height: 4.6,
+    enterable: true, raum: { w: 5.6, d: 4.6 }, interiorLight: [-1.5, 1.2, -0.2],
     build() {
       const p = new Parts();
-      p.box(5.6, 0.35, 4.6, 'cobble', 0x9b978f, 0, 0.18, 0);           // Bodenplatte
-      for (const sx of [-1, 1]) for (const sz of [-1, 1])
+      p.box(5.6, 0.16, 4.6, 'cobble', 0x9b978f, 0, 0.08, 0);           // Bodenplatte
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
         p.box(0.26, 3.1, 0.26, 'planks', HOLZ_DUNKEL, sx * 2.55, 1.9, sz * 2.0);
+        p.colliders.push({ x: sx * 2.55, z: sz * 2.0, r: 0.2 });
+      }
       p.prism(6.4, 1.7, 5.4, 'roof', 0x6e4a3a, 0, 3.45, 0);
       p.box(2.0, 1.5, 1.5, 'stone', 0x8d8880, -1.5, 1.1, -1.1);         // Esse
       p.box(1.1, 0.85, 0.3, 'plain', 0x241d18, -1.5, 0.95, -0.32);      // Feuerloch
       p.box(0.85, 0.55, 0.2, 'emissive', 0xff8c3a, -1.5, 0.85, -0.28);  // Glut
       p.box(0.7, 2.4, 0.7, 'brick', 0xa87f6d, -1.5, 3.6, -1.1);         // Schornstein
       p.box(0.9, 0.2, 0.9, 'stone', 0x8f8a82, -1.5, 4.85, -1.1);
+      p.colliders.push({ x: -1.5, z: -1.1, w: 2.0, d: 1.5 });
       // Amboss auf Baumstumpf
       p.cyl(0.42, 0.48, 0.65, 'planks', 0x6e4f33, 0.6, 0.68, 0.3, 10);
       p.box(1.15, 0.34, 0.42, 'plain', 0x3c4046, 0.6, 1.18, 0.3);
       p.cone(0.2, 0.65, 'plain', 0x3c4046, 1.42, 1.18, 0.3, 8, { rz: -Math.PI / 2 });
+      p.colliders.push({ x: 0.6, z: 0.3, r: 0.58 });
       // Werkbank + Fässer + Waffengestell
       p.box(2.4, 0.16, 0.9, 'planks', HOLZ, 1.6, 1.05, -1.6);
       p.box(2.2, 0.85, 0.7, 'planks', 0x7d5c3d, 1.6, 0.55, -1.6);
+      p.colliders.push({ x: 1.6, z: -1.6, w: 2.4, d: 0.9 });
       p.cyl(0.42, 0.42, 1.0, 'planks', 0x8a6844, 2.5, 0.85, 1.2, 12);   // Wasserfass
       p.cyl(0.38, 0.38, 0.08, 'plain', 0x2e5f73, 2.5, 1.36, 1.2, 12);
+      p.colliders.push({ x: 2.5, z: 1.2, r: 0.46 });
       for (let i = 0; i < 3; i++)                                       // Schwerter im Gestell
         p.box(0.07, 1.25, 0.16, 'plain', 0xb9c2cc, -2.5 + i * 0.35, 1.0, 1.75, { rz: 0.16 });
       p.box(1.3, 0.12, 0.3, 'planks', HOLZ_DUNKEL, -2.15, 0.45, 1.8);
-      return p.list;
+      p.colliders.push({ x: -2.15, z: 1.8, w: 1.3, d: 0.4 });
+      // Ruheecke des Schmieds (innen, wird nah gezeichnet)
+      bett(p, 1.55, 1.55, Math.PI / 2, 0x5a4a3a);
+      truhe(p, -0.4, -1.85, 0);
+      return ende(p, 'schmiede');
     },
-  },  // ---------- Stufe 2: Wald, Hafen, Ruinen (bestehende Typen unverändert) ----------
+  },
+  // ---------- Stufe 2: Wald, Hafen, Ruinen (bestehende Typen unverändert) ----------
   'haus-klein': {
     name: 'Hütte', category: 'Gebäude', footprint: 2.9, height: 5.2,
+    enterable: true, raum: { w: 4.8, d: 4.0 }, interiorLight: [1.85, 1.1, 0.75],
     build() {
       const p = new Parts();
-      p.box(5.2, 0.4, 4.4, 'stone', 0x8f8a82, 0, 0.2, 0);
-      p.box(4.8, 2.5, 4.0, 'planks', 0xa87f57, 0, 1.65, 0);
+      schale(p, {
+        w: 4.8, d: 4.0, wandTop: 2.9, mat: 'planks', hex: 0xa87f57,
+        tuer: { at: -1.1, w: 1.1, h: 2.05 },
+        fensterVorn: [{ at: 1.25, y: 1.85, w: 0.6, h: 0.75 }],
+        fensterHinten: [{ at: -1.2, y: 1.85, w: 0.6, h: 0.75 }],
+        fensterLinks: [{ at: 0.3, y: 1.85, w: 0.6, h: 0.75 }],
+        fensterRechts: [{ at: 0, y: 1.85, w: 0.6, h: 0.75 }],
+        sockel: { h: 0.4, mat: 'stone', hex: 0x8f8a82 },
+        boden: { mat: 'planks', hex: 0x8a6c48 },
+      });
       for (const sx of [-1, 1]) for (const sz of [-1, 1])
         p.box(0.24, 2.6, 0.24, 'planks', HOLZ_DUNKEL, sx * 2.4, 1.65, sz * 2.0);
       p.prism(5.9, 1.8, 5.0, 'thatch', 0xc9a95e, 0, 2.9, 0);            // Strohdach
       p.box(0.26, 0.2, 5.1, 'thatch', 0xa9873f, 0, 4.72, 0);
-      tuer(p, -1.1, 2.02, 0, 0.95, 1.95);
+      tuerOffen(p, -1.1, 2.0, 0, 1.1, 2.05);
       fenster(p, 1.25, 1.85, 2.02, 0, 0.6, 0.75);
       fenster(p, 2.42, 1.85, 0, Math.PI / 2, 0.6, 0.75);
       fenster(p, -1.2, 1.85, -2.02, Math.PI, 0.6, 0.75);
+      fenster(p, -2.42, 1.85, 0.3, -Math.PI / 2, 0.6, 0.75);
       schornstein(p, 1.5, 4.15, -0.9);
       p.box(1.7, 0.16, 0.85, 'planks', HOLZ, -1.1, 0.08, 2.55);        // Stufe
       p.cyl(0.34, 0.3, 0.75, 'planks', 0x8a6844, 2.05, 0.38, 2.3, 10);  // Eimer
-      return p.list;
+      // Innenraum: Bett, Tisch, kleiner Kamin, Regal
+      deckenbalken(p, 0, 0, 4.8, 4.0, 2.72);
+      bett(p, -1.55, -0.85, 0, 0x8e5a34);
+      tisch(p, 0.85, -1.05, 0, 1.35, 0.85);
+      stuhl(p, 0.85, -0.25, Math.PI);
+      kerze(p, 0.85, 0.81, -1.05);
+      kamin(p, 2.02, 0.75, -Math.PI / 2);
+      regal(p, -0.15, -1.72, 0, 1.35);
+      truhe(p, -1.95, 0.9, Math.PI / 2);
+      return ende(p, 'haus-klein');
     },
   },
   scheune: {
     name: 'Scheune', category: 'Gebäude', footprint: 4.9, height: 7.4,
+    enterable: true, raum: { w: 8.8, d: 6.8 }, interiorLight: [0, 2.1, 0.6],
     build() {
       const p = new Parts();
-      p.box(9.2, 0.45, 7.2, 'stone', 0x87827a, 0, 0.22, 0);
-      p.box(8.8, 3.8, 6.8, 'planks', 0x9c5a41, 0, 2.35, 0);
-      for (let i = -3; i <= 3; i++)                                     // Ständer
+      schale(p, {
+        w: 8.8, d: 6.8, wandTop: 4.25, mat: 'planks', hex: 0x9c5a41,
+        tuer: { at: 0, w: 3.4, h: 3.3 },
+        fensterHinten: [{ at: -2.6, y: 2.7, w: 0.65, h: 0.85 },
+                       { at: 2.6, y: 2.7, w: 0.65, h: 0.85 }],
+        fensterLinks: [{ at: 1.4, y: 2.7, w: 0.65, h: 0.85 }],
+        fensterRechts: [{ at: -1.4, y: 2.7, w: 0.65, h: 0.85 }],
+        sockel: { h: 0.45, mat: 'stone', hex: 0x87827a },
+        boden: { mat: 'plain', hex: 0x7a6a52 },
+      });
+      for (let i = -3; i <= 3; i++) {                                   // Ständer (nicht im Tor)
+        if (Math.abs(i * 1.35) < 1.9) continue;
         p.box(0.26, 3.9, 0.18, 'planks', HOLZ_DUNKEL, i * 1.35, 2.35, 3.45);
+      }
       p.prism(10.1, 3.0, 8.0, 'thatch', 0xbd9a52, 0, 4.25, 0);
       p.box(0.3, 0.24, 8.1, 'thatch', 0x9c7c3c, 0, 7.28, 0);
-      for (const sx of [-1, 1]) {                                       // Scheunentor
-        p.box(1.85, 3.1, 0.16, 'planks', 0x6e4530, sx * 0.95, 1.95, 3.48);
-        p.box(2.35, 0.24, 0.2, 'planks', HOLZ_DUNKEL, sx * 0.95, 1.95, 3.56, { rz: sx * 0.85 });
-        p.box(2.35, 0.24, 0.2, 'planks', HOLZ_DUNKEL, sx * 0.95, 1.95, 3.56, { rz: -sx * 0.85 });
-      }
+      tuerDoppelOffen(p, 0, 3.4, 0, 3.4, 3.3, 0x6e4530);                // Scheunentor offen
       fenster(p, 0, 5.15, 4.02, 0, 0.75, 0.9);                          // Heuboden-Luke
       fenster(p, 4.42, 2.7, -1.4, Math.PI / 2, 0.65, 0.85);
       fenster(p, -4.42, 2.7, 1.4, -Math.PI / 2, 0.65, 0.85);
+      fenster(p, -2.6, 2.7, -3.42, Math.PI, 0.65, 0.85);
+      fenster(p, 2.6, 2.7, -3.42, Math.PI, 0.65, 0.85);
       p.box(3.2, 0.18, 1.4, 'stone', 0xa39d94, 0, 0.09, 4.2);           // Rampe/Platte
-      return p.list;
+      // Innenraum: Heuballen, Kisten, Stallabteil, Heuboden mit Leiter
+      deckenbalken(p, 0, 0, 8.8, 6.8, 4.05);
+      p.box(8.0, 0.14, 1.9, 'planks', 0x8a6844, 0, 2.75, -2.35, { innen: true }); // Heuboden
+      for (const x of [-3.4, -1.2, 1.2, 3.4])
+        p.box(0.18, 2.75, 0.18, 'planks', HOLZ_DUNKEL, x, 1.38, -1.5, { innen: true });
+      leiter(p, 2.6, -1.15, Math.PI, 2.8);
+      for (const [x, z, ry] of [[-3.3, -2.2, 0.3], [-2.2, -2.5, 1.2], [3.5, 2.2, 0.7]] as const) {
+        p.cyl(0.72, 0.72, 1.15, 'plain', 0xc9a95e, x, 0.82, z, 12,
+              { rz: Math.PI / 2, ry, innen: true });
+        p.colliders.push({ x, z, r: 0.8 });
+      }
+      kisteInnen(p, 3.7, -2.5, 0.2, 0.85);
+      kisteInnen(p, 2.75, -2.65, -0.15, 0.7);
+      fassInnen(p, -3.85, 2.45); fassInnen(p, -3.0, 2.6);
+      // Stallabteil links mit Zaun und Stroh
+      for (let i = 0; i < 4; i++)
+        p.box(0.12, 1.05, 0.12, 'planks', HOLZ_DUNKEL, -4.0 + i * 0.85, 0.62, 0.6, { innen: true });
+      p.box(2.7, 0.12, 0.08, 'planks', HOLZ, -2.72, 1.05, 0.6, { innen: true });
+      p.box(2.7, 0.12, 0.08, 'planks', HOLZ, -2.72, 0.55, 0.6, { innen: true });
+      p.colliders.push({ x: -2.72, z: 0.6, w: 2.7, d: 0.18 });
+      p.box(2.4, 0.22, 2.2, 'plain', 0xc2a057, -2.9, 0.2, -0.75, { innen: true }); // Stroh
+      // Laterne am Mittelbalken
+      p.box(0.3, 0.4, 0.3, 'plain', 0xffd9a0, 0, 2.6, 0.6, { innen: true });
+      p.box(0.05, 1.3, 0.05, 'plain', 0x2b2e33, 0, 3.45, 0.6, { innen: true });
+      truhe(p, 3.9, 0.4, -Math.PI / 2);
+      return ende(p, 'scheune');
     },
   },
   windmuehle: {
     name: 'Windmühle', category: 'Gebäude', footprint: 3.1, height: 15,
+    enterable: true, raum: { r: 2.8 }, interiorLight: [1.45, 1.35, 0.95],
     build() {
       const p = new Parts();
-      p.cyl(2.15, 2.95, 8.6, 'plaster', 0xe6d9bd, 0, 4.3, 0, 14);       // konischer Turm
-      p.cyl(3.05, 3.2, 0.7, 'stone', 0x8f8a82, 0, 0.35, 0, 14);
+      // Sockel-Ring + unterer Turmring mit Türlücke, darüber konischer Schaft
+      ringWand(p, 3.02, 0, 0.7, 'stone', 0x8f8a82, 1.5, 0.7, 16);
+      ringWand(p, 2.8, 0.7, 3.4, 'plaster', 0xe6d9bd, 1.25, 2.3, 16);
+      bodenScheibe(p, 2.62, 'planks', 0x8a6c48);
+      p.cyl(2.15, 2.62, 5.2, 'plaster', 0xe6d9bd, 0, 6.0, 0, 14);       // Schaft oben
       p.cyl(2.5, 2.3, 0.45, 'planks', HOLZ_DUNKEL, 0, 8.75, 0, 14);     // Galerie
       p.cone(2.85, 3.3, 'thatch', 0xb28c46, 0, 10.6, 0, 14);            // Strohkegel
       p.sph(0.24, 'plain', 0xc9a227, 0, 12.45, 0);
-      tuer(p, 0, 2.86, 0, 1.05, 2.1);
+      tuerOffen(p, 0, 2.8, 0, 1.25, 2.3);
       fenster(p, 0, 4.6, 2.48, 0, 0.55, 0.8);
       fenster(p, 2.32, 6.6, 0.9, Math.PI / 2.6, 0.55, 0.8);
       fenster(p, -2.5, 3.2, -0.6, -Math.PI / 1.8, 0.55, 0.8);
@@ -767,7 +1402,15 @@ export const CATALOG: Record<string, CatalogEntry> = {
           p.box(1.3, 0.1, 0.1, 'planks', HOLZ, dx * (1.8 + k * 1.05) - dy * 0.62, 10.2 + dy * (1.8 + k * 1.05) + dx * 0.62, 2.86, { rz: a - Math.PI / 2 });
       }
       p.box(0.14, 3.4, 0.14, 'planks', HOLZ_DUNKEL, 0, 7.6, -3.1, { rx: 0.5 }); // Sterz-Balken
-      return p.list;
+      // Innenraum: Mühlstein, Mehlsäcke, Tisch, Leiter
+      p.cyl(2.58, 2.58, 0.14, 'planks', 0x7d5c3d, 0, 3.3, 0, 16, { innen: true });
+      muhlstein(p, -0.55, -1.15, 0.3);
+      saecke(p, 1.55, -1.35);
+      tisch(p, 1.45, 0.95, -0.5, 1.25, 0.8);
+      kerze(p, 1.45, 0.81, 0.95);
+      fassInnen(p, -2.0, 0.85);
+      leiter(p, -2.15, -0.5, -Math.PI / 2, 3.2);
+      return ende(p, 'windmuehle');
     },
   },
   'brunnen-klein': {
@@ -955,7 +1598,12 @@ export const CATALOG: Record<string, CatalogEntry> = {
         p.sph(0.34 + (i % 3) * 0.13, 'moss', 0x8d9682, -3.4 + i * 1.35, 0.22, 0.95 + (i % 2) * 0.55, 1.2, 0.65, 0.95);
       p.sph(0.75, 'plain', 0x517f3f, -2.2, 3.9, 0.3, 1.25, 0.55, 0.8);  // Bewuchs oben
       p.sph(0.55, 'plain', 0x446e35, 2.9, 2.45, -0.25, 1.1, 0.5, 0.75);
-      return p.list;
+      // Kollision auf den Mauersegmenten (Fensterloch bleibt zu: Brüstung)
+      p.colliders.push(
+        { x: -2.9, z: 0, w: 2.6, d: 0.9 }, { x: -0.85, z: 0, w: 1.7, d: 0.9 },
+        { x: 1.15, z: 0, w: 2.4, d: 0.9 }, { x: 2.85, z: 0, w: 1.1, d: 0.9 },
+        { x: 3.9, z: 0.15, w: 0.9, d: 0.95, ry: 0.12 });
+      return ende(p, 'ruine-mauer');
     },
   },
   'ruine-saeule': {
@@ -994,7 +1642,9 @@ export const CATALOG: Record<string, CatalogEntry> = {
       p.box(0.8, 0.6, 0.9, 'moss', 0x848e7a, 3.6, 0.3, 1.15, { ry: 0.7 }); // Schutt
       p.sph(0.42, 'moss', 0x8d9682, -3.5, 0.24, 0.95, 1.2, 0.65, 0.95);
       p.sph(0.65, 'plain', 0x517f3f, 2.35, 4.25, 0.25, 1.15, 0.5, 0.8);
-      return p.list;
+      for (const sx of [-1, 1])
+        p.colliders.push({ x: sx * 2.35, z: 0, w: 1.65, d: 1.4 });
+      return ende(p, 'ruine-bogen');
     },
   },
   grabstein: {
@@ -1100,10 +1750,14 @@ export const CATALOG: Record<string, CatalogEntry> = {
   },
   leuchtturm: {
     name: 'Leuchtturm', category: 'Hafen', footprint: 2.6, height: 16.4,
+    enterable: true, raum: { r: 2.05 }, interiorLight: [0.95, 1.35, -0.55],
     build() {
       const p = new Parts();
-      p.cyl(2.7, 3.15, 1.1, 'moss', 0x8d9682, 0, 0.55, 0, 14);         // Felssockel
-      p.cyl(1.72, 2.25, 3.6, 'plaster', 0xf0ead8, 0, 2.9, 0, 14);       // Bänder weiß/rot
+      // Felssockel + unteres weißes Band als Ring mit Türlücke
+      ringWand(p, 2.95, 0, 0.65, 'moss', 0x8d9682, 1.5, 0.65, 14);
+      ringWand(p, 2.05, 0.65, 3.7, 'plaster', 0xf0ead8, 1.2, 2.2, 14);
+      bodenScheibe(p, 1.9, 'planks', 0x8a6c48);
+      p.cyl(1.72, 1.9, 1.0, 'plaster', 0xf0ead8, 0, 4.2, 0, 14);        // Band weiß oben
       p.cyl(1.5, 1.72, 3.0, 'plaster', 0xb03a30, 0, 6.2, 0, 14);
       p.cyl(1.32, 1.5, 3.0, 'plaster', 0xf0ead8, 0, 9.2, 0, 14);
       p.cyl(1.18, 1.32, 2.2, 'plaster', 0xb03a30, 0, 11.8, 0, 14);
@@ -1116,11 +1770,19 @@ export const CATALOG: Record<string, CatalogEntry> = {
       p.cyl(0.92, 0.92, 1.25, 'emissive', 0xffe2a8, 0, 13.95, 0, 12);   // Leuchtfeuer
       p.cone(1.45, 1.5, 'plain', 0x33383f, 0, 15.3, 0, 12);
       p.sph(0.17, 'plain', 0xc9a227, 0, 16.18, 0);
-      tuer(p, 0, 2.18, 0, 1.0, 2.05);
+      tuerOffen(p, 0, 2.05, 0, 1.2, 2.2);
       fenster(p, 0, 6.2, 1.62, 0, 0.5, 0.8);
       fenster(p, 1.42, 9.2, 0.35, Math.PI / 2.4, 0.5, 0.8);
       fenster(p, -1.28, 11.8, -0.3, -Math.PI / 1.7, 0.5, 0.8);
-      return p.list;
+      // Wärterstube: Bett, Tisch, Regal, Leiter
+      p.cyl(1.88, 1.88, 0.14, 'planks', 0x7d5c3d, 0, 3.6, 0, 14, { innen: true });
+      bett(p, -0.85, -0.75, 0.35, 0x3f5e78);
+      tisch(p, 0.95, -0.55, -0.4, 1.1, 0.75);
+      kerze(p, 0.95, 0.81, -0.55);
+      regal(p, 0.15, -1.55, 0, 1.15);
+      kisteInnen(p, 1.3, 0.85, 0.4, 0.58);
+      leiter(p, -1.5, 0.45, -Math.PI / 2, 3.5);
+      return ende(p, 'leuchtturm');
     },
   },
   wellenbrecher: {
@@ -1370,25 +2032,41 @@ export const CATALOG: Record<string, CatalogEntry> = {
   // ---------- v0.5.0 Ultra-Realismus (neue Typen, Bestand unverändert) ----------
   'haus-fachwerk-gross': {
     name: 'Großes Fachwerkhaus', category: 'Gebäude', footprint: 5.4, height: 10.6,
+    enterable: true, raum: { w: 9, d: 7.6 }, interiorLight: [3.55, 1.1, -1.8],
     build() {
       const p = new TreeParts();
-      p.box(9.5, 0.55, 8.1, 'stone', 0x8f8a82, 0, 0.28, 0);            // Sockel
-      p.box(9, 3.0, 7.6, 'plaster', 0xead9ba, 0, 2.05, 0);             // EG
+      schale(p, {
+        w: 9, d: 7.6, wandTop: 3.55, mat: 'plaster', hex: 0xead9ba,
+        tuer: { at: -2.2, w: 1.35, h: 2.45 },
+        fensterVorn: [{ at: 1.15, y: 2.15 }, { at: 3.45, y: 2.15 }],
+        fensterHinten: [{ at: 0, y: 2.15 }],
+        fensterLinks: [{ at: 0, y: 2.15 }], fensterRechts: [{ at: 0, y: 2.15 }],
+        sockel: { h: 0.55, mat: 'stone', hex: 0x8f8a82 },
+        boden: { mat: 'planks', hex: 0x9a7a54 },
+      });
       // Auskragendes OG auf Balkenköpfen
       for (let i = -4; i <= 4; i++) {
         p.box(0.24, 0.3, 0.55, 'planks', HOLZ_DUNKEL, i * 1.05, 3.68, 3.95);
         p.box(0.24, 0.3, 0.55, 'planks', HOLZ_DUNKEL, i * 1.05, 3.68, -3.95);
       }
-      p.box(9.5, 0.32, 8.1, 'planks', HOLZ_DUNKEL, 0, 3.9, 0);         // Schwelle OG
+      p.box(9.5, 0.32, 8.1, 'planks', HOLZ_DUNKEL, 0, 3.9, 0);         // Schwelle OG (= EG-Decke)
       p.box(9.5, 2.75, 8.1, 'plaster', 0xf2e6cf, 0, 5.42, 0);          // OG
       // Fachwerk: Ständer, Riegel, Streben (vorn/hinten/Seiten)
       for (const sz of [-1, 1]) {
         for (let i = -2; i <= 2; i++) {
-          p.box(0.24, 3.0, 0.16, 'planks', HOLZ_DUNKEL, i * 2.2, 2.05, sz * 3.84);
+          if (!(sz === 1 && i === -1))                                  // nicht in der Tür
+            p.box(0.24, 3.0, 0.16, 'planks', HOLZ_DUNKEL, i * 2.2, 2.05, sz * 3.84);
           p.box(0.24, 2.75, 0.16, 'planks', HOLZ_DUNKEL, i * 2.32, 5.42, sz * 4.09);
         }
-        for (const y of [0.72, 3.42, 4.22, 6.62])
-          p.box(9.6, 0.24, 0.16, 'planks', HOLZ_DUNKEL, 0, y, sz * (y < 3.8 ? 3.84 : 4.09));
+        for (const y of [0.72, 3.42, 4.22, 6.62]) {
+          if (sz === 1 && y === 0.72) {
+            // Unterer Front-Riegel mit Türlücke
+            p.box(1.55, 0.24, 0.16, 'planks', HOLZ_DUNKEL, -3.95, y, 3.84);
+            p.box(6.15, 0.24, 0.16, 'planks', HOLZ_DUNKEL, 1.62, y, 3.84);
+          } else {
+            p.box(9.6, 0.24, 0.16, 'planks', HOLZ_DUNKEL, 0, y, sz * (y < 3.8 ? 3.84 : 4.09));
+          }
+        }
         for (const sx of [-1, 1])                                       // Diagonalstreben OG
           p.box(1.7, 0.2, 0.14, 'planks', HOLZ_DUNKEL, sx * 3.55, 5.42, sz * 4.1, { rz: sx * 0.72 });
       }
@@ -1400,9 +2078,12 @@ export const CATALOG: Record<string, CatalogEntry> = {
       p.box(0.32, 0.26, 9.6, 'planks', HOLZ_DUNKEL, 0, 10.34, 0);       // First
       gaube(p, 1, 7.85, -1.9, 0xa84e38); gaube(p, -1, 7.85, 1.9, 0xa84e38);
       schornstein(p, 1.9, 9.5, -2.4);
-      tuer(p, -2.2, 3.84, 0, 1.25, 2.35);
+      tuerOffen(p, -2.2, 3.8, 0, 1.35, 2.45);
       // Vordach auf Pfosten + Stufe + Laterne
-      for (const sx of [-1, 1]) p.box(0.18, 2.7, 0.18, 'planks', HOLZ_DUNKEL, -2.2 + sx * 1.15, 1.35, 5.05);
+      for (const sx of [-1, 1]) {
+        p.box(0.18, 2.7, 0.18, 'planks', HOLZ_DUNKEL, -2.2 + sx * 1.15, 1.35, 5.05);
+        p.colliders.push({ x: -2.2 + sx * 1.15, z: 5.05, r: 0.16 });
+      }
       p.box(3.0, 0.14, 1.7, 'roof', 0x9c4a34, -2.2, 2.92, 4.55, { rx: 0.3 });
       p.box(2.0, 0.18, 1.0, 'stone', 0xa39d94, -2.2, 0.09, 4.45);
       wandLaterne(p, -0.85, 2.45, 4.05);
@@ -1414,20 +2095,45 @@ export const CATALOG: Record<string, CatalogEntry> = {
       fenster(p, 0, 2.15, -3.84, Math.PI);
       fenster(p, 4.79, 5.5, -1.3, Math.PI / 2); fenster(p, 4.79, 5.5, 1.3, Math.PI / 2);
       fenster(p, -4.79, 5.5, 0, -Math.PI / 2);
+      fenster(p, 4.54, 2.15, 0, Math.PI / 2); fenster(p, -4.54, 2.15, 0, -Math.PI / 2);
       fenster(p, 0, 8.15, 4.78, 0, 0.6, 0.8);                           // Giebelfenster
       holzStapel(p, 5.15, 2.6, Math.PI / 2);
       p.cyl(0.4, 0.44, 0.95, 'planks', 0x8a6844, 3.9, 0.48, 4.5, 10);   // Fass
       p.laub(0.85, 0x2f5226, 0x63904a, 811, -4.6, 0.72, 4.35, 1.25, 0.72, 0.95); // Hecke
       p.laub(0.7, 0x33572b, 0x6b9a4a, 823, 4.75, 0.6, 4.2, 1.15, 0.7, 0.9);
-      return p.list;
+      // Innenraum EG: große Gaststube mit langer Tafel und Kamin
+      deckenbalken(p, 0, 0, 9, 7.6, 3.38);
+      kamin(p, 4.02, -1.8, -Math.PI / 2);
+      tisch(p, 0.9, 0.1, 0, 3.2, 1.1);
+      bank(p, 0.9, 1.05, 0, 3.0);
+      bank(p, 0.9, -0.85, 0, 3.0);
+      kerze(p, 0.1, 0.81, 0.1); kerze(p, 1.7, 0.81, 0.1);
+      theke(p, -2.7, -3.05, 0, 3.4);
+      regal(p, 1.6, -3.42, 0, 2.6);
+      bett(p, -3.85, 1.15, Math.PI / 2, 0x7a4a3a);
+      fassInnen(p, 3.85, 2.85); fassInnen(p, 3.0, 3.05);
+      teppich(p, -0.6, 2.2, 0, 2.6, 1.7, 0x5c4a6e);
+      return ende(p, 'haus-fachwerk-gross');
     },
   },
   'haus-stein': {
     name: 'Steinhaus', category: 'Gebäude', footprint: 4.7, height: 9.1,
+    enterable: true, raum: { w: 8, d: 6.8 }, interiorLight: [2.4, 1.1, -2.35],
     build() {
       const p = new TreeParts();
-      p.box(8.5, 0.6, 7.3, 'stone', 0x7e7a72, 0, 0.3, 0);
-      p.box(8, 4.9, 6.8, 'stone', 0xb0a894, 0, 3.0, 0);                // Bruchsteinwände
+      schale(p, {
+        w: 8, d: 6.8, wandTop: 5.45, mat: 'stone', hex: 0xb0a894, t: 0.42,
+        tuer: { at: -1.9, w: 1.35, h: 2.6 },
+        fensterVorn: [{ at: 1.4, y: 2.3 }, { at: 3.1, y: 2.3 },
+                      { at: -1.9, y: 4.55, w: 0.6, h: 0.8 },
+                      { at: 1.4, y: 4.55, w: 0.6, h: 0.8 },
+                      { at: 3.1, y: 4.55, w: 0.6, h: 0.8 }],
+        fensterHinten: [{ at: -2.2, y: 2.6 }, { at: 2.2, y: 2.6 }],
+        fensterLinks: [{ at: 0.8, y: 3.4, w: 0.6, h: 0.8 }],
+        fensterRechts: [{ at: 0, y: 2.6 }],
+        sockel: { h: 0.6, mat: 'stone', hex: 0x7e7a72 },
+        boden: { mat: 'planks', hex: 0x8a6c48 },
+      });
       p.box(8.35, 0.34, 7.15, 'stone', 0x8f8a82, 0, 5.55, 0);          // Traufgesims
       // Eckquader (heller, abwechselnd)
       for (const sx of [-1, 1]) for (const sz of [-1, 1])
@@ -1438,13 +2144,10 @@ export const CATALOG: Record<string, CatalogEntry> = {
       p.box(0.3, 0.24, 8.2, 'stone', 0x6e6a62, 0, 8.66, 0);
       gaube(p, 1, 6.55, 0, 0x4e5a68);
       schornstein(p, -2.0, 8.0, -1.6);
-      // Rundbogen-Portal: Steinrahmen + Bogen + Tür
-      p.box(1.9, 2.9, 0.35, 'stone', 0x99938a, -1.9, 1.45, 3.45);
-      p.cyl(0.95, 0.95, 0.36, 'stone', 0x99938a, -1.9, 2.9, 3.45, 14, { rx: Math.PI / 2 });
-      p.box(1.25, 2.5, 0.2, 'planks', 0x4c3520, -1.9, 1.25, 3.56);
-      p.cyl(0.62, 0.62, 0.2, 'planks', 0x4c3520, -1.9, 2.5, 3.56, 12, { rx: Math.PI / 2 });
-      for (const y of [0.75, 1.75]) p.box(1.25, 0.14, 0.24, 'plain', 0x2e2a26, -1.9, y, 3.6);
-      stein(p, 0.11, 'plain', 0xc9a227, -1.45, 1.35, 3.72, 1, 1, 0.6, 0, 7); // Ringgriff
+      // Rundbogen-Portal: Steinbogen über der offenen Tür
+      p.add(new THREE.TorusGeometry(0.82, 0.19, 8, 16, Math.PI), 'stone', 0x99938a,
+            -1.9, 2.62, 3.42);
+      tuerOffen(p, -1.9, 3.4, 0, 1.35, 2.6, -1, 0x4c3520);
       p.box(2.2, 0.18, 1.1, 'stone', 0xa39d94, -1.9, 0.09, 4.15);
       wandLaterne(p, -0.55, 2.6, 3.62);
       fensterLaeden(p, 1.4, 2.3, 3.42, 0, 0x5c6650); fensterLaeden(p, 3.1, 2.3, 3.42, 0, 0x5c6650);
@@ -1461,22 +2164,66 @@ export const CATALOG: Record<string, CatalogEntry> = {
       for (let i = 0; i < 3; i++)
         p.box(1.25, 0.1, 0.85, 'cobble', 0x9b978f, -1.9 + (i % 2) * 0.14 - 0.07, 0.05, 5.05 + i * 0.95);
       holzStapel(p, -4.55, -1.6, Math.PI / 2);
-      return p.list;
+      // Innenraum: hoher Raum mit Galerie hinten, Kamin, Tisch, Bett
+      deckenbalken(p, 0, 0.9, 8, 4.6, 3.55);
+      p.box(7.2, 0.14, 1.7, 'planks', 0x8a6844, 0, 3.62, -2.45, { innen: true }); // Galerie
+      for (const x of [-3.2, -1.1, 1.1, 3.2])
+        p.box(0.16, 3.62, 0.16, 'planks', HOLZ_DUNKEL, x, 1.81, -1.68, { innen: true });
+      leiter(p, -3.35, -1.25, Math.PI, 3.6);
+      kamin(p, 2.4, -2.85, 0);
+      teppich(p, 0.1, -0.3, 0, 3.0, 2.2, 0x6e3a34);
+      tisch(p, 0.1, -0.55, 0, 1.9, 1.0);
+      stuhl(p, -0.45, 0.35, Math.PI); stuhl(p, 0.65, 0.35, Math.PI);
+      stuhl(p, 0.1, -1.4, 0);
+      kerze(p, 0.1, 0.81, -0.55);
+      bett(p, -2.95, -1.95, 0, 0x3f5e78);
+      regal(p, -3.62, 1.05, Math.PI / 2, 1.8);
+      truhe(p, 3.45, 2.35, 0.1);
+      fassInnen(p, 3.5, -0.4);
+      return ende(p, 'haus-stein');
     },
   },
   'haus-holzhuette': {
     name: 'Blockhütte', category: 'Gebäude', footprint: 3.7, height: 6.1,
+    enterable: true, raum: { w: 5.8, d: 4.8 }, interiorLight: [2.05, 1.1, 0.9],
     build() {
       const p = new TreeParts();
-      p.box(6.3, 0.45, 5.3, 'stone', 0x87827a, 0, 0.23, 0);
-      p.box(5.8, 2.9, 4.8, 'planks', 0x8a6844, 0, 1.9, 0);              // Kern
-      // Blockbohlen-Kurse (vorn/hinten/Seiten, abwechselnde Brauntöne)
+      schale(p, {
+        w: 5.8, d: 4.8, wandTop: 3.35, mat: 'planks', hex: 0x8a6844,
+        tuer: { at: -1.35, w: 1.15, h: 2.15 },
+        fensterVorn: [{ at: 1.45, y: 2.05, w: 0.65, h: 0.8 }],
+        fensterHinten: [{ at: -1.4, y: 2.05, w: 0.6, h: 0.75 }],
+        fensterLinks: [{ at: 0.4, y: 2.05, w: 0.6, h: 0.75 }],
+        fensterRechts: [{ at: -0.6, y: 2.05, w: 0.6, h: 0.75 }],
+        sockel: { h: 0.45, mat: 'stone', hex: 0x87827a },
+        boden: { mat: 'planks', hex: 0x9a7a54 },
+      });
+      // Blockbohlen-Kurse außen, an Tür/Fenstern ausgespart
+      const kurs = (y: number, hex: number, z: number, loecher: [number, number][]) => {
+        let cursor = -3.07;
+        for (const [a, b] of loecher) {
+          if (a > cursor) p.box(a - cursor, 0.34, 0.18, 'planks', hex, (cursor + a) / 2, y, z);
+          cursor = Math.max(cursor, b);
+        }
+        if (cursor < 3.07) p.box(3.07 - cursor, 0.34, 0.18, 'planks', hex, (cursor + 3.07) / 2, y, z);
+      };
+      const kursSeite = (y: number, hex: number, x: number, loecher: [number, number][]) => {
+        let cursor = -2.57;
+        for (const [a, b] of loecher) {
+          if (a > cursor) p.box(0.18, 0.34, a - cursor, 'planks', hex, x, y, (cursor + a) / 2);
+          cursor = Math.max(cursor, b);
+        }
+        if (cursor < 2.57) p.box(0.18, 0.34, 2.57 - cursor, 'planks', hex, x, y, (cursor + 2.57) / 2);
+      };
       for (let i = 0; i < 7; i++) {
         const y = 0.68 + i * 0.42, hex = i % 2 ? 0x96754e : 0x7d5c3d;
-        p.box(6.15, 0.34, 0.18, 'planks', hex, 0, y, 2.44);
-        p.box(6.15, 0.34, 0.18, 'planks', hex, 0, y, -2.44);
-        p.box(0.18, 0.34, 5.15, 'planks', hex, 2.94, y, 0);
-        p.box(0.18, 0.34, 5.15, 'planks', hex, -2.94, y, 0);
+        const vorn: [number, number][] = [];
+        if (y < 2.35) vorn.push([-2.05, -0.65]);                        // Tür
+        if (y > 1.45 && y < 2.65) vorn.push([0.95, 1.95]);             // Fenster
+        kurs(y, hex, 2.44, vorn);
+        kurs(y, hex, -2.44, y > 1.45 && y < 2.65 ? [[-1.9, -0.9]] : []);
+        kursSeite(y, hex, 2.94, y > 1.45 && y < 2.65 ? [[-1.1, -0.1]] : []);
+        kursSeite(y, hex, -2.94, y > 1.45 && y < 2.65 ? [[-0.1, 0.9]] : []);
       }
       p.prism(5.8, 1.55, 4.8, 'planks', 0x8a6844, 0, 3.35, 0);          // Giebel
       p.prism(7.1, 1.95, 6.2, 'thatch', 0xbfa15c, 0, 3.5, 0);           // Strohdach
@@ -1484,38 +2231,69 @@ export const CATALOG: Record<string, CatalogEntry> = {
       stein(p, 0.75, 'moss', 0x6d8a4a, 2.45, 4.28, 1.4, 1.25, 0.3, 1.05, 0.4, 53); // Moos im Stroh
       schornstein(p, 1.7, 4.85, -1.1);
       // Veranda vorn
-      p.box(5.6, 0.18, 1.7, 'planks', HOLZ, 0, 0.42, 3.35);
-      for (const sx of [-1, 1]) p.box(0.2, 2.35, 0.2, 'planks', HOLZ_DUNKEL, sx * 2.6, 1.62, 4.05);
+      p.box(5.6, 0.18, 1.7, 'planks', HOLZ, 0, 0.05, 3.35);
+      for (const sx of [-1, 1]) {
+        p.box(0.2, 2.35, 0.2, 'planks', HOLZ_DUNKEL, sx * 2.6, 1.62, 4.05);
+        p.colliders.push({ x: sx * 2.6, z: 4.05, r: 0.16 });
+        p.box(0.14, 0.75, 1.55, 'planks', HOLZ_DUNKEL, sx * 2.72, 0.58, 3.35);
+        p.colliders.push({ x: sx * 2.72, z: 3.35, w: 0.16, d: 1.55 });
+      }
       p.box(6.1, 0.13, 2.1, 'thatch', 0xa9873f, 0, 2.98, 3.45, { rx: 0.26 });
-      for (const sx of [-1, 1]) p.box(0.14, 0.75, 1.55, 'planks', HOLZ_DUNKEL, sx * 2.72, 0.95, 3.35);
-      tuer(p, -1.35, 2.56, 0, 1.0, 2.05);
+      tuerOffen(p, -1.35, 2.4, 0, 1.15, 2.15);
       fenster(p, 1.45, 2.05, 2.56, 0, 0.65, 0.8);
       blumenkasten(p, 1.45, 1.42, 2.62);
       fenster(p, 3.06, 2.05, -0.6, Math.PI / 2, 0.6, 0.75);
       fenster(p, -1.4, 2.05, -2.56, Math.PI, 0.6, 0.75);
+      fenster(p, -3.06, 2.05, 0.4, -Math.PI / 2, 0.6, 0.75);
       wandLaterne(p, -0.35, 2.35, 2.72);
       // Hackklotz mit Axt + Holzstapel + Bank auf der Veranda
       p.cyl(0.42, 0.48, 0.62, 'planks', 0x6e5138, 3.55, 0.31, 2.9, 10);
       p.box(0.08, 0.95, 0.08, 'planks', HOLZ, 3.62, 1.0, 2.9, { rz: -0.5 });
       p.box(0.3, 0.24, 0.07, 'plain', 0x4a4e55, 3.42, 0.72, 2.9, { rz: -0.5 });
       holzStapel(p, -3.55, 0.6, Math.PI / 2);
-      p.box(1.7, 0.12, 0.45, 'planks', HOLZ, 1.9, 0.82, 3.75);
-      p.box(1.7, 0.5, 0.1, 'planks', HOLZ, 1.9, 1.2, 3.98, { rx: -0.14 });
-      return p.list;
+      p.box(1.7, 0.12, 0.45, 'planks', HOLZ, 1.9, 0.5, 3.75);
+      p.box(1.7, 0.5, 0.1, 'planks', HOLZ, 1.9, 0.88, 3.98, { rx: -0.14 });
+      p.colliders.push({ x: 1.9, z: 3.8, w: 1.7, d: 0.55 });
+      // Innenraum: Bett, Tisch, Kamin, Regal, Holzvorrat
+      deckenbalken(p, 0, 0, 5.8, 4.8, 3.18);
+      bett(p, -1.85, -1.15, 0, 0x6e4a3a);
+      tisch(p, 0.95, -1.15, 0, 1.5, 0.9);
+      stuhl(p, 0.95, -0.35, Math.PI);
+      kerze(p, 0.95, 0.81, -1.15);
+      kamin(p, 2.48, 0.9, -Math.PI / 2);
+      regal(p, 0.35, -2.02, 0, 1.5);
+      truhe(p, -2.25, 1.55, 0.1);
+      teppich(p, 0.2, 0.55, 0, 2.4, 1.6, 0x7a5a34);
+      return ende(p, 'haus-holzhuette');
     },
   },
   'haus-kaputt': {
     name: 'Zerstörtes Haus', category: 'Gebäude', footprint: 4.3, height: 6.9,
+    enterable: true, raum: { w: 7.5, d: 6.4 },
     build() {
       const p = new TreeParts();
-      p.box(7.6, 0.5, 6.6, 'stone', 0x7a766e, 0, 0.25, 0);
-      // Wände als Segmente: Loch in der Front rechts, Rückwand halb eingestürzt
-      p.box(4.7, 3.1, 0.42, 'plaster', 0xd8c8a8, -1.4, 2.05, 3.0);
+      // Sockel als Streifen mit Lücke an der Tür, Bodenplatte innen
+      p.box(2.2, 0.5, 0.42, 'stone', 0x7a766e, -2.9, 0.25, 3.1);
+      p.box(5.4, 0.5, 0.42, 'stone', 0x7a766e, 1.3, 0.25, 3.1);
+      p.box(7.6, 0.5, 0.42, 'stone', 0x7a766e, 0, 0.25, -3.1);
+      p.box(0.42, 0.5, 6.6, 'stone', 0x7a766e, -3.65, 0.25, 0);
+      p.box(0.42, 0.5, 6.6, 'stone', 0x7a766e, 3.65, 0.25, 0);
+      p.box(7.0, 0.14, 5.9, 'planks', 0x7a6a52, 0, 0.03, 0);
+      // Wände als Segmente: Türöffnung links, Loch in der Front rechts,
+      // Rückwand halb eingestürzt. Collider exakt auf den Segmenten.
+      p.box(0.85, 3.1, 0.42, 'plaster', 0xd8c8a8, -3.32, 2.05, 3.0);
+      p.box(2.7, 3.1, 0.42, 'plaster', 0xd8c8a8, -0.4, 2.05, 3.0);
+      p.box(1.15, 1.0, 0.42, 'plaster', 0xd8c8a8, -2.35, 3.1, 3.0);    // Sturz über Tür
       p.box(2.3, 1.45, 0.42, 'plaster', 0xc9b691, 2.55, 1.22, 3.0);
       p.box(0.42, 3.1, 6.2, 'plaster', 0xd0bf9e, -3.55, 2.05, 0);
       p.box(0.42, 2.2, 6.2, 'plaster', 0xc4b28e, 3.55, 1.6, 0, { rz: 0.035 });
       p.box(4.4, 2.4, 0.42, 'plaster', 0xcdbb98, -1.5, 1.7, -3.0);
       p.box(2.4, 1.1, 0.42, 'plaster', 0xbfab84, 2.4, 1.05, -3.0, { rz: -0.05 });
+      p.colliders.push(
+        { x: -3.32, z: 3.0, w: 0.85, d: 0.42 }, { x: -0.4, z: 3.0, w: 2.7, d: 0.42 },
+        { x: 2.55, z: 3.0, w: 2.3, d: 0.42 },
+        { x: -3.55, z: 0, w: 0.42, d: 6.2 }, { x: 3.55, z: 0, w: 0.42, d: 6.2 },
+        { x: -1.5, z: -3.0, w: 4.4, d: 0.42 }, { x: 2.4, z: -3.0, w: 2.4, d: 0.42 });
       // Fachwerk-Reste, teils verkohlt und schief
       for (const x of [-3.5, -1.4, 0.75])
         p.box(0.24, 3.15, 0.16, 'planks', HOLZ_DUNKEL, x, 2.05, 3.24);
@@ -1537,9 +2315,8 @@ export const CATALOG: Record<string, CatalogEntry> = {
       // Schornstein-Stumpf + umgestürzte Teile
       p.box(0.7, 1.5, 0.7, 'brick', 0x9c7a64, -1.7, 5.9, -1.5, { rz: 0.07 });
       p.box(0.8, 0.55, 0.8, 'brick', 0x8f6f5a, 2.9, 0.32, 4.3, { ry: 0.6, rz: 0.2 });
-      // Tür hängt schief, Fenster dunkel/zerbrochen
-      p.box(1.25, 2.35, 0.16, 'stone', 0x8f8a82, -2.35, 1.45, 3.24);
-      p.box(1.0, 2.1, 0.14, 'planks', 0x4c3520, -1.95, 1.28, 3.42, { ry: -0.55, rz: 0.09 });
+      // Tür hängt schief offen, Fenster dunkel/zerbrochen
+      p.box(1.0, 2.1, 0.14, 'planks', 0x4c3520, -3.15, 1.28, 3.55, { ry: -1.15, rz: 0.09 });
       fensterDunkel(p, 0.05, 2.35, 3.24);
       bretter(p, 0.05, 2.35, 3.24, 0, 0.95, 2);
       fensterDunkel(p, -3.79, 2.35, -0.8, -Math.PI / 2, 0.6, 0.8);
@@ -1552,15 +2329,28 @@ export const CATALOG: Record<string, CatalogEntry> = {
       moosFleck(p, -3.3, 1.1, 3.24, 0.8, 0, 71);
       p.cyl(0.95, 1.05, 0.06, 'plain', 0x33424c, 2.6, 0.06, 5.3, 12);   // Pfütze
       p.laub(0.6, 0x33572b, 0x5f8c42, 841, 3.95, 0.5, 2.9, 1.1, 0.7, 1);
-      return p.list;
+      // Innenraum: umgestürzter Tisch, kaputtes Bett, Truhe, Schutt
+      p.box(1.7, 0.09, 0.95, 'planks', 0x7a6a52, -0.6, 0.42, -0.6, { ry: 0.4, rz: 0.22, innen: true });
+      p.box(0.09, 0.75, 0.09, 'planks', HOLZ_DUNKEL, -1.25, 0.45, -0.95, { rz: 0.5, innen: true });
+      p.colliders.push({ x: -0.6, z: -0.6, w: 1.7, d: 0.95, ry: 0.4 });
+      bett(p, -2.55, -1.95, 0.12, 0x5a5248);
+      truhe(p, 2.9, -2.35, -0.3);
+      kisteInnen(p, 2.95, 1.9, 0.5, 0.66);
+      p.box(0.9, 0.5, 0.7, 'plain', 0x8d8a84, 1.15, 0.32, 1.35, { ry: 0.7, innen: true });
+      p.colliders.push({ x: 1.15, z: 1.35, r: 0.55 });
+      return ende(p, 'haus-kaputt');
     },
   },
   'haus-verlassen': {
     name: 'Verlassenes Haus', category: 'Gebäude', footprint: 4.0, height: 6.4,
     build() {
       const p = new TreeParts();
-      p.box(7.3, 0.5, 6.3, 'moss', 0x8d9682, 0, 0.25, 0);
-      p.box(6.9, 3.0, 5.9, 'plaster', 0xcac0aa, 0, 2.0, 0);            // verwitterter Putz
+      // Bewusst NICHT betretbar: Tür und Fenster sind vernagelt (Geschichte).
+      // Trotzdem echte Wand-Kollision statt Voll-Kreis.
+      schale(p, {
+        w: 6.9, d: 5.9, wandTop: 3.5, mat: 'plaster', hex: 0xcac0aa,
+        sockel: { h: 0.5, mat: 'moss', hex: 0x8d9682 }, boden: null,
+      });
       fachwerkBalken(p, 6.9, 3.0, 5.9);
       // Durchhängendes Dach, leicht gekippt, Moos + fehlende Ziegel
       p.prism(8.1, 2.5, 7.1, 'roof', 0x8a5a44, 0, 3.5, 0, { rz: 0.028 });
@@ -1595,15 +2385,18 @@ export const CATALOG: Record<string, CatalogEntry> = {
       p.box(0.14, 1.5, 0.14, 'planks', 0x6e5c46, 2.9, 0.55, 4.9, { rz: 0.42 });
       p.box(1.05, 0.42, 0.07, 'planks', 0x9a8a6e, 3.25, 1.12, 4.9, { rz: 0.42, ry: -0.2 });
       schutt(p, -3.6, -2.4, 5, 1.1, 101, 'moss', 0x8d9682);
-      return p.list;
+      return ende(p, 'haus-verlassen');
     },
   },
   'ruine-turm': {
     name: 'Turmruine', category: 'Ruinen', footprint: 3.0, height: 8.8,
+    enterable: true, raum: { r: 2.62 }, interiorLight: [0.35, 0.9, -0.5],
     build() {
       const p = new TreeParts();
-      p.cyl(2.85, 3.25, 0.8, 'moss', 0x8d9682, 0, 0.4, 0, 14);         // Sockel
-      p.cyl(2.35, 2.8, 6.6, 'moss', 0x9aa48e, 0, 4.1, 0, 14);          // Schaft
+      ringWand(p, 3.05, 0, 0.8, 'moss', 0x8d9682, 1.5, 0.8, 14);       // Sockel-Ring
+      ringWand(p, 2.62, 0.8, 3.3, 'moss', 0x9aa48e, 1.15, 2.35, 14);   // Schaft unten, Türlücke
+      bodenScheibe(p, 2.45, 'plain', 0x7e7a72);
+      p.cyl(2.35, 2.55, 4.1, 'moss', 0x9aa48e, 0, 5.35, 0, 14);        // Schaft oben
       p.cyl(2.62, 2.45, 0.5, 'moss', 0x848e7a, 0, 3.4, 0, 14);         // Gesimsband
       p.cyl(1.95, 1.95, 0.25, 'plain', 0x24221e, 0, 7.25, 0, 14);      // dunkles Inneres oben
       // Abgebrochene Krone: ungleiche Zinnen-/Mauerreste
@@ -1614,10 +2407,8 @@ export const CATALOG: Record<string, CatalogEntry> = {
               Math.sin(a) * 2.28, 7.35 + h / 2, Math.cos(a) * 2.28,
               { ry: a, rz: (i % 3 - 1) * 0.05 });
       }
-      // Türöffnung dunkel + Sturz, Fensterlöcher
-      p.box(1.35, 2.6, 0.3, 'moss', 0x848e7a, 0, 1.55, 2.72);
-      p.box(1.0, 2.35, 0.34, 'plain', 0x1c1a16, 0, 1.42, 2.74);
-      p.box(1.6, 0.4, 0.45, 'moss', 0x99a18e, 0, 2.95, 2.72, { rz: 0.04 });
+      // Türöffnung offen mit Sturz, Fensterlöcher dunkel
+      p.box(1.6, 0.4, 0.45, 'moss', 0x99a18e, 0, 2.62, 2.62, { rz: 0.04 });
       fensterDunkel(p, 0, 5.1, 2.48, 0, 0.55, 1.05, 0x6e7763);
       fensterDunkel(p, 2.48, 6.1, 0.3, Math.PI / 2, 0.5, 0.9, 0x6e7763);
       fensterDunkel(p, -2.55, 4.2, -0.5, -Math.PI / 2, 0.5, 0.9, 0x6e7763);
@@ -1631,7 +2422,16 @@ export const CATALOG: Record<string, CatalogEntry> = {
       stein(p, 0.85, 'moss', 0x99a18e, 3.35, 0.5, -0.6, 1.2, 0.75, 0.95, 0.7, 127);
       stein(p, 0.62, 'moss', 0x8d9682, -3.2, 0.38, 1.1, 1.1, 0.7, 1, 2.1, 131);
       p.laub(0.7, 0x33572b, 0x63904a, 871, -2.95, 0.55, 2.35, 1.2, 0.7, 1);
-      return p.list;
+      // Innenraum: Truhe, kaputter Tisch, Kerze, Schutt
+      truhe(p, 1.25, -1.25, -0.4);
+      p.box(1.35, 0.09, 0.8, 'planks', 0x7a6a52, -1.15, 0.5, -0.85,
+            { ry: -0.35, rz: -0.18, innen: true });
+      p.colliders.push({ x: -1.15, z: -0.85, w: 1.35, d: 0.8, ry: -0.35 });
+      p.box(0.55, 0.42, 0.55, 'plain', 0x8d8a84, 0.35, 0.32, -0.5, { ry: 0.5, innen: true });
+      kerze(p, 0.35, 0.53, -0.5);
+      p.colliders.push({ x: 0.35, z: -0.5, r: 0.42 });
+      kisteInnen(p, -1.7, 1.15, 0.4, 0.6);
+      return ende(p, 'ruine-turm');
     },
   },
   'ruine-tempel': {
@@ -1721,15 +2521,26 @@ export const CATALOG: Record<string, CatalogEntry> = {
       p.laub(0.8, 0x2c4d26, 0x527a3e, 881, -2.6, 0.62, -1.9, 1.35, 0.72, 0.95);
       moosFleck(p, 1.95, 2.3, 1.42, 0.7, 0, 157);
       schutt(p, 2.5, 2.9, 5, 0.9, 163, 'moss', 0x8d9682);
-      return p.list;
+      // Gruft bleibt verschlossen (Eisentor), Kollision als Box statt Kreis
+      p.colliders.push({ x: 0, z: -0.25, w: 3.9, d: 3.3 });
+      for (const sx of [-1, 1]) p.colliders.push({ x: sx * 2.95, z: 1.35, r: 0.52 });
+      return ende(p, 'friedhof-grabmal');
     },
   },
   'friedhof-kapelle': {
     name: 'Friedhofskapelle', category: 'Gebäude', footprint: 3.5, height: 11.1,
+    enterable: true, raum: { w: 5.6, d: 7.6 }, interiorLight: [0, 1.6, -2.6],
     build() {
       const p = new TreeParts();
-      p.box(6.1, 0.5, 8.1, 'moss', 0x848e7a, 0, 0.25, 0);
-      p.box(5.6, 3.9, 7.6, 'stone', 0xaaa294, 0, 2.45, 0);              // Schiff
+      schale(p, {
+        w: 5.6, d: 7.6, wandTop: 4.4, mat: 'stone', hex: 0xaaa294, t: 0.4,
+        tuer: { at: 0, w: 1.45, h: 2.7 },
+        fensterHinten: [{ at: 0, y: 3.1, w: 1.0, h: 2.2 }],
+        fensterLinks: [-2.4, 0.2, 2.6].map((at) => ({ at, y: 2.9, w: 0.7, h: 1.9 })),
+        fensterRechts: [-2.4, 0.2, 2.6].map((at) => ({ at, y: 2.9, w: 0.7, h: 1.9 })),
+        sockel: { h: 0.5, mat: 'moss', hex: 0x848e7a },
+        boden: { mat: 'plain', hex: 0x8d8880 },
+      });
       p.prism(6.5, 2.7, 8.5, 'roof', 0x46525e, 0, 4.4, 0);
       // Glockentürmchen vorn auf dem First
       p.box(1.5, 1.9, 1.5, 'stone', 0x9a958a, 0, 7.35, 2.9);
@@ -1737,15 +2548,17 @@ export const CATALOG: Record<string, CatalogEntry> = {
       p.cone(1.35, 1.9, 'roof', 0x3c4854, 0, 9.25, 2.9, 4, { ry: Math.PI / 4 });
       p.box(0.1, 0.95, 0.1, 'plain', 0xc9a227, 0, 10.55, 2.9);
       p.box(0.55, 0.1, 0.1, 'plain', 0xc9a227, 0, 10.68, 2.9);
-      // Portal + Buntglas-Fenster (warm, mit farbigen Scheiben)
-      tuer(p, 0, 3.82, 0, 1.35, 2.6);
-      p.cyl(0.78, 0.78, 0.18, 'stone', 0x8f8a82, 0, 2.72, 3.84, 14, { rx: Math.PI / 2 });
+      // Portal offen + Buntglas-Fenster (farbig getönte Scheiben)
+      p.add(new THREE.TorusGeometry(0.85, 0.18, 8, 16, Math.PI), 'stone', 0x8f8a82,
+            0, 2.72, 3.84);
+      tuerDoppelOffen(p, 0, 3.8, 0, 1.45, 2.7, 0x4c3520);
       fenster(p, 0, 5.35, 4.28, 0, 0.8, 1.5);
-      p.box(0.34, 0.5, 0.12, 'plain', 0x7a3a4a, -0.2, 5.6, 4.34);
-      p.box(0.34, 0.5, 0.12, 'plain', 0x3a5a7a, 0.2, 5.05, 4.34);
+      p.box(0.34, 0.5, 0.05, 'glas', 0xc26a7a, -0.2, 5.6, 4.3);
+      p.box(0.34, 0.5, 0.05, 'glas', 0x6a8ac2, 0.2, 5.05, 4.3);
       for (const sx of [-1, 1]) for (const z of [-2.4, 0.2, 2.6]) {
         fenster(p, sx * 2.82, 2.9, z, sx * Math.PI / 2, 0.7, 1.9);
         p.box(0.55, 3.1, 0.85, 'stone', 0x99938a, sx * 2.95, 1.8, z - 1.3); // Strebepfeiler
+        p.colliders.push({ x: sx * 2.95, z: z - 1.3, w: 0.55, d: 0.85 });
       }
       fenster(p, 0, 3.1, -3.82, Math.PI, 1.0, 2.2);
       // Gräber + Eisenzaun-Stücke + Weg
@@ -1761,7 +2574,20 @@ export const CATALOG: Record<string, CatalogEntry> = {
       wandLaterne(p, 1.25, 2.5, 3.95);
       moosFleck(p, -2.82, 1.2, 3.1, 0.85, -Math.PI / 2, 167);
       p.laub(0.72, 0x2c4d26, 0x527a3e, 887, 3.3, 0.58, 3.6, 1.2, 0.72, 1);
-      return p.list;
+      // Innenraum: Bänke, Altar, Kerzen
+      deckenbalken(p, 0, 0, 5.6, 7.6, 4.2);
+      teppich(p, 0, -0.2, 0, 1.5, 6.4, 0x5c3a4a);
+      for (const z of [1.9, 0.3, -1.3]) {
+        kirchenbank(p, -1.5, z, 0, 1.9);
+        kirchenbank(p, 1.5, z, 0, 1.9);
+      }
+      altar(p, 0, -3.05, 0);
+      for (const sx of [-1, 1]) {
+        p.cyl(0.06, 0.14, 1.25, 'plain', 0x3c4046, sx * 1.55, 0.73, -2.45, 8, { innen: true });
+        kerze(p, sx * 1.55, 1.36, -2.45);
+        p.colliders.push({ x: sx * 1.55, z: -2.45, r: 0.18 });
+      }
+      return ende(p, 'friedhof-kapelle');
     },
   },
   teleporter: {
@@ -1954,7 +2780,10 @@ export const CATALOG: Record<string, CatalogEntry> = {
       p.cyl(0.44, 0.48, 1.0, 'planks', 0x8a6844, 3.55, 0.5, 1.5, 11);
       stein(p, 0.55, 'plain', 0xb8a888, 3.5, 0.4, 0.35, 0.95, 0.8, 0.95, 0.5, 283);
       stein(p, 0.48, 'plain', 0xa89a78, -3.6, 0.36, 1.7, 0.95, 0.78, 0.95, 1.2, 293);
-      return p.list;
+      p.colliders.push(
+        { x: 0, z: 1.15, w: 5.6, d: 1.5 }, { x: -2.55, z: -0.35, w: 1.5, d: 3.4 },
+        { x: 0, z: -1.75, w: 5.4, d: 0.85 }, { x: 3.55, z: 1.5, r: 0.5 });
+      return ende(p, 'marktstand-gross');
     },
   },
   'brunnen-gross': {
@@ -2072,7 +2901,12 @@ export const CATALOG: Record<string, CatalogEntry> = {
         p.box(1.15, 0.09, 0.8, 'cobble', 0x9b978f, (i % 2) * 0.14 - 0.07, 0.045, 0.75 + i * 0.9);
       p.cyl(0.3, 0.24, 0.55, 'plain', 0xa8684a, -1.65, 0.28, 0.75, 10); // Blumentopf
       p.laub(0.42, 0x3a6130, 0x77a652, 929, -1.65, 0.72, 0.75, 1, 0.75, 1);
-      return p.list;
+      // Zaunsegmente + Pfosten + halb offenes Tor; Durchgang daneben frei
+      p.colliders.push(
+        { x: -2.5, z: 0, w: 3.0, d: 0.22 }, { x: 2.5, z: 0, w: 3.0, d: 0.22 },
+        { x: -1.05, z: 0, r: 0.17 }, { x: 1.05, z: 0, r: 0.17 },
+        { x: tx(0.95), z: tz(0.95), w: 1.9, d: 0.14, ry: torRy });
+      return ende(p, 'garten-zaun-tor');
     },
   },
   heuschober: {
@@ -2106,11 +2940,19 @@ export const CATALOG: Record<string, CatalogEntry> = {
   },
   wassermuehle: {
     name: 'Wassermühle', category: 'Gebäude', footprint: 5.1, height: 9.5,
+    enterable: true, raum: { cx: -0.6, w: 6.6, d: 5.6 }, interiorLight: [-3.15, 1.1, -0.8],
     build() {
       const p = new TreeParts();
-      p.box(7.1, 0.55, 6.1, 'stone', 0x87827a, -0.6, 0.28, 0);
-      p.box(6.6, 3.4, 5.6, 'stone', 0xa8a08e, -0.6, 2.25, 0);          // EG Stein
-      p.box(6.9, 0.3, 5.9, 'planks', HOLZ_DUNKEL, -0.6, 4.08, 0);
+      schale(p, {
+        w: 6.6, d: 5.6, cx: -0.6, wandTop: 3.95, mat: 'stone', hex: 0xa8a08e, t: 0.4,
+        tuer: { at: -1.7, w: 1.3, h: 2.4 },
+        fensterVorn: [{ at: 1.3, y: 2.6 }],
+        fensterHinten: [{ at: 0, y: 2.6 }, { at: 2.0, y: 2.6 }],
+        fensterLinks: [{ at: 0, y: 3.4 }],
+        sockel: { h: 0.55, mat: 'stone', hex: 0x87827a },
+        boden: { mat: 'plain', hex: 0x8d8880 },
+      });
+      p.box(6.9, 0.3, 5.9, 'planks', HOLZ_DUNKEL, -0.6, 4.08, 0);      // Decke EG
       p.box(6.4, 2.3, 5.4, 'plaster', 0xe6d9bd, -0.6, 5.38, 0);        // OG Putz/Fachwerk
       for (const x of [-3.6, -0.6, 2.4]) {
         p.box(0.24, 2.3, 0.16, 'planks', HOLZ_DUNKEL, x, 5.38, 2.74);
@@ -2120,10 +2962,11 @@ export const CATALOG: Record<string, CatalogEntry> = {
       p.prism(7.6, 2.6, 6.7, 'roof', 0x7e5a44, -0.6, 6.53, 0);         // Dach (First Z)
       p.box(0.3, 0.24, 6.8, 'planks', HOLZ_DUNKEL, -0.6, 9.16, 0);
       schornstein(p, -2.2, 8.35, -1.5);
-      tuer(p, -2.3, 2.82, 0, 1.2, 2.3);
+      tuerOffen(p, -2.3, 2.8, 0, 1.3, 2.4);
       fensterLaeden(p, 0.7, 2.6, 2.82); fenster(p, -2.3, 5.55, 2.74, 0, 0.65, 0.85);
       fenster(p, 0.9, 5.55, 2.74, 0, 0.65, 0.85);
       fenster(p, -0.6, 7.55, 3.38, 0, 0.55, 0.72);
+      fenster(p, -0.6, 2.6, -2.82, Math.PI); fenster(p, 1.4, 2.6, -2.82, Math.PI);
       fenster(p, -3.92, 3.4, 0, -Math.PI / 2);
       wandLaterne(p, -1.15, 2.7, 2.98);
       // Mühlrad an der +X-Seite (zwei Kränze, Speichen, Schaufeln)
@@ -2163,7 +3006,20 @@ export const CATALOG: Record<string, CatalogEntry> = {
       stein(p, 0.46, 'plain', 0xb8a888, -2.75, 0.38, 3.35, 0.95, 0.8, 0.95, 1.1, 359);
       p.cyl(0.42, 0.46, 0.95, 'planks', 0x8a6844, 1.85, 0.48, 3.2, 11);
       moosFleck(p, 2.72, 1.15, 1.9, 0.8, Math.PI / 2, 367);
-      return p.list;
+      // Mühlgraben + Radgerüst blockieren (nicht durchs Wasser laufen)
+      p.colliders.push({ x: 3.7, z: 0, w: 2.3, d: 8.6 });
+      // Innenraum: Mühlstein, Säcke, Tisch, Herd, Regal
+      deckenbalken(p, -0.6, 0, 6.6, 5.6, 3.78);
+      muhlstein(p, 0.85, -1.15, 0.15);
+      saecke(p, -3.15, -2.0);
+      tisch(p, -2.2, -0.1, 0, 1.5, 0.9);
+      stuhl(p, -1.3, -0.1, -Math.PI / 2);
+      kerze(p, -2.2, 0.81, -0.1);
+      kamin(p, -3.55, -0.8, Math.PI / 2);
+      regal(p, -0.7, -2.42, 0, 2.0);
+      fassInnen(p, 1.95, 1.95); fassInnen(p, 1.15, 2.15);
+      truhe(p, 1.9, 0.55, -Math.PI / 2);
+      return ende(p, 'wassermuehle');
     },
   },
   steinbruecke: {
@@ -2378,6 +3234,21 @@ export function buildGeometry(type: string): CatalogPart[] {
   }
   return parts;
 }
+
+/**
+ * Collider-Specs eines Typs (lokal) oder null, wenn der Typ nur seinen
+ * footprint-Kreis hat. Baut die Geometrie einmalig (Cache), weil build()
+ * die Specs als Nebenprodukt einsammelt (siehe ende()).
+ */
+export function collidersForType(type: string): ColliderSpec[] | null {
+  const entry = CATALOG[type];
+  if (!entry) return null;
+  if (entry.colliders === undefined) buildGeometry(type);
+  return entry.colliders && entry.colliders.length > 0 ? entry.colliders : null;
+}
+
+/** Alle betretbaren Typen (offene Tür + Innenraum). */
+export const ENTERABLE_TYPES = CATALOG_TYPES.filter((t) => CATALOG[t].enterable);
 
 /** Textur-Sets, die eine Menge von Katalog-Typen tatsächlich braucht. */
 export function textureSetsForTypes(types: Iterable<string>): string[] {

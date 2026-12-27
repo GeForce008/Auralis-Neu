@@ -19,6 +19,7 @@
 
 import * as THREE from 'three';
 import type { WetterArt } from './wetter';
+import type { MusikRegion } from './sound';
 
 const POLLEN = 600;
 const BLAETTER = 260;
@@ -27,6 +28,7 @@ const RAUCH_PRO_QUELLE = 42;
 const GLUEHWUERMCHEN = 140;
 const TELEPORTER_MAX = 8;
 const TELEPORTER_PRO_PUNKT = 70;
+const FUNKEN = 240; // Treffer-/Heil-Funken, nur kurz sichtbar (1 Draw Call)
 
 // ---------------------------------------------------------------------------
 // Canvas-Sprites (keine Dateien)
@@ -233,6 +235,8 @@ export class EffektSystem {
   private scene: THREE.Scene;
   private aktiv = true;
   private zeit = 0;
+  /** Region für Partikel-Mischung (setRegion, Standard Stadt). */
+  private region: MusikRegion = 'stadt';
 
   private pollen: PartikelSystem;
   private pollenPhase: Float32Array;
@@ -247,6 +251,10 @@ export class EffektSystem {
   private teleporter: PartikelSystem;
   private teleporterPunkte: THREE.Vector3[] = [];
   private teleporterPhase: Float32Array;
+  private funken: PartikelSystem;
+  private funkenVel: Float32Array;
+  private funkenLeben: Float32Array; // Restlebenszeit je Partikel
+  private funkenNaechster = 0;
 
   private cTmp = new THREE.Color();
 
@@ -329,13 +337,74 @@ export class EffektSystem {
     }
     this.teleporter.geo.setDrawRange(0, 0);
     scene.add(this.teleporter.punkte);
+
+    // --- Treffer-Funken: Pool, wird per trefferFunken()/heilGlitzer()
+    // gefüllt und ist sonst unsichtbar (0 Draw Calls im Leerlauf). ---
+    this.funken = partikelSystem(FUNKEN, punkt, THREE.AdditiveBlending, 8, 18);
+    this.funkenVel = new Float32Array(FUNKEN * 3);
+    this.funkenLeben = new Float32Array(FUNKEN);
+    for (let i = 0; i < FUNKEN; i++) {
+      this.funken.pos[i * 3 + 1] = -100; // unter der Welt parken
+      this.funken.groesse[i] = 0.05 + Math.random() * 0.06;
+      this.funken.alpha[i] = 0;
+    }
+    scene.add(this.funken.punkte);
+  }
+
+  /**
+   * Region für die Partikel-Mischung setzen (main.ts: gleiche Region
+   * wie beim Sound, z. B. aus regionAusGebiet()). Wald = mehr Blätter/
+   * Pollen, Hafen = kaum Blätter, dafür Gischt-Pollen, Stadt = dezent,
+   * Nacht/Keller = Blätter aus. Ohne Aufruf gilt 'stadt'.
+   */
+  setRegion(region: MusikRegion): void {
+    this.region = region;
+  }
+
+  /**
+   * Funken-Ausbruch an einer Position (Kampf-Treffer, Blocken).
+   * farbe als Hex (Standard warmes Orange), anzahl 10–30 sinnvoll.
+   */
+  trefferFunken(pos: THREE.Vector3, farbe = 0xffb84d, anzahl = 18): void {
+    this.funkenAusbruch(pos, farbe, anzahl, 3.2, 0.55);
+  }
+
+  /** Aufsteigendes Glitzer (Heilung, Level-Up, Quest-Abgabe). */
+  heilGlitzer(pos: THREE.Vector3, farbe = 0x8fe8a8, anzahl = 26): void {
+    this.funkenAusbruch(pos, farbe, anzahl, 0.7, 1.15);
+  }
+
+  private funkenAusbruch(pos: THREE.Vector3, farbe: number, anzahl: number,
+    tempo: number, lebensdauer: number): void {
+    this.cTmp.setHex(farbe);
+    for (let n = 0; n < anzahl; n++) {
+      const i = this.funkenNaechster;
+      this.funkenNaechster = (this.funkenNaechster + 1) % FUNKEN;
+      const a = Math.random() * Math.PI * 2;
+      const hoch = Math.random() * 0.9 + 0.15;
+      const kraft = tempo * (0.45 + Math.random() * 0.75);
+      this.funken.pos[i * 3] = pos.x;
+      this.funken.pos[i * 3 + 1] = pos.y;
+      this.funken.pos[i * 3 + 2] = pos.z;
+      this.funkenVel[i * 3] = Math.cos(a) * kraft * (1 - hoch * 0.5);
+      this.funkenVel[i * 3 + 1] = hoch * kraft + (tempo < 1 ? 1.1 : 0);
+      this.funkenVel[i * 3 + 2] = Math.sin(a) * kraft * (1 - hoch * 0.5);
+      const hell = 0.75 + Math.random() * 0.45;
+      this.funken.farbe.set(
+        [this.cTmp.r * hell, this.cTmp.g * hell, this.cTmp.b * hell], i * 3);
+      this.funkenLeben[i] = lebensdauer * (0.6 + Math.random() * 0.7);
+      this.funken.alpha[i] = 1;
+    }
+    (this.funken.geo.getAttribute('aFarbe') as THREE.BufferAttribute).needsUpdate = true;
+    this.funken.zielAlpha = 1;
+    this.funken.istAlpha = 1;
   }
 
   /** Dungeon an/aus – wie WetterSystem.setAktiv. Aus = 0 Draw Calls. */
   setAktiv(aktiv: boolean): void {
     this.aktiv = aktiv;
     if (!aktiv) {
-      for (const sys of [this.pollen, this.blaetter, this.rauch, this.glueh, this.teleporter]) {
+      for (const sys of [this.pollen, this.blaetter, this.rauch, this.glueh, this.teleporter, this.funken]) {
         sys.zielAlpha = 0;
         sys.istAlpha = 0;
         sys.uniforms.uAlpha.value = 0;
@@ -372,8 +441,12 @@ export class EffektSystem {
    * @param wetter aktuelle WetterArt (wetter.wetter)
    */
   update(dt: number, spielerPos: THREE.Vector3, istNacht: boolean, wetter: WetterArt): void {
-    if (!this.aktiv) return;
     const schritt = Math.min(dt, 0.1); // Tab-Wechsel-Sprünge abfangen
+    if (!this.aktiv) {
+      // Dungeon: Ambiente aus, aber Kampf-Funken laufen weiter.
+      this.funkenUpdate(schritt);
+      return;
+    }
     this.zeit += schritt;
     const t = this.zeit;
     const px = spielerPos.x, py = spielerPos.y, pz = spielerPos.z;
@@ -387,9 +460,12 @@ export class EffektSystem {
       }
     }
 
-    // --- Pollen: nur tagsüber, klar am stärksten, Regen/Nebel aus ---
-    this.pollen.zielAlpha = istNacht ? 0
-      : wetter === 'klar' ? 0.85 : wetter === 'bewoelkt' ? 0.35 : 0;
+    // --- Pollen: nur tagsüber, klar am stärksten, Regen/Nebel aus.
+    // Region: Wald am dichtesten, Hafen = salzige Gischt, Stadt dezent.
+    const pollenRegion = this.region === 'wald' ? 1
+      : this.region === 'hafen' ? 0.75 : this.region === 'stadt' ? 0.5 : 0;
+    this.pollen.zielAlpha = (istNacht ? 0
+      : wetter === 'klar' ? 0.85 : wetter === 'bewoelkt' ? 0.35 : 0) * pollenRegion;
     if (this.pollen.zielAlpha > 0 || this.pollen.istAlpha > 0.01) {
       const pos = this.pollen.pos;
       for (let i = 0; i < POLLEN; i++) {
@@ -404,9 +480,12 @@ export class EffektSystem {
     }
     systemAktualisieren(this.pollen, schritt);
 
-    // --- Blätter: tagsüber, bei Regen kaum, Nebel gedämpft ---
-    this.blaetter.zielAlpha = istNacht ? 0
-      : wetter === 'regen' ? 0.25 : wetter === 'nebel' ? 0.55 : 0.95;
+    // --- Blätter: tagsüber, bei Regen kaum, Nebel gedämpft.
+    // Region: Wald voll, Stadt wenige, Hafen/Nacht/Keller keine.
+    const blattRegion = this.region === 'wald' ? 1
+      : this.region === 'stadt' ? 0.35 : 0;
+    this.blaetter.zielAlpha = (istNacht ? 0
+      : wetter === 'regen' ? 0.25 : wetter === 'nebel' ? 0.55 : 0.95) * blattRegion;
     if (this.blaetter.istAlpha > 0.01 || this.blaetter.zielAlpha > 0) {
       const pos = this.blaetter.pos;
       for (let i = 0; i < BLAETTER; i++) {
@@ -488,5 +567,25 @@ export class EffektSystem {
       }
     }
     systemAktualisieren(this.teleporter, schritt);
+
+    this.funkenUpdate(schritt);
+  }
+
+  /** Treffer-Funken: Ballistik + Schwerkraft, dann wieder aus. */
+  private funkenUpdate(schritt: number): void {
+    let lebendig = false;
+    for (let i = 0; i < FUNKEN; i++) {
+      if (this.funkenLeben[i] <= 0) continue;
+      lebendig = true;
+      this.funkenLeben[i] -= schritt;
+      this.funkenVel[i * 3 + 1] -= 5.5 * schritt;
+      this.funken.pos[i * 3] += this.funkenVel[i * 3] * schritt;
+      this.funken.pos[i * 3 + 1] += this.funkenVel[i * 3 + 1] * schritt;
+      this.funken.pos[i * 3 + 2] += this.funkenVel[i * 3 + 2] * schritt;
+      this.funken.alpha[i] = Math.max(0, Math.min(1, this.funkenLeben[i] * 2.2));
+      if (this.funkenLeben[i] <= 0) this.funken.pos[i * 3 + 1] = -100;
+    }
+    this.funken.zielAlpha = lebendig ? 1 : 0;
+    systemAktualisieren(this.funken, schritt);
   }
 }

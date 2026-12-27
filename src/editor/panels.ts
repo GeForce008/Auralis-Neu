@@ -4,6 +4,10 @@
 
 import type { GameMap, GroundPaint, MapNpc, MapObject, MapPath, MapPortal, MapRiver } from '../world/mapformat';
 import type { Catalog, GebietInfo, Selection, SnapMode } from './types';
+import {
+  drawMinimapBase, drawMinimapOverlay, minimapToWorld, regionStats, topObjectTypes,
+  type ValidationIssue,
+} from './qol';
 
 export interface PortalTargetInfo {
   mapId: string;
@@ -74,7 +78,19 @@ export interface EditorHost {
   discardDraft(): void;
   portalTargets(): PortalTargetInfo[];
   validation(): { errors: string[]; warnings: string[] };
+  /** Ausführlicher Prüf-Bericht mit Sprungzielen (Klick in der Liste). */
+  validationReport(): ValidationIssue[];
   stats(): EditorStats;
+  /** Kamera zu einem Weltpunkt fliegen (Minimap-/Statistik-Klick). */
+  flyToPoint(x: number, z: number, radius?: number): void;
+  /** Aktuelles Kamera-Ziel + Abstand (Minimap-Marke). */
+  cameraView(): { x: number; z: number; radius: number };
+  /** Bodenhöhe an einem Punkt (Eigenschaften: absolute Höhe). */
+  groundHeightAt(x: number, z: number): number;
+  /** Objekte exakt auf den Boden setzen (Y-Offset 0), ein Undo-Schritt. */
+  groundObjects(ids: string[]): void;
+  /** Tag/Nacht-Vorschau: Uhrzeit 0–24 oder null = Standardlicht. Nur Editor. */
+  setDayPreview(hour: number | null): void;
 }
 
 const NPC_KINDS: { value: MapNpc['kind']; label: string }[] = [
@@ -108,9 +124,18 @@ export class Panels {
   private listSearch = '';
   private listFilter: 'all' | 'object' | 'npc' | 'portal' = 'all';
   private toastTimer: number | undefined;
+  /** Minimap: statische Ebene wird zwischengespeichert, Kamera/Auswahl darüber. */
+  private minimapBase: HTMLCanvasElement | null = null;
+  private minimapCollapsed = false;
+  /** Prüf-Bericht-Filter: alle / nur Fehler / nur Warnungen. */
+  private validationFilter: 'all' | 'error' | 'warning' = 'all';
+  /** Tag/Nacht-Vorschau: null = Standardlicht, sonst Uhrzeit 0–24. */
+  private dayHour: number | null = null;
 
   constructor(private readonly host: EditorHost) {
     this.buildGebiete();
+    this.buildMinimap();
+    this.buildDayPreview();
     this.buildCatalogTab();
     this.buildObjectsTab();
     this.buildActorsTab();
@@ -226,6 +251,221 @@ export class Panels {
     const snap = this.host.getSnap();
     for (const btn of el('snap-segmented').querySelectorAll<HTMLButtonElement>('button')) {
       btn.classList.toggle('active', Number(btn.dataset.snap) === snap);
+    }
+  }
+
+  // ---------------------------------------------------------------- Minimap
+  private buildMinimap(): void {
+    const section = el('minimap-section');
+    section.innerHTML = `
+      <div class="section-head">
+        <h2>Karte</h2>
+        <button class="btn btn-small" id="minimap-toggle" title="Karte ein-/ausklappen (M)">Einklappen</button>
+      </div>
+      <div id="minimap-body">
+        <canvas id="minimap-canvas" width="288" height="288"
+          title="Klick: Kamera fliegt dorthin. Klick nahe einem Eintrag wählt ihn aus."></canvas>
+        <div class="minimap-readout" id="minimap-readout">Klick auf die Karte fliegt die Kamera dorthin.</div>
+        <div class="minimap-legend">
+          <span><i class="legend-dot" style="background:#e8b34b"></i>Objekte</span>
+          <span><i class="legend-dot" style="background:#3ec6b8"></i>NPCs</span>
+          <span><i class="legend-dot" style="background:#b07fe8"></i>Portale</span>
+          <span><i class="legend-dot" style="background:#57c785"></i>Spawn</span>
+          <span><i class="legend-dot" style="background:#fff"></i>Kamera</span>
+        </div>
+        <div class="btn-row">
+          <button class="btn" id="minimap-whole">Ganze Map</button>
+          <button class="btn" id="minimap-spawn">Zum Spawn</button>
+          <button class="btn" id="minimap-selection">Zur Auswahl</button>
+        </div>
+      </div>`;
+    el('minimap-toggle').addEventListener('click', () => this.toggleMinimap());
+    el('minimap-whole').addEventListener('click', () => {
+      const map = this.host.getMap();
+      this.host.flyToPoint(0, 0, Math.max(60, map.size * 0.62));
+    });
+    el('minimap-spawn').addEventListener('click', () => {
+      const map = this.host.getMap();
+      this.host.select({ kind: 'spawn', id: 'spawn' }, true);
+      this.host.flyToPoint(map.spawn.x, map.spawn.z, 55);
+    });
+    el('minimap-selection').addEventListener('click', () => this.host.focusSelection());
+    const canvas = el<HTMLCanvasElement>('minimap-canvas');
+    canvas.addEventListener('click', (e) => {
+      const rect = canvas.getBoundingClientRect();
+      const px = ((e.clientX - rect.left) / rect.width) * canvas.width;
+      const py = ((e.clientY - rect.top) / rect.height) * canvas.height;
+      const map = this.host.getMap();
+      const world = minimapToWorld(map, canvas.width, canvas.height, px, py);
+      const near = this.nearestOnMinimap(world.x, world.z);
+      if (near) {
+        this.host.select(near, true);
+      } else {
+        this.host.flyToPoint(world.x, world.z);
+      }
+      this.refreshMinimap();
+    });
+    canvas.addEventListener('mousemove', (e) => {
+      const rect = canvas.getBoundingClientRect();
+      const px = ((e.clientX - rect.left) / rect.width) * canvas.width;
+      const py = ((e.clientY - rect.top) / rect.height) * canvas.height;
+      const map = this.host.getMap();
+      const world = minimapToWorld(map, canvas.width, canvas.height, px, py);
+      const readout = document.getElementById('minimap-readout');
+      if (readout) {
+        readout.textContent = `x ${fmt(world.x, 0)} · z ${fmt(world.z, 0)} · Höhe ${fmt(this.host.groundHeightAt(world.x, world.z))} m – Klick fliegt hin`;
+      }
+    });
+  }
+
+  /** Nächster Eintrag zum Karten-Klick (Portale/NPCs/Spawn vor Objekten). */
+  private nearestOnMinimap(x: number, z: number): Selection | null {
+    const map = this.host.getMap();
+    const threshold = Math.max(14, map.size * 0.018);
+    let best: Selection | null = null;
+    let bestDist = threshold;
+    const consider = (sel: Selection, ex: number, ez: number, bonus: number): void => {
+      const d = Math.hypot(ex - x, ez - z) - bonus;
+      if (d < bestDist) { bestDist = d; best = sel; }
+    };
+    consider({ kind: 'spawn', id: 'spawn' }, map.spawn.x, map.spawn.z, threshold * 0.4);
+    for (const portal of map.portals) consider({ kind: 'portal', id: portal.id }, portal.x, portal.z, threshold * 0.35);
+    for (const npc of map.npcs) consider({ kind: 'npc', id: npc.id }, npc.x, npc.z, threshold * 0.2);
+    for (const o of map.objects) consider({ kind: 'object', id: o.id }, o.x, o.z, 0);
+    return best;
+  }
+
+  toggleMinimap(): void {
+    this.minimapCollapsed = !this.minimapCollapsed;
+    const body = document.getElementById('minimap-body');
+    if (body) body.hidden = this.minimapCollapsed;
+    const btn = document.getElementById('minimap-toggle');
+    if (btn) btn.textContent = this.minimapCollapsed ? 'Ausklappen' : 'Einklappen';
+    if (!this.minimapCollapsed) this.refreshMinimap();
+  }
+
+  /** Statische Karten-Ebene neu zeichnen (nach Map-Änderungen). */
+  refreshMinimap(): void {
+    const canvas = document.getElementById('minimap-canvas') as HTMLCanvasElement | null;
+    if (!canvas || this.minimapCollapsed) return;
+    if (!this.minimapBase) this.minimapBase = document.createElement('canvas');
+    this.minimapBase.width = canvas.width;
+    this.minimapBase.height = canvas.height;
+    const baseCtx = this.minimapBase.getContext('2d');
+    if (!baseCtx) return;
+    drawMinimapBase(
+      baseCtx, this.host.getMap(), this.host.catalog,
+      canvas.width, canvas.height,
+      (x, z) => this.host.groundHeightAt(x, z),
+    );
+    this.paintMinimap();
+  }
+
+  /** Nur Kamera-Marke + Auswahl-Ring nachführen (billig, im Sekundentakt). */
+  updateMinimapCamera(): void {
+    if (this.minimapCollapsed || !this.minimapBase) return;
+    this.paintMinimap();
+  }
+
+  private paintMinimap(): void {
+    const canvas = document.getElementById('minimap-canvas') as HTMLCanvasElement | null;
+    if (!canvas || !this.minimapBase) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(this.minimapBase, 0, 0);
+    const map = this.host.getMap();
+    const view = this.host.cameraView();
+    const sel = this.host.getSelection();
+    let selectionPos: { x: number; z: number } | null = null;
+    if (sel) {
+      if (sel.kind === 'spawn') selectionPos = { x: map.spawn.x, z: map.spawn.z };
+      else if (sel.kind === 'object') {
+        const o = map.objects.find((v) => v.id === sel.id);
+        if (o) selectionPos = { x: o.x, z: o.z };
+      } else if (sel.kind === 'npc') {
+        const n = map.npcs.find((v) => v.id === sel.id);
+        if (n) selectionPos = { x: n.x, z: n.z };
+      } else if (sel.kind === 'portal') {
+        const portal = map.portals.find((v) => v.id === sel.id);
+        if (portal) selectionPos = { x: portal.x, z: portal.z };
+      }
+    }
+    drawMinimapOverlay(ctx, map, canvas.width, canvas.height, {
+      camX: view.x, camZ: view.z, camRadius: view.radius, selection: sel,
+    }, selectionPos);
+  }
+
+  // ---------------------------------------------------------------- Tag/Nacht-Vorschau
+  private buildDayPreview(): void {
+    const section = el('day-section');
+    section.innerHTML = `
+      <h2>Tag / Nacht – Vorschau</h2>
+      <div class="day-readout" id="day-readout">Standardlicht (wie bisher)</div>
+      <input type="range" id="day-slider" min="0" max="24" step="0.25" value="12"
+        title="Uhrzeit der Vorschau (nur Editor, wird nicht gespeichert)" />
+      <div class="day-scale"><span>0 Uhr</span><span>6</span><span>12</span><span>18</span><span>24 Uhr</span></div>
+      <div class="btn-row day-buttons">
+        <button class="btn" data-day="0">🌙 Nacht</button>
+        <button class="btn" data-day="7">🌅 Morgen</button>
+        <button class="btn" data-day="12.5">☀ Mittag</button>
+        <button class="btn" data-day="19.5">🌇 Abend</button>
+        <button class="btn" data-day="standard">Standard</button>
+      </div>
+      <p class="hint">Nur Vorschau im Editor: Licht und Himmel ändern sich,
+      die Map bleibt unverändert, kein Sound. „Standard“ stellt das
+      normale Editor-Licht wieder her.</p>`;
+    const slider = el<HTMLInputElement>('day-slider');
+    slider.addEventListener('input', () => this.applyDayPreview(Number(slider.value)));
+    for (const btn of section.querySelectorAll<HTMLButtonElement>('[data-day]')) {
+      btn.addEventListener('click', () => {
+        if (btn.dataset.day === 'standard') {
+          this.dayHour = null;
+          this.host.setDayPreview(null);
+          this.refreshDayReadout();
+          this.markDayButtons();
+        } else {
+          const hour = Number(btn.dataset.day);
+          slider.value = String(hour);
+          this.applyDayPreview(hour);
+        }
+      });
+    }
+  }
+
+  private applyDayPreview(hour: number): void {
+    this.dayHour = hour;
+    this.host.setDayPreview(hour);
+    this.refreshDayReadout();
+    this.markDayButtons();
+  }
+
+  private refreshDayReadout(): void {
+    const readout = document.getElementById('day-readout');
+    if (!readout) return;
+    if (this.dayHour === null) {
+      readout.textContent = 'Standardlicht (wie bisher)';
+      return;
+    }
+    const h = Math.floor(this.dayHour);
+    const m = Math.round((this.dayHour - h) * 60);
+    const phase = this.dayHour < 5 || this.dayHour >= 22 ? 'Nacht'
+      : this.dayHour < 8 ? 'Morgen'
+        : this.dayHour < 11 ? 'Vormittag'
+          : this.dayHour < 15 ? 'Mittag'
+            : this.dayHour < 18 ? 'Nachmittag'
+              : this.dayHour < 20.5 ? 'Abend' : 'Dämmerung';
+    readout.textContent = `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')} Uhr · ${phase} (Vorschau)`;
+  }
+
+  private markDayButtons(): void {
+    const section = document.getElementById('day-section');
+    if (!section) return;
+    for (const btn of section.querySelectorAll<HTMLButtonElement>('[data-day]')) {
+      const active = btn.dataset.day === 'standard'
+        ? this.dayHour === null
+        : this.dayHour !== null && Number(btn.dataset.day) === this.dayHour;
+      btn.classList.toggle('active', active);
     }
   }
 
@@ -561,16 +801,30 @@ export class Panels {
         <div class="form-grid">
           <label class="field wide">Typ<select data-field="type">${typeOptions}</select></label>
           <label class="field wide">ID<span class="readonly">${esc(o.id)}</span></label>
-          ${numField('x', 'X (Ost +)', o.x)}${numField('z', 'Z (Süd +)', o.z)}
-          ${numField('y', 'Y-Offset über Boden', o.y)}${numField('ryDeg', 'Rotation (°)', rad2deg(o.ry))}
-          ${numField('s', 'Skalierung', o.s, '0.05')}
+          ${numField('x', 'Position X (Ost +)', o.x)}${numField('z', 'Position Z (Süd +)', o.z)}
+          ${numField('y', 'Y-Offset über Boden (0 = auf Boden)', o.y)}${numField('ryDeg', 'Drehung (°)', rad2deg(o.ry), '1')}
+          ${numField('s', 'Skalierung (1 = Standard)', o.s, '0.05')}
+          <label class="field">Höhe gesamt<span class="readonly">Boden ${fmt(this.host.groundHeightAt(o.x, o.z))} m + Offset ${fmt(o.y)} m = ${fmt(this.host.groundHeightAt(o.x, o.z) + o.y)} m</span></label>
+          <label class="field wide">Drehung-Regler<input type="range" data-slider="ryDeg" min="0" max="360" step="1" value="${round2(rad2deg(o.ry))}" /></label>
+          <label class="field wide">Skalierung-Regler<input type="range" data-slider="s" min="0.1" max="3" step="0.05" value="${round2(o.s)}" /></label>
         </div>
+        <p class="hint">Werte eintippen oder Regler ziehen, dann <b>Werte anwenden</b> oder <b>Enter</b>.
+        <b>Auf Boden (Y = 0)</b> setzt das Objekt exakt auf die Bodenhöhe.</p>
         ${actionButtons(true, this.host.getSelectionSet().length)}`;
       this.wireProps(section, (field, value) => {
         if (field === 'type') this.host.updateObject(o.id, { type: value });
         else if (field === 'ryDeg') this.host.updateObject(o.id, { ry: deg2rad(num(value)) });
         else if (field === 's') this.host.updateObject(o.id, { s: Math.max(0.05, num(value)) });
         else this.host.updateObject(o.id, { [field]: num(value) } as Partial<MapObject>);
+      }, (values) => {
+        this.host.updateObject(o.id, {
+          type: values.type ?? o.type,
+          x: num(values.x ?? String(o.x)),
+          z: num(values.z ?? String(o.z)),
+          y: num(values.y ?? String(o.y)),
+          ry: deg2rad(num(values.ryDeg ?? String(rad2deg(o.ry)))),
+          s: Math.max(0.05, num(values.s ?? String(o.s))),
+        });
       });
     } else if (sel.kind === 'npc') {
       const n = map.npcs.find((x) => x.id === sel.id);
@@ -585,9 +839,11 @@ export class Panels {
             ${NPC_KINDS.map((k) => `<option value="${k.value}" ${k.value === n.kind ? 'selected' : ''}>${k.label}</option>`).join('')}
           </select></label>
           ${numField('level', 'Stufe', n.level, '1')}
-          ${numField('x', 'X (Ost +)', n.x)}${numField('z', 'Z (Süd +)', n.z)}
-          ${numField('ryDeg', 'Rotation (°)', rad2deg(n.ry))}${numField('patrol', 'Patrouille (m, 0 = steht)', n.patrol ?? 0, '1')}
+          ${numField('x', 'Position X (Ost +)', n.x)}${numField('z', 'Position Z (Süd +)', n.z)}
+          ${numField('ryDeg', 'Drehung (°)', rad2deg(n.ry), '1')}${numField('patrol', 'Patrouille (m, 0 = steht)', n.patrol ?? 0, '1')}
+          <label class="field">Bodenhöhe<span class="readonly">${fmt(this.host.groundHeightAt(n.x, n.z))} m (NPC steht immer auf dem Boden)</span></label>
           <label class="field wide">ID<span class="readonly">${esc(n.id)}</span></label>
+          <label class="field wide">Drehung-Regler<input type="range" data-slider="ryDeg" min="0" max="360" step="1" value="${round2(rad2deg(n.ry))}" /></label>
         </div>
         ${actionButtons(false, this.host.getSelectionSet().length)}`;
       this.wireProps(section, (field, value) => {
@@ -596,6 +852,16 @@ export class Panels {
         else if (field === 'ryDeg') this.host.updateNpc(n.id, { ry: deg2rad(num(value)) });
         else if (field === 'level') this.host.updateNpc(n.id, { level: Math.max(1, Math.round(num(value))) });
         else this.host.updateNpc(n.id, { [field]: num(value) } as Partial<MapNpc>);
+      }, (values) => {
+        this.host.updateNpc(n.id, {
+          name: values.name ?? n.name,
+          kind: (values.kind ?? n.kind) as MapNpc['kind'],
+          level: Math.max(1, Math.round(num(values.level ?? String(n.level)))),
+          x: num(values.x ?? String(n.x)),
+          z: num(values.z ?? String(n.z)),
+          ry: deg2rad(num(values.ryDeg ?? String(rad2deg(n.ry)))),
+          patrol: Math.max(0, num(values.patrol ?? String(n.patrol ?? 0))),
+        });
       });
     } else if (sel.kind === 'portal') {
       const p = map.portals.find((x) => x.id === sel.id);
@@ -611,9 +877,11 @@ export class Panels {
           <label class="field wide">Beschriftung<input type="text" data-field="label" value="${esc(p.label)}" /></label>
           <label class="field wide">Ziel-Map (ID)<input type="text" data-field="toMap" list="portal-map-list" value="${esc(p.toMap)}" /></label>
           <label class="field wide">Ziel-Portal (ID in der Ziel-Map)<input type="text" data-field="toPortal" list="portal-id-list" value="${esc(p.toPortal ?? '')}" /></label>
-          ${numField('x', 'X (Ost +)', p.x)}${numField('z', 'Z (Süd +)', p.z)}
-          ${numField('ryDeg', 'Rotation (°)', rad2deg(p.ry))}
+          ${numField('x', 'Position X (Ost +)', p.x)}${numField('z', 'Position Z (Süd +)', p.z)}
+          ${numField('ryDeg', 'Drehung (°)', rad2deg(p.ry), '1')}
+          <label class="field">Bodenhöhe<span class="readonly">${fmt(this.host.groundHeightAt(p.x, p.z))} m</span></label>
           <label class="field wide">Eigene ID<span class="readonly">${esc(p.id)}</span></label>
+          <label class="field wide">Drehung-Regler<input type="range" data-slider="ryDeg" min="0" max="360" step="1" value="${round2(rad2deg(p.ry))}" /></label>
         </div>
         <datalist id="portal-map-list">${targets.map((t) => `<option value="${esc(t.mapId)}">${esc(t.label)}</option>`).join('')}</datalist>
         <datalist id="portal-id-list"></datalist>
@@ -631,6 +899,15 @@ export class Panels {
         else if (field === 'label' || field === 'toMap' || field === 'toPortal') {
           this.host.updatePortal(p.id, { [field]: value.trim() } as Partial<MapPortal>);
         } else this.host.updatePortal(p.id, { [field]: num(value) } as Partial<MapPortal>);
+      }, (values) => {
+        this.host.updatePortal(p.id, {
+          label: (values.label ?? p.label).trim(),
+          toMap: (values.toMap ?? p.toMap).trim(),
+          toPortal: (values.toPortal ?? p.toPortal ?? '').trim(),
+          x: num(values.x ?? String(p.x)),
+          z: num(values.z ?? String(p.z)),
+          ry: deg2rad(num(values.ryDeg ?? String(rad2deg(p.ry)))),
+        });
       });
     } else if (sel.kind === 'path') {
       const pa = (map.paths ?? []).find((x) => x.id === sel.id);
@@ -689,13 +966,21 @@ export class Panels {
         <div class="props-head"><span class="kind-dot kind-spawn"></span>
           <div><div class="ph-title">Spawn-Punkt</div><div class="ph-sub">Hier startet der Spieler auf dieser Map.</div></div></div>
         <div class="form-grid">
-          ${numField('x', 'X (Ost +)', map.spawn.x)}${numField('z', 'Z (Süd +)', map.spawn.z)}
-          ${numField('yawDeg', 'Blickrichtung (°)', rad2deg(map.spawn.yaw))}
+          ${numField('x', 'Position X (Ost +)', map.spawn.x)}${numField('z', 'Position Z (Süd +)', map.spawn.z)}
+          ${numField('yawDeg', 'Blickrichtung (°)', rad2deg(map.spawn.yaw), '1')}
+          <label class="field">Bodenhöhe<span class="readonly">${fmt(this.host.groundHeightAt(map.spawn.x, map.spawn.z))} m</span></label>
+          <label class="field wide">Blickrichtung-Regler<input type="range" data-slider="yawDeg" min="0" max="360" step="1" value="${round2(rad2deg(map.spawn.yaw))}" /></label>
         </div>
-        <div class="btn-row"><button class="btn" data-action="focus">Hinsehen (F)</button></div>`;
+        ${actionButtons(false, 1, false)}`;
       this.wireProps(section, (field, value) => {
         if (field === 'yawDeg') this.host.updateSpawn({ yaw: deg2rad(num(value)) });
         else this.host.updateSpawn({ [field]: num(value) } as Partial<GameMap['spawn']>);
+      }, (values) => {
+        this.host.updateSpawn({
+          x: num(values.x ?? String(map.spawn.x)),
+          z: num(values.z ?? String(map.spawn.z)),
+          yaw: deg2rad(num(values.yawDeg ?? String(rad2deg(map.spawn.yaw)))),
+        });
       });
     }
   }
@@ -709,16 +994,53 @@ export class Panels {
       Ziehen, <b>R</b>, Pfeiltasten, <b>Entf</b>, <b>Strg+C/V/D</b> wirken auf alle.</div>`;
   }
 
-  private wireProps(section: HTMLElement, onField: (field: string, value: string) => void): void {
+  private wireProps(
+    section: HTMLElement,
+    onField: (field: string, value: string) => void,
+    onApply?: (values: Record<string, string>) => void,
+  ): void {
+    const collect = (): Record<string, string> => {
+      const values: Record<string, string> = {};
+      for (const input of section.querySelectorAll<HTMLInputElement | HTMLSelectElement>('[data-field]')) {
+        if (input.dataset.field) values[input.dataset.field] = input.value;
+      }
+      return values;
+    };
+    const applyAll = (): void => {
+      if (onApply) onApply(collect());
+      else for (const [field, value] of Object.entries(collect())) onField(field, value);
+    };
     for (const input of section.querySelectorAll<HTMLInputElement | HTMLSelectElement>('[data-field]')) {
       input.addEventListener('change', () => {
         const field = input.dataset.field;
         if (field) onField(field, input.value);
       });
+      input.addEventListener('keydown', (e: Event) => {
+        if ((e as KeyboardEvent).key === 'Enter') {
+          e.preventDefault();
+          applyAll();
+        }
+      });
+    }
+    // Regler (Drehung/Skalierung): Zahlenfeld live mitführen, beim Loslassen anwenden.
+    for (const slider of section.querySelectorAll<HTMLInputElement>('[data-slider]')) {
+      const field = slider.dataset.slider;
+      if (!field) continue;
+      slider.addEventListener('input', () => {
+        const input = section.querySelector<HTMLInputElement>(`[data-field="${field}"]`);
+        if (input) input.value = slider.value;
+      });
+      slider.addEventListener('change', () => onField(field, slider.value));
     }
     for (const btn of section.querySelectorAll<HTMLButtonElement>('[data-action]')) {
+      // „Anwenden“ darf den Fokus nicht erst aus dem Feld ziehen (sonst
+      // feuert change vorher und baut das Panel neu auf).
+      if (btn.dataset.action === 'apply') {
+        btn.addEventListener('mousedown', (e) => e.preventDefault());
+      }
       btn.addEventListener('click', () => {
         switch (btn.dataset.action) {
+          case 'apply': applyAll(); break;
           case 'delete': this.host.deleteSelection(); break;
           case 'duplicate': this.host.duplicateSelection(); break;
           case 'ground': this.host.groundSelection(); break;
@@ -806,28 +1128,118 @@ export class Panels {
 
   // ---------------------------------------------------------------- Validierung & Statistik
   refreshValidationStats(): void {
-    const { errors, warnings } = this.host.validation();
+    const report = this.host.validationReport();
+    const errors = report.filter((i) => i.severity === 'error');
+    const warnings = report.filter((i) => i.severity === 'warning');
+    const floatingIds = report
+      .map((i) => i.fixGroundId)
+      .filter((id): id is string => !!id);
+    const shown = this.validationFilter === 'all'
+      ? report
+      : report.filter((i) => i.severity === this.validationFilter);
     const v = el('validation-section');
-    v.innerHTML = `<h2>Prüfung</h2>` + (errors.length === 0 && warnings.length === 0
-      ? '<div class="val-ok">✓ Map ist gültig.</div>'
-      : `
-        ${errors.length ? `<ul class="val-list errors">${errors.map((e) => `<li>${esc(e)}</li>`).join('')}</ul>` : ''}
-        ${warnings.length ? `<ul class="val-list warnings">${warnings.map((w) => `<li>${esc(w)}</li>`).join('')}</ul>` : ''}`);
+    v.innerHTML = `
+      <div class="section-head"><h2>Prüfung</h2>
+        <button class="btn btn-small" id="validation-recheck" title="Bericht neu erstellen">Erneut prüfen</button>
+      </div>
+      ${report.length === 0
+        ? '<div class="val-ok">✓ Map ist gültig – keine Fehler, keine Warnungen.</div>'
+        : `<div class="val-summary">
+             <span class="val-badge error">${errors.length} ${errors.length === 1 ? 'Fehler' : 'Fehler'}</span>
+             <span class="val-badge warning">${warnings.length} ${warnings.length === 1 ? 'Warnung' : 'Warnungen'}</span>
+           </div>
+           <div class="chips">
+             <button class="chip ${this.validationFilter === 'all' ? 'active' : ''}" data-val-filter="all">Alle</button>
+             <button class="chip ${this.validationFilter === 'error' ? 'active' : ''}" data-val-filter="error">Fehler</button>
+             <button class="chip ${this.validationFilter === 'warning' ? 'active' : ''}" data-val-filter="warning">Warnungen</button>
+           </div>
+           <p class="hint">Klick auf einen Eintrag springt dorthin und wählt ihn aus.</p>
+           <div class="val-report">
+             ${shown.length === 0 ? '<div class="empty">Keine Einträge in dieser Ansicht.</div>' : shown.map((issue, i) => `
+               <button class="val-item ${issue.severity}" data-val-index="${report.indexOf(issue)}"
+                 title="Hinspringen: ${esc(issue.message)}">
+                 <span class="val-cat">${issue.severity === 'error' ? '✕' : '⚠'} ${esc(issue.category)}</span>
+                 <span class="val-msg">${esc(issue.message)}</span>
+               </button>`).join('')}
+           </div>
+           ${floatingIds.length > 0 ? `
+             <div class="btn-row">
+               <button class="btn" id="validation-ground-all">
+                 ${floatingIds.length === 1 ? '1 schwebendes/eingegrabenes Objekt' : `${floatingIds.length} schwebende/eingegrabene Objekte`} auf Boden setzen
+               </button>
+             </div>` : ''}`}`;
+    document.getElementById('validation-recheck')?.addEventListener('click', () => {
+      this.refreshValidationStats();
+      this.toast('Prüfung aktualisiert.');
+    });
+    for (const btn of v.querySelectorAll<HTMLButtonElement>('[data-val-filter]')) {
+      btn.addEventListener('click', () => {
+        this.validationFilter = btn.dataset.valFilter as typeof this.validationFilter;
+        this.refreshValidationStats();
+      });
+    }
+    for (const btn of v.querySelectorAll<HTMLButtonElement>('[data-val-index]')) {
+      btn.addEventListener('click', () => {
+        const issue = report[Number(btn.dataset.valIndex)];
+        if (!issue) return;
+        if (issue.sel) this.host.select(issue.sel, true);
+        else if (issue.x !== undefined && issue.z !== undefined) this.host.flyToPoint(issue.x, issue.z);
+        this.refreshMinimap();
+      });
+    }
+    document.getElementById('validation-ground-all')?.addEventListener('click', () => {
+      this.host.groundObjects(floatingIds);
+      this.toast(`${floatingIds.length} Objekte auf Bodenhöhe gesetzt (Strg+Z macht es rückgängig).`);
+    });
+
     const s = this.host.stats();
+    const map = this.host.getMap();
+    const regions = regionStats(map);
+    const topTypes = topObjectTypes(map, this.host.catalog);
+    const maxRegionObjects = Math.max(1, ...regions.map((r) => r.objects));
     el('stats-section').innerHTML = `
       <h2>Statistik</h2>
       <div class="stat-grid">
         <div class="stat"><span class="stat-value">${s.objects}</span><span class="stat-label">Objekte</span></div>
         <div class="stat"><span class="stat-value">${s.npcs}</span><span class="stat-label">NPCs</span></div>
         <div class="stat"><span class="stat-value">${s.portals}</span><span class="stat-label">Portale</span></div>
+        <div class="stat"><span class="stat-value">${(map.paths ?? []).length + (map.rivers ?? []).length}</span><span class="stat-label">Wege + Flüsse</span></div>
         <div class="stat"><span class="stat-value">${s.drawCallsTotal}</span><span class="stat-label">Draw Calls gesamt (geschätzt)</span></div>
         <div class="stat"><span class="stat-value">${s.drawCallsMaxCell}</span><span class="stat-label">max. pro 32-m-Zelle</span></div>
         <div class="stat"><span class="stat-value">${fmt(s.drawCallsAvgCell)}</span><span class="stat-label">Ø pro belegter Zelle (${s.cells})</span></div>
+        <div class="stat"><span class="stat-value">${map.size} m</span><span class="stat-label">Map-Kantenlänge</span></div>
       </div>
-      <p class="hint" style="margin-top:10px">Schätzung: Geometrie-Teile je Objekt, ohne Terrain/Himmel. Zellenraster 32 m, wie ein späteres Streaming-Raster.</p>`;
+      <h3 style="margin-top:16px">Objekte je Region</h3>
+      <div class="region-stats">
+        ${regions.map((r) => `
+          <button class="region-row" data-region-x="${r.x}" data-region-z="${r.z}"
+            title="Kamera zu „${esc(r.name)}“ fliegen">
+            <span class="region-head">
+              <span class="region-name">${esc(r.name)}${r.art ? ` <small>(${esc(r.art)})</small>` : ''}</span>
+              <span class="region-count">${r.objects} Objekte · ${fmt(r.sharePct, 0)} %</span>
+            </span>
+            <span class="region-bar"><span style="width:${Math.round((r.objects / maxRegionObjects) * 100)}%"></span></span>
+            <span class="region-sub">${r.npcs} NPCs · ${r.portals} Portale${r.densityPerHa !== null ? ` · ${fmt(r.densityPerHa)} Objekte/Hektar` : ''}</span>
+          </button>`).join('')}
+      </div>
+      <p class="hint">Zuordnung: nächstgelegene Region, deren Radius den Eintrag enthält.
+      Klick auf eine Region fliegt die Kamera dorthin.</p>
+      <h3 style="margin-top:14px">Häufigste Objekt-Typen</h3>
+      ${topTypes.length === 0 ? '<div class="empty">Noch keine Objekte.</div>' : `
+        <div class="type-stats">
+          ${topTypes.map((t) => `
+            <div class="type-row"><span>${esc(t.name)} <small>${esc(t.type)}</small></span><b>${t.count}×</b></div>`).join('')}
+        </div>`}
+      <p class="hint" style="margin-top:10px">Draw-Call-Schätzung: Geometrie-Teile je Objekt, ohne Terrain/Himmel. Zellenraster 32 m.</p>`;
+    for (const btn of el('stats-section').querySelectorAll<HTMLButtonElement>('[data-region-x]')) {
+      btn.addEventListener('click', () => {
+        this.host.flyToPoint(Number(btn.dataset.regionX), Number(btn.dataset.regionZ), 150);
+      });
+    }
   }
 
   refreshDynamic(): void {
+    this.refreshMinimap();
     this.refreshGebiete();
     this.refreshTopbarState();
     this.refreshCatalog();
@@ -873,13 +1285,16 @@ export class Panels {
 function numField(field: string, label: string, value: number, step = '0.25', attr = 'data-field'): string {
   return `<label class="field">${esc(label)}<input type="number" step="${step}" ${attr}="${field}" value="${round2(value)}" /></label>`;
 }
-function actionButtons(withGround: boolean, count = 1): string {
+function actionButtons(withGround: boolean, count = 1, withDelete = true): string {
   const suffix = count > 1 ? ` (${count})` : '';
   return `<div class="btn-row">
-    <button class="btn" data-action="duplicate">Duplizieren${suffix}</button>
-    <button class="btn" data-action="focus">Hinsehen</button>
-    ${withGround ? '<button class="btn" data-action="ground">Auf Boden</button>' : ''}
-    <button class="btn btn-danger" data-action="delete">Löschen${suffix}</button>
+    <button class="btn btn-primary" data-action="apply" title="Alle eingetragenen Werte übernehmen (ein Rückgängig-Schritt)">Werte anwenden</button>
+    ${withGround ? '<button class="btn" data-action="ground" title="Y-Offset auf 0 setzen: exakt auf Bodenhöhe">Auf Boden (Y = 0)</button>' : ''}
+  </div>
+  <div class="btn-row">
+    ${withDelete ? `<button class="btn" data-action="duplicate">Duplizieren${suffix}</button>` : ''}
+    <button class="btn" data-action="focus">Hinsehen (F)</button>
+    ${withDelete ? `<button class="btn btn-danger" data-action="delete">Löschen${suffix}</button>` : ''}
   </div>`;
 }
 function num(value: string): number {

@@ -296,3 +296,67 @@ body.right-collapsed .collapse-right { right: 0; }
   border: 1px solid var(--border); border-radius: 7px; padding: 8px 12px; font-weight: 700; font-size: 13.5px; }
 .login-form button:disabled, .login-logout:disabled { opacity: .5; cursor: default; }
 .login-meldung { font-size: 13px; color: var(--accent-2); margin-top: 8px; line-height: 1.4; }
+
+/* ---------- Editor-QoL: Minimap, Prüfung, Statistik, Tag/Nacht ---------- */
+.section-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.section-head h2 { margin: 0 0 8px; }
+.btn-small { padding: 4px 9px; font-size: 12px; }
+#minimap-canvas {
+  display: block; width: 100%; aspect-ratio: 1; border-radius: var(--radius);
+  border: 1px solid var(--border); cursor: pointer; background: #16211a;
+}
+#minimap-canvas:hover { border-color: var(--accent); }
+.minimap-readout { color: var(--muted); font-size: 12px; margin-top: 7px; min-height: 15px;
+  font-family: ui-monospace, Consolas, monospace; }
+.minimap-legend { display: flex; flex-wrap: wrap; gap: 6px 12px; margin-top: 6px;
+  color: var(--muted); font-size: 11.5px; }
+.legend-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 4px; }
+#minimap-body[hidden] { display: none; }
+
+.day-readout { font-size: 15px; font-weight: 700; color: var(--accent-2); margin-bottom: 8px; }
+#day-slider { width: 100%; accent-color: var(--accent); cursor: pointer; }
+.day-scale { display: flex; justify-content: space-between; color: var(--faint); font-size: 11px; margin-top: 2px; }
+.day-buttons { flex-wrap: wrap; }
+.day-buttons .btn { flex: 1 1 30%; }
+input[type="range"] { accent-color: var(--accent); width: 100%; cursor: pointer; }
+
+.val-summary { display: flex; gap: 7px; margin-bottom: 10px; }
+.val-badge { border-radius: 999px; padding: 3px 11px; font-size: 12px; font-weight: 700; border: 1px solid; }
+.val-badge.error { color: #f0937f; border-color: #5c2f29; background: #2a1713; }
+.val-badge.warning { color: #ecd9a8; border-color: #4a3d1c; background: #241d0e; }
+.val-report { display: flex; flex-direction: column; gap: 5px; max-height: 340px; overflow-y: auto; }
+.val-item {
+  text-align: left; background: var(--panel-2); border: 1px solid var(--border-soft);
+  border-left: 3px solid var(--accent); border-radius: 8px; padding: 8px 10px; cursor: pointer;
+}
+.val-item:hover { background: #202a3c; border-color: #43536e; }
+.val-item.error { border-left-color: var(--danger); }
+.val-item.warning { border-left-color: var(--accent); }
+.val-cat { display: block; font-weight: 700; font-size: 12px; margin-bottom: 2px; }
+.val-item.error .val-cat { color: #f0937f; }
+.val-item.warning .val-cat { color: #ecd9a8; }
+.val-msg { display: block; color: var(--muted); font-size: 12.5px; line-height: 1.45; }
+
+.region-stats { display: flex; flex-direction: column; gap: 6px; }
+.region-row {
+  text-align: left; background: var(--panel-2); border: 1px solid var(--border-soft);
+  border-radius: var(--radius); padding: 9px 11px; cursor: pointer; width: 100%;
+}
+.region-row:hover { background: #202a3c; border-color: #43536e; }
+.region-head { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+.region-name { font-weight: 700; font-size: 13.5px; }
+.region-name small { color: var(--muted); font-weight: 500; }
+.region-count { color: var(--accent-2); font-size: 12.5px; font-weight: 700; white-space: nowrap; }
+.region-bar { display: block; height: 7px; border-radius: 4px; background: #0e141f;
+  margin: 7px 0 5px; overflow: hidden; }
+.region-bar > span { display: block; height: 100%; border-radius: 4px;
+  background: linear-gradient(90deg, #b57e22, var(--accent-2)); }
+.region-sub { display: block; color: var(--muted); font-size: 11.5px; }
+.type-stats { display: flex; flex-direction: column; gap: 4px; }
+.type-row { display: flex; justify-content: space-between; gap: 8px; font-size: 13px;
+  background: var(--panel-2); border: 1px solid var(--border-soft); border-radius: 8px; padding: 6px 10px; }
+.type-row small { color: var(--faint); font-family: ui-monospace, Consolas, monospace; font-size: 11px; }
+
+.shortcut-table { border-collapse: collapse; width: 100%; font-size: 13px; color: var(--muted); }
+.shortcut-table td { padding: 4px 8px 4px 0; vertical-align: top; line-height: 1.45; }
+.shortcut-table td:first-child { white-space: nowrap; color: var(--text); width: 38%; }

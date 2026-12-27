@@ -74,6 +74,11 @@ export class MaterialFactory {
       material = new THREE.MeshStandardMaterial({
         roughness: 0.95, metalness: 0, vertexColors: true, side: THREE.DoubleSide,
       });
+    } else if (key === 'glas') {
+      material = new THREE.MeshStandardMaterial({
+        color: 0xbfe3f2, roughness: 0.12, metalness: 0, transparent: true,
+        opacity: 0.28, side: THREE.DoubleSide, depthWrite: false, vertexColors: true,
+      });
     } else if (key === 'wasser') {
       material = new THREE.MeshStandardMaterial({
         color: 0x2e7aa8, roughness: 0.25, metalness: 0, transparent: true,

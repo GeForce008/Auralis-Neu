@@ -2,6 +2,41 @@
 
 Alle nennenswerten Änderungen, neueste zuerst. Format: Version – Datum – Stufe. Jeder Eintrag sagt ehrlich, was drin ist und was noch offen ist. Einzelne Bugfixes stehen zusätzlich in [HOTFIXES.md](HOTFIXES.md).
 
+## v0.7.0 – Überraschungs-Paket (2026-12-27)
+
+Ronnys Auftrag: Editor-QoL, Grafik, Sounddesign, Ambiente, Menü,
+vernünftige Oberfläche – plus begehbare Gebäude mit Fenstern.
+
+### Hinzugefügt / geändert
+- **Begehbare Gebäude:** 16 Typen / 58 Gebäude mit Türöffnungen,
+  eingerichteten Innenräumen (Möbel, Kamin/Kerzen, Theke, Betten),
+  Glasfenstern (rein/raus sehen, nachts warm leuchtend), exakter
+  Wand-Kollision mit freier Türlücke, Innenraum-Gating (max. +8
+  Draw Calls), Kamera fährt drinnen näher ran. Wirtin Marla und
+  Schmied Bram stehen jetzt drinnen. Vernagelt/verschlossen bleiben
+  verlassenes Haus und Grabmal (Geschichte).
+- **Editor-QoL:** Minimap mit Regionen/Objekten/Portalen/Spawn
+  (Klick fliegt hin), Eigenschaften-Panel (Position/Drehung/Skala,
+  „Auf Boden“), Validierungs-Bericht (schwebend, doppelte IDs,
+  Portal-Ziele, Sammel-Fix), Shortcuts-Übersicht (?), Tag/Nacht-
+  Vorschau, Statistik pro Region.
+- **Menü/Oberfläche:** neues Hauptmenü, HUD mit Kompass/Quest-
+  Tracker, echte Karte auf M (Regionen, Wege, Fluss, Spieler,
+  klickbare Reisepunkte), Einstellungen (Musik/Effekte getrennt,
+  Maus-Empfindlichkeit, Schatten), Ladebildschirm mit Tipps,
+  Questlog (J) und Inventar (I) lesbarer.
+- **Sound/Ambiente:** Musik pro Region (Stadt/Wald/Hafen/Nacht/
+  Keller) mit Crossfade, Ambiente (Glocken, Vögel, Möwen/Wellen,
+  Grillen/Eule, Tropfen), Schritte pro Untergrund, neue Kampf/UI-
+  Sounds. Nur im Spiel, prozedural.
+- **Grafik/Performance:** Himmel/Wasser/Partikel veredelt (Wasser
+  jetzt mit Nebel/Nacht), NPC-/Fauna-/Schatten-Gating, Chunk-Build
+  speicherschonender.
+
+### Offen
+FPS/Look/Klang auf Ronnys PC; Stadt-Spawn Draw Calls im VM-Test
+weiter über Budget (viele NPCs im Blick), übrige Messpunkte darunter.
+
 ## v0.6.0 – Terrain-Blend-Pass (2026-12-27)
 
 Ronnys Auftrag: Bodentexturen dynamisch ans Umfeld anpassen, Kanten

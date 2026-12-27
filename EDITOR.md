@@ -17,6 +17,17 @@ Der Editor ist Ronnys Mapping-Werkzeug: Welt bauen, ohne Code anzufassen. Er arb
 - **Eigenschaften (rechts):** das gerade ausgewählte Objekt – Position, Drehung, Größe, plus Löschen.
 - **Oben:** Map-Name, Speichern, Rückgängig/Wiederholen, „Im Spiel testen“, Entwurf-Status („Entwurf gesichert um …“).
 
+## Karte, Eigenschaften, Prüfung, Vorschau (Editor-QoL)
+
+Rechts im Editor, von oben nach unten:
+
+- **Karte (Minimap):** Zeigt die ganze Map von oben – Regionen mit Namen, Wege (hell), Flüsse (blau), Objekte (gold), NPCs (türkis), Portale (violette Rauten), Spawn (grüner Ring) und die Kamera (weißer Punkt mit Sichtkreis). Norden ist oben. **Klick auf die Karte** fliegt die Kamera dorthin; ein Klick nahe einem Eintrag wählt ihn gleich aus. Knöpfe: „Ganze Map“, „Zum Spawn“, „Zur Auswahl“. Taste **M** klappt die Karte ein/aus.
+- **Eigenschaften:** Typ, Position X/Z, Y-Offset über dem Boden, Drehung und Skalierung als Zahl **oder Regler** ändern, dann **„Werte anwenden“** (oder Enter im Feld) – ein Rückgängig-Schritt. Die absolute Höhe (Boden + Offset) steht daneben. **„Auf Boden (Y = 0)“** setzt ausgewählte Objekte exakt auf die Bodenhöhe. NPCs, Portale und Spawn stehen immer auf dem Boden; ihre Bodenhöhe wird angezeigt.
+- **Tag/Nacht-Vorschau:** Regler (0–24 Uhr) oder Knöpfe Nacht/Morgen/Mittag/Abend ändern nur Licht und Himmel **im Editor** – die Map bleibt unverändert, es gibt keinen Sound. „Standard“ stellt das normale Editor-Licht wieder her. So siehst du vor dem Veröffentlichen, ob ein Platz nachts noch lesbar ist.
+- **Prüfung (Validierungs-Bericht):** Listet Fehler und Warnungen mit Kategorie: schwebende oder eingegrabene Objekte (Y-Offset über ±0,6 m), doppelte IDs, Portale ohne oder mit fehlendem Ziel, NPCs ohne Namen, Einträge außerhalb der Map, unbekannte Typen und mehr. Filter: Alle/Fehler/Warnungen. **Klick auf einen Eintrag** springt dorthin und wählt ihn aus. Schwebende/eingegrabene Objekte lassen sich per Knopf alle auf einmal auf den Boden setzen.
+- **Statistik:** Objekt-/NPC-/Portalzahlen, Wege+Flüsse, Draw-Call-Schätzung, **Objekte je Region** mit Anteil, Dichte pro Hektar und Balken (Klick fliegt zur Region) sowie die häufigsten Objekt-Typen.
+- **Tastatur-Shortcuts:** Taste **?** (oder der ?-Knopf oben rechts) öffnet die vollständige Übersicht aller Tasten.
+
 ## Platzieren
 
 1. Im Katalog ein Objekt anklicken.
