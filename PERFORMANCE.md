@@ -10,7 +10,7 @@ Auralis Neu wird von Anfang an auf Performance gebaut, nicht nachträglich „op
 4. **Echtes Ausladen:** Ferne 192-m-Zellen geben Geometrie, Instanzen und Kollision frei – unsichtbar schalten zählt nicht. Der Ressourcenzähler muss es beweisen.
 5. **Erst messen, dann optimieren.** Jede Änderung, die „schneller“ sein soll, braucht eine Zahl vorher/nachher aus dem PERF-Overlay.
 
-## Stand v0.4.0 (Eine Welt, 1792 m)
+## Stand v0.5.0 (Ultra-Realismus, 1792 m, 991 Objekte, 58 NPCs)
 
 192-m-Zellen, Sichtweite 205 m, Terrain in 4×4 Kacheln (Frustum-Culling),
 Flora in dieselben Zell-/Material-Buckets gemergt, NPCs < 105 m,

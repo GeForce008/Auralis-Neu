@@ -1,8 +1,11 @@
 // Auralis Neu – Tag/Nacht + Wetter (Stufe 2, nur Darstellung, nur Spiel).
-// Performance-neutral: höchstens 3 zusätzliche Draw Calls (Regen-Punkte,
-// Sterne, Mond) und nur, wenn sie sichtbar sind. Kein Extra-Schatten,
-// keine Auto-Qualität. Im Dungeon (Keller) ist das System aus: dort bleibt
-// es dunkel mit Laternenlicht, wie main.ts es einstellt.
+// v0.5.0 Ultra-Realismus: Himmelskuppel mit Farbverlauf (1 Draw Call),
+// Sonnenscheibe + Glow-Sprite (2), prozedurale Wolken als EIN
+// InstancedMesh (1). Plus wie bisher Regen-Punkte, Sterne, Mond –
+// jeder nur, wenn sichtbar. Kein Post-Processing, keine Textur-Dateien
+// (Canvas-Texturen), keine Auto-Qualität. Im Dungeon (Keller) ist das
+// System aus: dort bleibt es dunkel mit Laternenlicht, wie main.ts es
+// einstellt.
 
 import * as THREE from 'three';
 
@@ -59,6 +62,79 @@ const REGEN_BREITE = 46; // Meter um den Spieler
 const REGEN_HOEHE = 30;
 const STERNE = 700;
 
+// Himmelskuppel/Sonne/Wolken (v0.5.0). Kuppel-Radius < Kamera-Far (1600),
+// Sonne knapp davor, Wolken deutlich darunter über dem Spieler.
+const KUPPEL_RADIUS = 880;
+const SONNE_ABSTAND = 800;
+const WOLKEN = 40;
+const WOLKEN_FELD = 1300; // Wolken wiederholen sich alle 1300 m um den Spieler
+
+// Deterministischer Zufall, damit Wolken/Sterne bei jedem Start gleich
+// liegen (kein Flackern zwischen Sessions, reproduzierbar im Test).
+function samenZufall(samen: number): () => number {
+  let s = samen >>> 0;
+  return () => {
+    s = (s * 1664525 + 1013904223) >>> 0;
+    return s / 4294967296;
+  };
+}
+
+/** Weiche Wolken-Textur: viele überlagerte Radial-Verläufe, flacher Boden. */
+function wolkenTextur(): THREE.Texture {
+  if (typeof document === 'undefined') return new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
+  const c = document.createElement('canvas');
+  c.width = 256; c.height = 128;
+  const g = c.getContext('2d')!;
+  const rnd = samenZufall(4711);
+  // Ballen: unten flach (Wolkenbasis), oben kuppelig.
+  for (let i = 0; i < 46; i++) {
+    const x = 28 + rnd() * 200;
+    const basis = 92 - Math.sin((x / 256) * Math.PI) * 26; // Mitte höher
+    const y = basis - rnd() * 34;
+    const r = 16 + rnd() * 34;
+    const grad = g.createRadialGradient(x, y, 0, x, y, r);
+    grad.addColorStop(0, 'rgba(255,255,255,0.20)');
+    grad.addColorStop(0.6, 'rgba(255,255,255,0.10)');
+    grad.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = grad;
+    g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
+  }
+  // Unterseite leicht abschatten, damit die Wolke Volumen bekommt.
+  const schatten = g.createLinearGradient(0, 58, 0, 118);
+  schatten.addColorStop(0, 'rgba(120,130,150,0)');
+  schatten.addColorStop(1, 'rgba(105,115,140,0.30)');
+  g.globalCompositeOperation = 'source-atop';
+  g.fillStyle = schatten;
+  g.fillRect(0, 0, 256, 128);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/** Radialer Glow für die Sonne (heißer Kern, weiches Auslaufen). */
+function glowTextur(): THREE.Texture {
+  if (typeof document === 'undefined') return new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
+  const c = document.createElement('canvas');
+  c.width = c.height = 256;
+  const g = c.getContext('2d')!;
+  const grad = g.createRadialGradient(128, 128, 0, 128, 128, 128);
+  grad.addColorStop(0, 'rgba(255,255,255,1)');
+  grad.addColorStop(0.16, 'rgba(255,244,214,0.85)');
+  grad.addColorStop(0.38, 'rgba(255,214,150,0.32)');
+  grad.addColorStop(0.7, 'rgba(255,180,110,0.10)');
+  grad.addColorStop(1, 'rgba(255,170,100,0)');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 256, 256);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+interface Wolke {
+  x: number; z: number; hoehe: number;
+  breite: number; tiefe: number; tempo: number; helligkeit: number;
+}
+
 export class WetterSystem {
   private scene: THREE.Scene;
   private sun: THREE.DirectionalLight;
@@ -76,14 +152,146 @@ export class WetterSystem {
   private mond: THREE.Mesh;
   private mondMat: THREE.MeshBasicMaterial;
 
+  // v0.5.0: Kuppel, Sonne, Wolken
+  private kuppel: THREE.Mesh;
+  private kuppelUniforms: {
+    oben: { value: THREE.Color };
+    mitte: { value: THREE.Color };
+    horizont: { value: THREE.Color };
+    boden: { value: THREE.Color };
+    sonnenRichtung: { value: THREE.Vector3 };
+    sonnenFarbe: { value: THREE.Color };
+    sonnenGlow: { value: number };
+  };
+  private sonnenScheibe: THREE.Mesh;
+  private sonnenScheibeMat: THREE.MeshBasicMaterial;
+  private sonnenGlow: THREE.Sprite;
+  private sonnenGlowMat: THREE.SpriteMaterial;
+  private wolkenMesh: THREE.InstancedMesh;
+  private wolkenMat: THREE.MeshBasicMaterial;
+  private wolken: Wolke[] = [];
+  private wolkenZeit = 0;
+
   private cA = new THREE.Color();
   private cB = new THREE.Color();
   private cGrau = new THREE.Color(0x8a949e);
+  private cTmp = new THREE.Color();
+  private cTiefblau = new THREE.Color(0x2a5a9e);
+  private cNachtblau = new THREE.Color(0x050a1c);
+  private cWolkenNacht = new THREE.Color(0x1c2742);
+  private vSonnenDir = new THREE.Vector3();
+  private vLichtDir = new THREE.Vector3();
+  private mTmp = new THREE.Matrix4();
+  private mBlick = new THREE.Matrix4();
+  private qTmp = new THREE.Quaternion();
+  private vPos = new THREE.Vector3();
+  private vSkala = new THREE.Vector3();
+  private vOben = new THREE.Vector3(0, 1, 0);
 
   constructor(scene: THREE.Scene, sun: THREE.DirectionalLight, hemi: THREE.HemisphereLight) {
     this.scene = scene;
     this.sun = sun;
     this.hemi = hemi;
+
+    // --- Himmelskuppel: Farbverlauf Horizont -> Zenit + Sonnenglut ---
+    // fog:false, depthWrite aus, ganz hinten (renderOrder -20). Die
+    // Horizontfarbe ist exakt die Nebelfarbe -> kein sichtbarer Übergang
+    // zwischen Weltende und Himmel.
+    this.kuppelUniforms = {
+      oben: { value: new THREE.Color(0x3d74b8) },
+      mitte: { value: new THREE.Color(0x87b5d9) },
+      horizont: { value: new THREE.Color(0x9dbfd9) },
+      boden: { value: new THREE.Color(0x6d7f8c) },
+      sonnenRichtung: { value: new THREE.Vector3(0, 1, 0) },
+      sonnenFarbe: { value: new THREE.Color(0xffedb8) },
+      sonnenGlow: { value: 0.5 },
+    };
+    const kuppelMat = new THREE.ShaderMaterial({
+      uniforms: this.kuppelUniforms,
+      side: THREE.BackSide,
+      depthWrite: false,
+      fog: false,
+      vertexShader: /* glsl */ `
+        varying vec3 vRichtung;
+        void main() {
+          vRichtung = position;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }`,
+      fragmentShader: /* glsl */ `
+        uniform vec3 oben;
+        uniform vec3 mitte;
+        uniform vec3 horizont;
+        uniform vec3 boden;
+        uniform vec3 sonnenRichtung;
+        uniform vec3 sonnenFarbe;
+        uniform float sonnenGlow;
+        varying vec3 vRichtung;
+        void main() {
+          vec3 dir = normalize(vRichtung);
+          float h = dir.y;
+          vec3 farbe = mix(horizont, mitte, smoothstep(0.0, 0.15, h));
+          farbe = mix(farbe, oben, smoothstep(0.07, 0.48, h));
+          farbe = mix(farbe, boden, smoothstep(0.0, -0.28, h));
+          // Vorwärts-Streuung: Glut um die Sonne, am stärksten am Horizont.
+          float zurSonne = max(dot(dir, sonnenRichtung), 0.0);
+          float glut = pow(zurSonne, 10.0) * 0.34 + pow(zurSonne, 90.0) * 0.55;
+          farbe += sonnenFarbe * glut * sonnenGlow;
+          gl_FragColor = vec4(farbe, 1.0);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }`,
+    });
+    this.kuppel = new THREE.Mesh(new THREE.SphereGeometry(KUPPEL_RADIUS, 32, 18), kuppelMat);
+    this.kuppel.frustumCulled = false;
+    this.kuppel.renderOrder = -20;
+    scene.add(this.kuppel);
+
+    // --- Sonnenscheibe + Glow-Sprite ---
+    this.sonnenScheibeMat = new THREE.MeshBasicMaterial({
+      color: 0xfff6dd, transparent: true, opacity: 1, fog: false, depthWrite: false,
+    });
+    this.sonnenScheibe = new THREE.Mesh(new THREE.CircleGeometry(30, 32), this.sonnenScheibeMat);
+    this.sonnenScheibe.frustumCulled = false;
+    this.sonnenScheibe.renderOrder = -18;
+    scene.add(this.sonnenScheibe);
+
+    this.sonnenGlowMat = new THREE.SpriteMaterial({
+      map: glowTextur(), color: 0xffe9bb, transparent: true, opacity: 0.9,
+      fog: false, depthWrite: false, blending: THREE.AdditiveBlending,
+    });
+    this.sonnenGlow = new THREE.Sprite(this.sonnenGlowMat);
+    this.sonnenGlow.scale.set(360, 360, 1);
+    this.sonnenGlow.frustumCulled = false;
+    this.sonnenGlow.renderOrder = -17;
+    scene.add(this.sonnenGlow);
+
+    // --- Wolken: EIN InstancedMesh (1 Draw Call für alle 40) ---
+    const rnd = samenZufall(20261227);
+    for (let i = 0; i < WOLKEN; i++) {
+      this.wolken.push({
+        x: (rnd() - 0.5) * WOLKEN_FELD,
+        z: (rnd() - 0.5) * WOLKEN_FELD,
+        hoehe: 135 + rnd() * 75,
+        breite: 150 + rnd() * 190,
+        tiefe: 55 + rnd() * 55,
+        tempo: 1.4 + rnd() * 2.2, // m/s Drift
+        helligkeit: 0.78 + rnd() * 0.22,
+      });
+    }
+    this.wolkenMat = new THREE.MeshBasicMaterial({
+      map: wolkenTextur(), transparent: true, opacity: 0.6,
+      depthWrite: false, fog: false, // FrontSide: DoubleSide kostet 2 Draw Calls
+    });
+    this.wolkenMesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), this.wolkenMat, WOLKEN);
+    this.wolkenMesh.frustumCulled = false;
+    this.wolkenMesh.renderOrder = -16;
+    // Pro-Wolke-Helligkeit als Instanzfarbe (einmalig).
+    for (let i = 0; i < WOLKEN; i++) {
+      const h = this.wolken[i].helligkeit;
+      this.wolkenMesh.setColorAt(i, this.cTmp.setRGB(h, h, h));
+    }
+    if (this.wolkenMesh.instanceColor) this.wolkenMesh.instanceColor.needsUpdate = true;
+    scene.add(this.wolkenMesh);
 
     // Regen: EIN Points-Objekt um den Spieler, Tropfen fallen und
     // springen oben wieder rein. Kein Schatten, kein Post-Processing.
@@ -122,6 +330,7 @@ export class WetterSystem {
     this.sterne = new THREE.Points(sternGeo, this.sterneMat);
     this.sterne.frustumCulled = false;
     this.sterne.visible = false;
+    this.sterne.renderOrder = -19;
     scene.add(this.sterne);
 
     // Mond: eine einfache helle Scheibe, immer zum Spieler gedreht.
@@ -131,6 +340,7 @@ export class WetterSystem {
     this.mond = new THREE.Mesh(new THREE.CircleGeometry(17, 24), this.mondMat);
     this.mond.frustumCulled = false;
     this.mond.visible = false;
+    this.mond.renderOrder = -18;
     scene.add(this.mond);
   }
 
@@ -141,6 +351,10 @@ export class WetterSystem {
       this.regen.visible = false;
       this.sterne.visible = false;
       this.mond.visible = false;
+      this.kuppel.visible = false;
+      this.sonnenScheibe.visible = false;
+      this.sonnenGlow.visible = false;
+      this.wolkenMesh.visible = false;
     }
   }
 
@@ -205,9 +419,10 @@ export class WetterSystem {
   }
 
   /**
-   * Pro Frame aufrufen. Setzt Sonne/Himmel/Nebel und bewegt Regen,
-   * Sterne und Mond mit dem Spieler. Im Dungeon (!aktiv) wird nur die
-   * Sonne am Spieler gehalten (Schattenkamera), sonst nichts angefasst.
+   * Pro Frame aufrufen. Setzt Sonne/Himmel/Nebel und bewegt Kuppel,
+   * Sonne, Wolken, Regen, Sterne und Mond mit dem Spieler. Im Dungeon
+   * (!aktiv) wird nur die Sonne am Spieler gehalten (Schattenkamera),
+   * sonst nichts angefasst.
    */
   update(dt: number, spieler: THREE.Vector3): void {
     if (!this.aktiv) {
@@ -219,6 +434,7 @@ export class WetterSystem {
 
     const { a, b, t } = this.phase();
     const lerp = THREE.MathUtils.lerp;
+    const clamp = THREE.MathUtils.clamp;
 
     // Wetter-Einfluss: Grauanteil, Sonnen-Dämpfung, Nebelweite.
     let grau = 0, sonnenFaktor = 1, nebelNah = 190, nebelFern = 540;
@@ -243,12 +459,12 @@ export class WetterSystem {
     // Sonne/Mond-Licht: Winkel aus der Tageszeit (6h Ost, 12h oben, 18h West).
     const winkel = ((this.stunde - 6) / 12) * Math.PI;
     const hoehe = Math.sin(winkel); // -1..1, nachts negativ
-    const nacht = THREE.MathUtils.clamp(-hoehe * 2.2, 0, 1);
-    const sonnenDir = new THREE.Vector3(Math.cos(winkel) * 0.85, Math.max(hoehe, -0.9), 0.38).normalize();
+    const nacht = clamp(-hoehe * 2.2, 0, 1);
+    const sonnenDir = this.vSonnenDir.set(Math.cos(winkel) * 0.85, Math.max(hoehe, -0.9), 0.38).normalize();
     // Nachts kommt das (schwache, blaue) Licht vom Mond, gegenüber der Sonne.
     const lichtDir = nacht > 0.5
-      ? new THREE.Vector3(-sonnenDir.x, Math.max(0.35, -hoehe), -0.3).normalize()
-      : sonnenDir;
+      ? this.vLichtDir.set(-sonnenDir.x, Math.max(0.35, -hoehe), -0.3).normalize()
+      : this.vLichtDir.copy(sonnenDir);
     this.sun.position.copy(spieler).addScaledVector(lichtDir, 110);
     this.sun.target.position.copy(spieler);
     this.misch(a.sonne, b.sonne, t, this.sun.color);
@@ -256,6 +472,86 @@ export class WetterSystem {
     this.misch(a.hemiHimmel, b.hemiHimmel, t, this.hemi.color);
     this.misch(a.hemiBoden, b.hemiBoden, t, this.hemi.groundColor);
     this.hemi.intensity = lerp(a.hemiStaerke, b.hemiStaerke, t) * (1 - grau * 0.25);
+
+    // --- Himmelskuppel füttern (1 Draw Call) ---
+    const u = this.kuppelUniforms;
+    const tagFaktor = clamp(hoehe * 1.25 + 0.58, 0, 1); // Dämmerung zählt mit
+    u.horizont.value.copy(fog.color); // exakt Nebelfarbe = nahtlos
+    u.mitte.value.copy(himmel);
+    // Zenit: dunkler + satter als der Horizont, bei Dämmerung ins
+    // Blau-Violett statt dunkles Orange, nachts fast schwarzblau.
+    u.oben.value.copy(himmel).multiplyScalar(0.52)
+      .lerp(this.cTiefblau, 0.55 * tagFaktor)
+      .lerp(this.cNachtblau, nacht * 0.75)
+      .lerp(this.cGrau, grau * 0.65);
+    u.boden.value.copy(fog.color).multiplyScalar(0.72);
+    u.sonnenRichtung.value.copy(sonnenDir);
+    u.sonnenFarbe.value.copy(this.sun.color);
+    // Glut: bei tief stehender Sonne am stärksten, Wolken/Nebel schlucken sie.
+    const sonnenSicht = this.wetter === 'klar' ? 1 : this.wetter === 'bewoelkt' ? 0.35
+      : this.wetter === 'regen' ? 0.12 : 0.04;
+    u.sonnenGlow.value = clamp(hoehe * 2.4 + 0.55, 0, 1) * sonnenSicht
+      * (1.25 - clamp(hoehe, 0, 1) * 0.55);
+    this.kuppel.visible = true;
+    this.kuppel.position.copy(spieler);
+
+    // --- Sonnenscheibe + Glow (2 Draw Calls, nur wenn über Horizont) ---
+    const sonnenAlpha = clamp(hoehe * 6 + 0.35, 0, 1) * sonnenSicht;
+    this.sonnenScheibe.visible = sonnenAlpha > 0.02;
+    this.sonnenGlow.visible = sonnenAlpha > 0.02;
+    if (this.sonnenScheibe.visible) {
+      this.sonnenScheibe.position.copy(spieler).addScaledVector(sonnenDir, SONNE_ABSTAND);
+      this.sonnenScheibe.lookAt(spieler.x, spieler.y + 2, spieler.z);
+      // Scheibe fast weiß, Glow trägt die warme Sonnenfarbe.
+      this.sonnenScheibeMat.color.copy(this.sun.color).lerp(this.cTmp.setHex(0xffffff), 0.72);
+      this.sonnenScheibeMat.opacity = sonnenAlpha;
+      this.sonnenGlow.position.copy(this.sonnenScheibe.position);
+      this.sonnenGlowMat.color.copy(this.sun.color);
+      // Tiefe Sonne = größerer, weicherer Hof.
+      const hof = lerp(470, 330, clamp(hoehe, 0, 1));
+      this.sonnenGlow.scale.set(hof, hof, 1);
+      this.sonnenGlowMat.opacity = sonnenAlpha * lerp(0.95, 0.62, clamp(hoehe, 0, 1));
+    }
+
+    // --- Wolken (1 Draw Call): driften, färben sich mit Tageszeit ---
+    this.wolkenZeit += dt;
+    const wolkenAnzahl = this.wetter === 'klar' ? 26 : this.wetter === 'nebel' ? 16 : WOLKEN;
+    const wolkenAlphaBasis = this.wetter === 'klar' ? 0.52 : this.wetter === 'bewoelkt' ? 0.88
+      : this.wetter === 'regen' ? 0.94 : 0.3;
+    // Nachts fast aus (dunkle Silhouetten), Sterne bleiben sichtbar.
+    const wolkenAlpha = wolkenAlphaBasis * (1 - nacht * 0.82);
+    this.wolkenMesh.visible = wolkenAlpha > 0.02;
+    if (this.wolkenMesh.visible) {
+      this.wolkenMesh.count = wolkenAnzahl;
+      // Farbe: tags weiß, Dämmerung warm (Sonnenfarbe), Regen grau,
+      // Nacht dunkles Blaugrau.
+      this.cTmp.setHex(0xffffff)
+        .lerp(this.sun.color, clamp(1 - Math.abs(hoehe) * 1.6, 0, 1) * 0.7)
+        .lerp(this.cGrau, grau * 0.9)
+        .multiplyScalar(1 - grau * 0.55)
+        .lerp(this.cWolkenNacht, nacht * 0.92);
+      this.wolkenMat.color.copy(this.cTmp);
+      this.wolkenMat.opacity = wolkenAlpha;
+      const halb = WOLKEN_FELD / 2;
+      for (let i = 0; i < wolkenAnzahl; i++) {
+        const w = this.wolken[i];
+        // Drift mit Wind (+x, leicht +z), relativ zum Spieler gewickelt,
+        // damit Wolken nie ausgehen und nie springen.
+        let dx = w.x + this.wolkenZeit * w.tempo - spieler.x;
+        let dz = w.z + this.wolkenZeit * w.tempo * 0.22 - spieler.z;
+        dx = ((dx + halb) % WOLKEN_FELD + WOLKEN_FELD) % WOLKEN_FELD - halb;
+        dz = ((dz + halb) % WOLKEN_FELD + WOLKEN_FELD) % WOLKEN_FELD - halb;
+        this.vPos.set(spieler.x + dx, spieler.y + w.hoehe, spieler.z + dz);
+        // Billboard zum Spieler (≈ Kamera): Wolke steht immer aufrecht,
+        // Frontseite (+z) zeigt zum Spieler -> FrontSide reicht.
+        this.mBlick.lookAt(spieler, this.vPos, this.vOben);
+        this.qTmp.setFromRotationMatrix(this.mBlick);
+        this.vSkala.set(w.breite, w.tiefe, 1);
+        this.mTmp.compose(this.vPos, this.qTmp, this.vSkala);
+        this.wolkenMesh.setMatrixAt(i, this.mTmp);
+      }
+      this.wolkenMesh.instanceMatrix.needsUpdate = true;
+    }
 
     // Sterne + Mond: nur nachts und nur bei klarem Himmel richtig sichtbar.
     const klarFaktor = this.wetter === 'klar' ? 1 : this.wetter === 'bewoelkt' ? 0.25 : 0;

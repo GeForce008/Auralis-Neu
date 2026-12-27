@@ -2,6 +2,43 @@
 
 Alle nennenswerten Änderungen, neueste zuerst. Format: Version – Datum – Stufe. Jeder Eintrag sagt ehrlich, was drin ist und was noch offen ist. Einzelne Bugfixes stehen zusätzlich in [HOTFIXES.md](HOTFIXES.md).
 
+## v0.5.0 – Ultra-Realismus-Pass (2026-12-27)
+
+Ronnys Auftrag: Map ultra realistisch – Grafik, Aufbau, Fauna,
+visuelle Effekte, mehr Häuser, fahrender Händler, Mobs, Teleporter,
+Ruinen, kaputte Häuser. Ehrlich: Browser-WebGL, keine PS5 – aber
+Maximum im Budget (Draw Calls, 1024-KTX2, keine Auto-Qualität).
+
+### Hinzugefügt / geändert
+- **Himmel:** Gradient-Kuppel mit Sonnenglut, Sonnenscheibe + Glow,
+  40 driftende prozedurale Wolken (1 Draw Call), Dämmerung/Nacht/
+  Wetter färben alles. **Effekte:** Pollen, fallende Blätter,
+  Schornstein-Rauch, Glühwürmchen nachts, Teleporter-Glitzer
+  (5 Points-Systeme). Fensterlicht + Nachtlicht-Pool (8 echte
+  Punktlichter an nächsten Laternen/Fackeln/Teleportern),
+  Schatten 4096 + Radius, Wasser mit mehr Fresnel/Schaum.
+- **Welt gefüllt:** 991 Objekte, 58 NPCs. Stadt-Vororte mit
+  Fachwerk/Steinhäusern, Gärten, Springbrunnen, Groß-Marktständen,
+  Straßenlaternen; Dorf im Westen, alte Ruinen im Osten
+  (Tempel/Turm/kaputte Häuser), Friedhof mit Kapelle, Banditenlager
+  im Wald, Höhlen-Eingang, Wassermühle, mehr Hafen-Häuser.
+  Katalog 50 → 73 Typen, alles im Editor setzbar.
+- **Teleporter:** Steinkreis-Teleporter Ruinen ↔ Friedhof ↔
+  Eichenwald ↔ Salzbucht mit Glitzer-Effekt.
+- **Leben:** Fahrender Händler Korbin mit Pferd + Karren fährt
+  Salzbucht ↔ Grauwacht ↔ Eichenwald, hält an Halten und bei
+  Spielernähe, verkauft Heiltränke für 12 Gold (E). Neue Mobs:
+  Wildschweine/Keiler, Wald-/Grabspinnen, Skelettkrieger,
+  Banditen (+Hauptmann), dazu Ziegen/Katzen/Fuchs als eigene
+  Modelle, alle mit Gang-Animation.
+- **Performance:** Schatten nur nah (Schattenkamera ±46 m),
+  NPC-Sichtweite 58 m, Flora-Dichte 1,35.
+
+### Offen
+FPS/Look/Sound auf Ronnys PC; Stadt-Spawn Draw Calls im
+SwiftShader-Test über Budget (viele NPCs im Blick), Markt/Dorf/
+Ruinen darunter – echte GPU entscheidet.
+
 ## v0.4.0 – Eine Welt: Wege, Fluss, Flora/Fauna, neue Bäume (2026-12-27)
 
 Ronnys Auftrag: keine 50.000 Einzel-Maps – Grauwacht, Eichenwald und

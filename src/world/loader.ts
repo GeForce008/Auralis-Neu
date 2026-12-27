@@ -64,7 +64,9 @@ export class ResourceLoader {
       ]);
       this.materials.set(set, new THREE.MeshStandardMaterial({
         map: diff, normalMap: nor, roughnessMap: rough,
-        roughness: 1, metalness: 0, vertexColors: true,
+        normalScale: new THREE.Vector2(1.15, 1.15),
+        roughness: 1, metalness: 0.02, vertexColors: true,
+        envMapIntensity: 0.55,
       }));
       done++;
       onProgress?.(done, todo.length, `Textur-Set „${set}“`);
@@ -168,13 +170,26 @@ export class ResourceLoader {
           vec3 viewDir = normalize(cameraPosition - vWorld);
           float fresnel = pow(1.0 - max(viewDir.y, 0.0), 2.0);
           vec3 col = mix(uDeep, uShallow, 0.45 + w * 0.3);
-          col = mix(col, uSky, fresnel * 0.55);
-          col += sparkle * 0.35;
+          col = mix(col, uSky, fresnel * 0.68);
+          col += sparkle * 0.55;
+          float foam = smoothstep(0.86, 1.0, wave(flow * 11.0 + 9.1));
+          col += foam * 0.12;
           // Ufer: uv.x läuft quer (-0.62..0.62 * Breite / 5), Rand ausblenden
           float edge = smoothstep(1.15, 0.55, abs(vUv.x));
           gl_FragColor = vec4(col, 0.82 * edge + 0.1);
         }`,
     });
+  }
+
+  /** Fenster/Feuer leuchten abends/nachts stärker (0 = Tag, 1 = Nacht). */
+  setNightFactor(f: number): void {
+    const m = this.materials.get('emissive') as THREE.MeshStandardMaterial | undefined;
+    if (m) m.emissiveIntensity = 1.15 + THREE.MathUtils.clamp(f, 0, 1) * 2.1;
+    const w = this.materials.get('wasser') as THREE.ShaderMaterial | undefined;
+    if (w) {
+      w.uniforms.uSky.value.setHex(0xbfe0f2).lerp(new THREE.Color(0x1c2c4a), f * 0.85);
+      w.uniforms.uDeep.value.setHex(0x1d4e63).lerp(new THREE.Color(0x0d2233), f * 0.8);
+    }
   }
 
   noteGeometryDisposed(count = 1): void { this.geometriesDisposed += count; }

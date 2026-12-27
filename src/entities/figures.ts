@@ -7,6 +7,8 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const plainMat = new THREE.MeshStandardMaterial({ roughness: 0.9, metalness: 0, vertexColors: true });
+/** Facettiertes Material für die v0.5.0-Modelle (Fell/Borsten/Knochen/Holz). */
+const flatMat = new THREE.MeshStandardMaterial({ roughness: 0.94, metalness: 0, vertexColors: true, flatShading: true });
 
 function tinted(geo: THREE.BufferGeometry, hex: number): THREE.BufferGeometry {
   const c = new THREE.Color(hex);
@@ -43,11 +45,11 @@ function cone(r: number, h: number, hex: number, x = 0, y = 0, z = 0, rx = 0, rz
   return tinted(g, hex);
 }
 
-function mergedMesh(parts: THREE.BufferGeometry[]): THREE.Mesh {
+function mergedMesh(parts: THREE.BufferGeometry[], mat: THREE.Material = plainMat): THREE.Mesh {
   const geo = mergeGeometries(parts, false);
   if (!geo) throw new Error('Figuren-Geometrie konnte nicht gemergt werden');
   for (const p of parts) p.dispose();
-  const mesh = new THREE.Mesh(geo, plainMat);
+  const mesh = new THREE.Mesh(geo, mat);
   mesh.castShadow = false;
   return mesh;
 }
@@ -242,9 +244,13 @@ export function makeChicken(): Creature {
 }
 
 export function animateCreature(c: Creature, dt: number, speed: number): void {
-  if (speed > 0.1) c.phase += dt * (6 + speed * 2);
-  c.body.position.y = speed > 0.1 ? Math.abs(Math.sin(c.phase)) * 0.06 : 0;
-  c.body.rotation.x = speed > 0.1 ? Math.sin(c.phase) * 0.05 : 0;
+  const moving = speed > 0.1;
+  const gaitRate = (c.body.userData.gaitRate as number | undefined) ?? 1;
+  const bobAmp = (c.body.userData.bobAmp as number | undefined) ?? 0.06;
+  if (moving) c.phase += dt * (6 + speed * 2) * gaitRate;
+  c.body.position.y = moving ? Math.abs(Math.sin(c.phase)) * bobAmp : 0;
+  c.body.rotation.x = moving ? Math.sin(c.phase) * 0.05 : 0;
+  animateAppendages(c, dt, speed, moving);
 }
 
 // ---------- Namensschild & HP-Balken ----------
@@ -308,7 +314,12 @@ export class HpBar {
 
 export function disposeFigure(group: THREE.Group): void {
   group.traverse((o) => {
-    if (o instanceof THREE.Mesh) o.geometry.dispose();
+    if (o instanceof THREE.Mesh) {
+      o.geometry.dispose();
+      // Eigene Materialien (z. B. Laternen-Glas) entsorgen, geteilte nicht
+      const m = o.material as THREE.Material;
+      if (m !== plainMat && m !== flatMat) m.dispose();
+    }
     if (o instanceof THREE.Sprite) {
       const m = o.material as THREE.SpriteMaterial;
       m.map?.dispose(); m.dispose();
@@ -426,4 +437,741 @@ export function animateWings(c: WingedCreature, dt: number, schnell = false): vo
   c.wingL.rotation.z = flap;
   c.wingR.rotation.z = -flap;
   c.body.position.y = Math.sin(c.phase * (schnell ? 0.5 : 1)) * (schnell ? 0.08 : 0.05);
+}
+
+// ---------- v0.5.0 Ultra-Realismus: Wildschwein, Spinne, Skelett, Bandit,
+// Pferd, Händlerkarren, Fuchs, Katze, Ziege ----------
+// Alle Modelle: Front lokal +Z, Boden y=0, ein gemergtes Flat-Shading-Mesh
+// pro Körperteil; nur Beine/Schwanz/Kopf/Räder sind eigene Pivots.
+// Bein-Animation läuft über body.userData (legs/tail/head), damit die
+// Creature-Schnittstelle und animateCreature rückwärtskompatibel bleiben.
+
+type V3 = [number, number, number];
+
+/** Niedrig segmentierte Kugel für die neuen Modelle (flatShading). */
+function ball(r: number, hex: number, x = 0, y = 0, z = 0, sx = 1, sy = 1, sz = 1): THREE.BufferGeometry {
+  const g = new THREE.SphereGeometry(r, 10, 8);
+  g.scale(sx, sy, sz); g.translate(x, y, z);
+  return tinted(g, hex);
+}
+/** Zylinder-Segment von a nach b (rA an a, rB an b) – Beine, Hauer, Speichen. */
+function seg(a: V3, b: V3, rA: number, rB: number, hex: number, segN = 7): THREE.BufferGeometry {
+  const va = new THREE.Vector3(...a), vb = new THREE.Vector3(...b);
+  const dir = vb.clone().sub(va);
+  const len = dir.length();
+  const g = new THREE.CylinderGeometry(rB, rA, len, segN);
+  g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize()));
+  const mid = va.add(vb).multiplyScalar(0.5);
+  g.translate(mid.x, mid.y, mid.z);
+  return tinted(g, hex);
+}
+function tor(r: number, tube: number, hex: number, x = 0, y = 0, z = 0,
+             rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1): THREE.BufferGeometry {
+  const g = new THREE.TorusGeometry(r, tube, 7, 16);
+  if (rx) g.rotateX(rx); if (ry) g.rotateY(ry); if (rz) g.rotateZ(rz);
+  g.scale(sx, sy, sz); g.translate(x, y, z);
+  return tinted(g, hex);
+}
+function flatMesh(parts: THREE.BufferGeometry[]): THREE.Mesh {
+  return mergedMesh(parts, flatMat);
+}
+
+interface LegAnim {
+  pivot: THREE.Group; offset: number; amp: number;
+  axis: 'x' | 'y'; lift: number;
+  baseX: number; baseY: number; baseZ: number;
+}
+
+/** Bein-Pivot an (x,y,z) hängen und für animateCreature registrieren. */
+function addLeg(body: THREE.Group, legs: LegAnim[], x: number, y: number, z: number,
+                parts: THREE.BufferGeometry[], offset: number, amp = 0.5,
+                axis: 'x' | 'y' = 'x', lift = 0): THREE.Group {
+  const pivot = new THREE.Group();
+  pivot.position.set(x, y, z);
+  pivot.add(flatMesh(parts));
+  body.add(pivot);
+  legs.push({ pivot, offset, amp, axis, lift, baseX: 0, baseY: 0, baseZ: 0 });
+  return pivot;
+}
+
+/** Gerades Vierbeiner-Bein, Geometrie hängt vom Pivot nach unten (Länge len). */
+function straightLeg(len: number, r: number, fell: number, hoof: number, sock?: number): THREE.BufferGeometry[] {
+  const parts = [
+    seg([0, 0.04, 0], [0, -len * 0.52, 0.015], r, r * 0.78, fell),
+    ball(r * 0.85, fell, 0, -len * 0.52, 0.015),
+    seg([0, -len * 0.52, 0.015], [0, -len + 0.05, 0], r * 0.72, r * 0.58, sock ?? fell),
+    box(r * 1.7, 0.09, r * 2.6, hoof, 0, -len + 0.045, 0.035),
+  ];
+  return parts;
+}
+
+/** Creature fertigstellen: Animationsdaten in body.userData ablegen. */
+function finishCreature(group: THREE.Group, body: THREE.Group, legs: LegAnim[],
+                        opts: { gaitRate?: number; bobAmp?: number; tail?: THREE.Group; head?: THREE.Group } = {}): Creature {
+  body.userData.legs = legs;
+  body.userData.gaitRate = opts.gaitRate ?? 1;
+  body.userData.bobAmp = opts.bobAmp ?? 0.06;
+  body.userData.legAmp = 0;
+  body.userData.idleT = Math.random() * 10;
+  if (opts.tail) body.userData.tail = opts.tail;
+  if (opts.head) body.userData.head = opts.head;
+  return { group, body, phase: Math.random() * 6 };
+}
+
+/** Beine/Schwanz/Kopf animieren; alte Kreaturen ohne userData bleiben unberührt. */
+function animateAppendages(c: Creature, dt: number, speed: number, moving: boolean): void {
+  const u = c.body.userData;
+  u.idleT = ((u.idleT as number | undefined) ?? 0) + dt;
+  const legs = u.legs as LegAnim[] | undefined;
+  if (legs && legs.length) {
+    const target = moving ? Math.min(1, 0.35 + speed * 0.35) : 0;
+    const cur = (u.legAmp as number | undefined) ?? 0;
+    u.legAmp = cur + (target - cur) * Math.min(1, dt * 7);
+    const k = u.legAmp as number;
+    for (const leg of legs) {
+      const swing = Math.sin(c.phase + leg.offset) * leg.amp * k;
+      leg.pivot.rotation.x = leg.baseX + (leg.axis === 'x' ? swing : 0);
+      leg.pivot.rotation.y = leg.baseY + (leg.axis === 'y' ? swing : 0);
+      leg.pivot.rotation.z = leg.baseZ + Math.max(0, Math.cos(c.phase + leg.offset)) * leg.lift * k;
+    }
+  }
+  const tail = u.tail as THREE.Group | undefined;
+  if (tail) {
+    const t = u.idleT as number;
+    tail.rotation.y = Math.sin(moving ? c.phase * 0.6 : t * 1.7) * (moving ? 0.3 : 0.18);
+    tail.rotation.x = Math.sin(t * 2.3) * 0.05;
+  }
+  const head = u.head as THREE.Group | undefined;
+  if (head) {
+    head.rotation.x = moving ? Math.sin(c.phase) * 0.055 : Math.sin((u.idleT as number) * 0.9) * 0.04;
+    head.rotation.y = moving ? 0 : Math.sin((u.idleT as number) * 0.45) * 0.12;
+  }
+}
+
+/** Schwanz-Pivot mit gemergten Teilen an body hängen. */
+function addTail(body: THREE.Group, x: number, y: number, z: number,
+                 parts: THREE.BufferGeometry[]): THREE.Group {
+  const pivot = new THREE.Group();
+  pivot.position.set(x, y, z);
+  pivot.add(flatMesh(parts));
+  body.add(pivot);
+  return pivot;
+}
+
+/** Kopf-Pivot (Geometrie lokal zum Pivot) an body hängen. */
+function addHead(body: THREE.Group, x: number, y: number, z: number,
+                 parts: THREE.BufferGeometry[]): THREE.Group {
+  const pivot = new THREE.Group();
+  pivot.position.set(x, y, z);
+  pivot.add(flatMesh(parts));
+  body.add(pivot);
+  return pivot;
+}
+
+/** Wildschwein: massiger Leib, Schulterbuckel, Borstenkamm, Hauer, Rüssel. */
+export function makeBoar(): Creature {
+  const group = new THREE.Group();
+  const body = new THREE.Group();
+  group.add(body);
+  const fell = 0x4e4238, dunkel = 0x382e26, hell = 0x6a5a4a;
+  const parts: THREE.BufferGeometry[] = [
+    ball(0.52, fell, 0, 0.68, -0.08, 0.88, 0.92, 1.45),           // Leib
+    ball(0.43, fell, 0, 0.94, 0.36, 0.92, 0.86, 1.0),             // Schulterbuckel
+    ball(0.46, dunkel, 0, 0.52, -0.12, 0.84, 0.8, 1.3),           // Bauch
+    ball(0.34, fell, 0, 0.74, 0.8, 0.86, 0.92, 1.05),             // Schädel
+    ball(0.26, hell, -0.24, 0.62, 0.82, 0.6, 0.9, 1.0),           // Backenbart
+    ball(0.26, hell, 0.24, 0.62, 0.82, 0.6, 0.9, 1.0),
+    cyl(0.15, 0.22, 0.44, fell, 0, 0.63, 1.14, Math.PI / 2 + 0.18, 0, 9), // Rüssel
+    cyl(0.165, 0.165, 0.09, 0x8a6f63, 0, 0.57, 1.36, Math.PI / 2 + 0.18, 0, 9), // Rüsselscheibe
+    ball(0.035, 0x241c16, -0.07, 0.59, 1.42),                      // Nüstern
+    ball(0.035, 0x241c16, 0.07, 0.59, 1.42),
+    ball(0.042, 0x17110c, -0.21, 0.86, 1.04),                      // Augen
+    ball(0.042, 0x17110c, 0.21, 0.86, 1.04),
+    box(0.16, 0.06, 0.1, dunkel, -0.21, 0.95, 1.0, 0, 0.3, 0.25),  // Brauenwülste
+    box(0.16, 0.06, 0.1, dunkel, 0.21, 0.95, 1.0, 0, -0.3, -0.25),
+    cone(0.11, 0.32, dunkel, -0.26, 1.06, 0.64, -0.35, 0.55),      // Ohren
+    cone(0.11, 0.32, dunkel, 0.26, 1.06, 0.64, -0.35, -0.55),
+    cone(0.06, 0.2, 0x9a7a72, -0.25, 1.04, 0.68, -0.35, 0.55),
+    cone(0.06, 0.2, 0x9a7a72, 0.25, 1.04, 0.68, -0.35, -0.55),
+  ];
+  // Hauer: zwei gebogene Segmente je Seite, Spitze nach oben/hinten
+  for (const sx of [-1, 1]) {
+    parts.push(seg([sx * 0.15, 0.48, 1.24], [sx * 0.24, 0.66, 1.32], 0.038, 0.024, 0xe8dfc8));
+    parts.push(seg([sx * 0.24, 0.66, 1.32], [sx * 0.27, 0.86, 1.22], 0.024, 0.006, 0xf2ead2));
+    parts.push(seg([sx * 0.1, 0.44, 1.3], [sx * 0.13, 0.56, 1.34], 0.022, 0.008, 0xe8dfc8)); // Unterzähne
+  }
+  // Borstenkamm entlang der Wirbelsäule
+  for (let i = 0; i < 10; i++) {
+    const z = 0.68 - i * 0.17;
+    const y = 1.3 - Math.abs(i - 2.5) * 0.045;
+    parts.push(cone(0.055, 0.3, dunkel, Math.sin(i * 2.7) * 0.05, y, z, -0.55, Math.sin(i * 1.9) * 0.2));
+  }
+  body.add(flatMesh(parts));
+  const legs: LegAnim[] = [];
+  // Trab: diagonal versetzt
+  addLeg(body, legs, -0.3, 0.54, 0.44, straightLeg(0.54, 0.115, dunkel, 0x241c16), 0, 0.55);
+  addLeg(body, legs, 0.3, 0.54, 0.44, straightLeg(0.54, 0.115, dunkel, 0x241c16), Math.PI, 0.55);
+  addLeg(body, legs, -0.32, 0.54, -0.52, straightLeg(0.54, 0.13, dunkel, 0x241c16), Math.PI, 0.55);
+  addLeg(body, legs, 0.32, 0.54, -0.52, straightLeg(0.54, 0.13, dunkel, 0x241c16), 0, 0.55);
+  const tail = addTail(body, 0, 0.88, -0.8, [
+    seg([0, 0, 0], [0.05, -0.34, -0.16], 0.035, 0.02, dunkel),
+    cone(0.06, 0.22, dunkel, 0.06, -0.44, -0.19, Math.PI),
+  ]);
+  return finishCreature(group, body, legs, { gaitRate: 0.9, bobAmp: 0.045, tail });
+}
+
+/** Große Spinne: 8 zweigliedrige Beine (Tetrapod-Gang), Giftklauen, Augenhaufen. */
+export function makeSpider(): Creature {
+  const group = new THREE.Group();
+  const body = new THREE.Group();
+  group.add(body);
+  const chitin = 0x2e2a33, dunkel = 0x1d1a22, rot = 0x8c2b2b;
+  const parts: THREE.BufferGeometry[] = [
+    ball(0.55, chitin, 0, 0.74, -0.58, 0.95, 0.9, 1.28),          // Hinterleib
+    ball(0.34, dunkel, 0, 0.62, -0.72, 0.9, 0.8, 1.1),
+    ball(0.2, rot, 0, 1.18, -0.58, 0.45, 0.16, 1.5),              // Rückenzeichnung
+    ball(0.09, rot, -0.24, 1.08, -0.85, 1, 0.3, 1),
+    ball(0.09, rot, 0.24, 1.08, -0.85, 1, 0.3, 1),
+    cone(0.07, 0.22, dunkel, -0.1, 0.62, -1.3, -Math.PI / 2 - 0.3), // Spinnwarzen
+    cone(0.07, 0.22, dunkel, 0.1, 0.62, -1.3, -Math.PI / 2 - 0.3),
+    ball(0.38, chitin, 0, 0.64, 0.3, 0.95, 0.78, 1.18),           // Vorderleib
+    ball(0.25, dunkel, 0, 0.62, 0.72, 0.95, 0.85, 0.95),          // Kopf
+    ball(0.06, 0xd64541, -0.1, 0.76, 0.92),                        // Hauptaugen
+    ball(0.06, 0xd64541, 0.1, 0.76, 0.92),
+    ball(0.033, 0xd64541, -0.2, 0.7, 0.86),                        // Nebenaugen
+    ball(0.033, 0xd64541, 0.2, 0.7, 0.86),
+    ball(0.03, 0xd64541, -0.05, 0.84, 0.88),
+    ball(0.03, 0xd64541, 0.05, 0.84, 0.88),
+  ];
+  for (const sx of [-1, 1]) {
+    parts.push(seg([sx * 0.11, 0.5, 0.86], [sx * 0.16, 0.26, 1.04], 0.045, 0.008, dunkel)); // Giftklauen
+    parts.push(seg([sx * 0.24, 0.52, 0.78], [sx * 0.42, 0.3, 1.02], 0.04, 0.03, chitin));   // Taster
+    parts.push(ball(0.07, dunkel, sx * 0.45, 0.27, 1.06));
+  }
+  body.add(flatMesh(parts));
+  const legs: LegAnim[] = [];
+  const hipZ = [0.52, 0.26, 0.0, -0.28];
+  const kneeZ = [0.88, 0.44, -0.22, -0.78];
+  const footZ = [1.12, 0.58, -0.42, -1.12];
+  for (const sx of [-1, 1]) {
+    for (let i = 0; i < 4; i++) {
+      const hip: V3 = [sx * 0.3, 0.62, hipZ[i]];
+      const knee: V3 = [sx * 0.88, 1.04, kneeZ[i]];
+      const foot: V3 = [sx * 1.38, 0.03, footZ[i]];
+      // Geometrie lokal zum Hüft-Pivot, damit rotation.y den Schritt schwingt
+      const rel = (p: V3): V3 => [p[0] - hip[0], p[1] - hip[1], p[2] - hip[2]];
+      const legParts = [
+        seg([0, 0, 0], rel(knee), 0.075, 0.055, chitin),
+        ball(0.08, dunkel, ...rel(knee)),
+        seg(rel(knee), rel(foot), 0.052, 0.02, dunkel),
+        cone(0.035, 0.14, dunkel, foot[0] - hip[0], 0.05 - hip[1], foot[2] - hip[2], Math.PI / 2),
+      ];
+      // Tetrapod-Gang: L1/R2/L3/R4 und R1/L2/R3/L4 abwechselnd
+      const offset = ((i % 2 === 0) === (sx < 0)) ? 0 : Math.PI;
+      addLeg(body, legs, hip[0], hip[1], hip[2], legParts, offset, 0.3, 'y', sx * 0.13);
+    }
+  }
+  return finishCreature(group, body, legs, { gaitRate: 1.45, bobAmp: 0.028 });
+}
+
+/** Fuchs: schlank, rote Decke, weiße Brust/Rutenspitze, schwarze Läufe. */
+export function makeFox(): Creature {
+  const group = new THREE.Group();
+  const body = new THREE.Group();
+  group.add(body);
+  const rot = 0xb85c28, dunkel = 0x3a2c22, weiss = 0xf2ead8;
+  body.add(flatMesh([
+    ball(0.37, rot, 0, 0.54, -0.06, 0.8, 0.84, 1.42),             // Leib
+    ball(0.3, weiss, 0, 0.44, 0.28, 0.72, 0.78, 1.0),             // Brust
+    ball(0.25, rot, 0, 0.74, 0.56, 0.88, 0.92, 1.0),              // Kopf
+    ball(0.17, weiss, -0.17, 0.62, 0.62, 0.55, 0.8, 0.95),        // Wangen
+    ball(0.17, weiss, 0.17, 0.62, 0.62, 0.55, 0.8, 0.95),
+    cone(0.13, 0.44, rot, 0, 0.66, 0.92, Math.PI / 2 + 0.12),     // Fang
+    cone(0.09, 0.34, weiss, 0, 0.58, 0.9, Math.PI / 2 + 0.12),    // Unterkiefer
+    ball(0.045, 0x17110c, 0, 0.62, 1.14),                          // Nase
+    ball(0.04, 0x2a1a0c, -0.13, 0.82, 0.74),                       // Augen
+    ball(0.04, 0x2a1a0c, 0.13, 0.82, 0.74),
+    cone(0.1, 0.36, rot, -0.15, 1.04, 0.46, -0.12, 0.22),          // Ohren
+    cone(0.1, 0.36, rot, 0.15, 1.04, 0.46, -0.12, -0.22),
+    cone(0.055, 0.18, dunkel, -0.19, 1.16, 0.44, -0.12, 0.22),     // Ohrspitzen
+    cone(0.055, 0.18, dunkel, 0.19, 1.16, 0.44, -0.12, -0.22),
+    cone(0.05, 0.2, weiss, -0.14, 1.0, 0.52, -0.12, 0.22),
+    cone(0.05, 0.2, weiss, 0.14, 1.0, 0.52, -0.12, -0.22),
+  ]));
+  const legs: LegAnim[] = [];
+  addLeg(body, legs, -0.19, 0.44, 0.34, straightLeg(0.44, 0.062, rot, dunkel, dunkel), 0, 0.6);
+  addLeg(body, legs, 0.19, 0.44, 0.34, straightLeg(0.44, 0.062, rot, dunkel, dunkel), Math.PI, 0.6);
+  addLeg(body, legs, -0.2, 0.44, -0.42, straightLeg(0.44, 0.075, rot, dunkel, dunkel), Math.PI, 0.6);
+  addLeg(body, legs, 0.2, 0.44, -0.42, straightLeg(0.44, 0.075, rot, dunkel, dunkel), 0, 0.6);
+  const tail = addTail(body, 0, 0.6, -0.56, [
+    ball(0.19, rot, 0, -0.04, -0.2, 0.95, 0.95, 1.35),            // buschige Rute
+    ball(0.22, rot, 0, -0.14, -0.48, 0.95, 0.95, 1.35),
+    ball(0.19, rot, 0, -0.26, -0.74, 0.9, 0.9, 1.3),
+    ball(0.155, weiss, 0, -0.36, -0.98, 0.88, 0.88, 1.3),         // weiße Spitze
+  ]);
+  return finishCreature(group, body, legs, { gaitRate: 1.25, bobAmp: 0.04, tail });
+}
+
+/** Katze: klein, Schnurrhaare, aufrechter Schwanz mit Ringeln. */
+export function makeCat(farbe = 0x8a7a68): Creature {
+  const group = new THREE.Group();
+  const body = new THREE.Group();
+  group.add(body);
+  const hell = 0xf0e8da, dunkel = 0x4a4038;
+  const parts: THREE.BufferGeometry[] = [
+    ball(0.27, farbe, 0, 0.34, -0.04, 0.84, 0.88, 1.38),
+    ball(0.2, hell, 0, 0.28, 0.16, 0.78, 0.8, 1.0),               // Brust/Bauch
+    ball(0.21, farbe, 0, 0.56, 0.4, 0.95, 0.92, 0.95),            // Kopf
+    ball(0.12, hell, 0, 0.48, 0.54, 0.95, 0.75, 0.8),             // Schnauze
+    cone(0.035, 0.06, 0xc98a8a, 0, 0.52, 0.65, Math.PI / 2),      // Nase
+    ball(0.04, 0x5a8c3a, -0.09, 0.62, 0.56),                       // Augen
+    ball(0.04, 0x5a8c3a, 0.09, 0.62, 0.56),
+    box(0.012, 0.05, 0.02, 0x17110c, -0.09, 0.62, 0.6),            // Schlitzpupillen
+    box(0.012, 0.05, 0.02, 0x17110c, 0.09, 0.62, 0.6),
+    cone(0.09, 0.22, farbe, -0.13, 0.82, 0.36, -0.1, 0.28),        // Ohren
+    cone(0.09, 0.22, farbe, 0.13, 0.82, 0.36, -0.1, -0.28),
+    cone(0.045, 0.13, 0xd8a8a8, -0.13, 0.8, 0.4, -0.1, 0.28),
+    cone(0.045, 0.13, 0xd8a8a8, 0.13, 0.8, 0.4, -0.1, -0.28),
+  ];
+  // Rückenstreifen
+  for (let i = 0; i < 4; i++) {
+    parts.push(box(0.3, 0.035, 0.07, dunkel, 0, 0.56 - Math.abs(i - 1.5) * 0.03, 0.14 - i * 0.17, 0.15));
+  }
+  // Schnurrhaare
+  for (const sx of [-1, 1]) {
+    for (let i = 0; i < 3; i++) {
+      parts.push(seg([sx * 0.06, 0.5 - i * 0.025, 0.6], [sx * 0.34, 0.54 - i * 0.06, 0.72], 0.004, 0.002, 0xffffff, 4));
+    }
+  }
+  body.add(flatMesh(parts));
+  const legs: LegAnim[] = [];
+  addLeg(body, legs, -0.14, 0.28, 0.24, straightLeg(0.28, 0.05, farbe, hell, hell), 0, 0.55);
+  addLeg(body, legs, 0.14, 0.28, 0.24, straightLeg(0.28, 0.05, farbe, hell, hell), Math.PI, 0.55);
+  addLeg(body, legs, -0.15, 0.28, -0.3, straightLeg(0.28, 0.06, farbe, hell, hell), Math.PI, 0.55);
+  addLeg(body, legs, 0.15, 0.28, -0.3, straightLeg(0.28, 0.06, farbe, hell, hell), 0, 0.55);
+  const tail = addTail(body, 0, 0.44, -0.4, [
+    seg([0, 0, 0], [0, 0.3, -0.18], 0.05, 0.045, farbe),
+    seg([0, 0.3, -0.18], [0.04, 0.58, -0.2], 0.045, 0.04, farbe),
+    ball(0.055, dunkel, 0.01, 0.42, -0.2),                         // Ringel
+    ball(0.05, hell, 0.05, 0.62, -0.19),                           // Spitze
+  ]);
+  return finishCreature(group, body, legs, { gaitRate: 1.4, bobAmp: 0.025, tail });
+}
+
+/** Ziege: Hörner, Bart, Glöckchen, gespaltene Hufe, zottiges Fell. */
+export function makeGoat(farbe = 0xb8a88e): Creature {
+  const group = new THREE.Group();
+  const body = new THREE.Group();
+  group.add(body);
+  const dunkel = 0x6a5c48, horn = 0x8a7a5e;
+  const parts: THREE.BufferGeometry[] = [
+    ball(0.45, farbe, 0, 0.8, -0.05, 0.86, 0.92, 1.38),           // Leib
+    ball(0.36, farbe, 0, 0.92, 0.34, 0.85, 0.9, 0.95),            // Schulter
+    seg([0, 0.95, 0.42], [0, 1.28, 0.66], 0.2, 0.15, farbe, 9),   // Hals
+    tor(0.19, 0.04, 0x9c3b32, 0, 1.14, 0.56, 1.05),                // Halsband
+    ball(0.075, 0xc9a227, 0, 0.94, 0.68),                          // Glöckchen
+  ];
+  // Zottelfransen am Bauch
+  for (let i = 0; i < 7; i++) {
+    const z = 0.42 - i * 0.16;
+    parts.push(cone(0.055, 0.16, dunkel, -0.32, 0.58, z, Math.PI));
+    parts.push(cone(0.055, 0.16, dunkel, 0.32, 0.58, z, Math.PI));
+  }
+  body.add(flatMesh(parts));
+  const head = addHead(body, 0, 1.34, 0.72, [
+    ball(0.23, farbe, 0, 0.04, 0.02, 0.82, 0.98, 1.02),            // Schädel
+    cone(0.145, 0.23, farbe, 0, -0.03, 0.27, Math.PI / 2 + 0.25),   // Maul
+    ball(0.03, 0x2a2018, -0.055, -0.06, 0.38),                     // Nüstern
+    ball(0.03, 0x2a2018, 0.055, -0.06, 0.38),
+    cone(0.075, 0.38, dunkel, 0, -0.34, 0.22, Math.PI - 0.15),     // Bart
+    ball(0.045, 0xc98a3a, -0.15, 0.1, 0.16),                       // Augen (bernstein)
+    ball(0.045, 0xc98a3a, 0.15, 0.1, 0.16),
+    box(0.055, 0.014, 0.02, 0x17110c, -0.17, 0.1, 0.19),           // Quer-Pupillen
+    box(0.055, 0.014, 0.02, 0x17110c, 0.17, 0.1, 0.19),
+    ball(0.11, farbe, -0.26, 0.02, -0.02, 1.25, 0.45, 0.7),       // Hängeohren
+    ball(0.11, farbe, 0.26, 0.02, -0.02, 1.25, 0.45, 0.7),
+    seg([-0.11, 0.2, -0.04], [-0.18, 0.37, -0.2], 0.06, 0.045, horn),  // Hörner
+    seg([-0.18, 0.37, -0.2], [-0.21, 0.27, -0.42], 0.045, 0.016, horn),
+    seg([0.11, 0.2, -0.04], [0.18, 0.37, -0.2], 0.06, 0.045, horn),
+    seg([0.18, 0.37, -0.2], [0.21, 0.27, -0.42], 0.045, 0.016, horn),
+    ball(0.09, dunkel, 0, 0.26, 0.06, 1, 0.7, 1),                  // Stirnschopf
+  ]);
+  const legs: LegAnim[] = [];
+  const goatLeg = (): THREE.BufferGeometry[] => [
+    ...straightLeg(0.64, 0.07, farbe, dunkel, dunkel),
+    box(0.055, 0.08, 0.14, 0x2e2620, -0.04, -0.6, 0.05),           // gespaltener Huf
+    box(0.055, 0.08, 0.14, 0x2e2620, 0.04, -0.6, 0.05),
+  ];
+  addLeg(body, legs, -0.24, 0.64, 0.38, goatLeg(), 0, 0.5);
+  addLeg(body, legs, 0.24, 0.64, 0.38, goatLeg(), Math.PI, 0.5);
+  addLeg(body, legs, -0.26, 0.64, -0.44, goatLeg(), Math.PI, 0.5);
+  addLeg(body, legs, 0.26, 0.64, -0.44, goatLeg(), 0, 0.5);
+  const tail = addTail(body, 0, 0.98, -0.64, [
+    cone(0.06, 0.22, dunkel, 0, 0.09, -0.06, -0.6),               // kurzer Stummel, aufrecht
+  ]);
+  return finishCreature(group, body, legs, { gaitRate: 1.05, bobAmp: 0.04, tail, head });
+}
+
+/** Pferd: Mähne/Schweif, Blesse, Fesseln; optional mit Sattel + Decke. */
+export function makeHorse(farbe = 0x7a5230, sattel = true): Creature {
+  const group = new THREE.Group();
+  const body = new THREE.Group();
+  group.add(body);
+  const dunkel = 0x3d2c1e, maehne = 0x2e2118, weiss = 0xf0e8da;
+  const parts: THREE.BufferGeometry[] = [
+    ball(0.56, farbe, 0, 1.34, -0.05, 0.78, 0.84, 1.58),          // Rumpf
+    ball(0.46, farbe, 0, 1.32, 0.64, 0.82, 0.92, 0.95),           // Brust
+    ball(0.5, farbe, 0, 1.4, -0.66, 0.84, 0.9, 0.95),             // Kruppe
+    seg([0, 1.42, 0.72], [0, 1.98, 1.26], 0.35, 0.23, farbe, 10), // Hals
+    seg([0, 1.28, 0.86], [0, 1.8, 1.34], 0.24, 0.17, farbe, 9),   // Kehle
+  ];
+  // Mähne entlang des Halskamms, leicht zur Seite fallend
+  for (let i = 0; i < 8; i++) {
+    const t = i / 7;
+    parts.push(box(0.09, 0.46, 0.24, maehne,
+      0.1, 1.78 + t * 0.52, 0.52 + t * 0.66, -0.72, 0, 0.18));
+  }
+  if (sattel) {
+    parts.push(box(0.92, 0.07, 1.0, 0x9c3b32, 0, 1.79, -0.02));    // Satteldecke
+    parts.push(box(0.07, 0.5, 1.0, 0x9c3b32, -0.47, 1.56, -0.02, 0, 0, 0.16));
+    parts.push(box(0.07, 0.5, 1.0, 0x9c3b32, 0.47, 1.56, -0.02, 0, 0, -0.16));
+    parts.push(box(0.56, 0.15, 0.72, 0x5a3d24, 0, 1.88, -0.02));   // Sattel
+    parts.push(ball(0.09, 0x5a3d24, 0, 1.98, 0.3));                // Sattelknopf
+    parts.push(box(0.5, 0.16, 0.1, 0x5a3d24, 0, 1.97, -0.36, -0.25)); // Hinterzwiesel
+    for (const sx of [-1, 1]) {
+      parts.push(seg([sx * 0.3, 1.84, 0.02], [sx * 0.52, 1.28, 0.02], 0.03, 0.03, dunkel, 5)); // Steigbügelriemen
+      parts.push(tor(0.09, 0.018, 0x9aa2ac, sx * 0.54, 1.2, 0.02, 0, Math.PI / 2));            // Steigbügel
+    }
+    parts.push(tor(0.47, 0.035, dunkel, 0, 1.34, 0.12, 0, 0, 0, 0.92, 1, 1)); // Sattelgurt
+  }
+  body.add(flatMesh(parts));
+  const head = addHead(body, 0, 2.02, 1.32, [
+    ball(0.27, farbe, 0, 0.06, 0.1, 0.74, 0.92, 1.28),            // Schädel
+    seg([0, 0.04, 0.24], [0, -0.2, 0.74], 0.19, 0.125, farbe, 9), // Gesicht
+    ball(0.15, farbe, 0, -0.22, 0.8, 0.92, 0.85, 1.0),            // Maul
+    ball(0.04, 0x241812, -0.08, -0.18, 0.92),                      // Nüstern
+    ball(0.04, 0x241812, 0.08, -0.18, 0.92),
+    box(0.1, 0.56, 0.035, weiss, 0, 0.02, 0.58, 0.85),             // Blesse
+    ball(0.045, 0x1c120a, -0.18, 0.16, 0.3),                       // Augen
+    ball(0.045, 0x1c120a, 0.18, 0.16, 0.3),
+    cone(0.07, 0.34, farbe, -0.13, 0.44, -0.02, -0.15, 0.2),       // Ohren
+    cone(0.07, 0.34, farbe, 0.13, 0.44, -0.02, -0.15, -0.2),
+    cone(0.035, 0.2, 0x9a7a72, -0.13, 0.42, 0.01, -0.15, 0.2),
+    cone(0.035, 0.2, 0x9a7a72, 0.13, 0.42, 0.01, -0.15, -0.2),
+    box(0.2, 0.3, 0.1, maehne, 0, 0.38, 0.14, 0.5),                // Schopf
+    tor(0.155, 0.022, dunkel, 0, -0.15, 0.68, 1.15),               // Nasenriemen (Zaumzeug)
+    seg([-0.17, 0.12, 0.26], [-0.15, -0.16, 0.66], 0.02, 0.02, dunkel, 5),
+    seg([0.17, 0.12, 0.26], [0.15, -0.16, 0.66], 0.02, 0.02, dunkel, 5),
+  ]);
+  const legs: LegAnim[] = [];
+  const horseLeg = (hinten: boolean): THREE.BufferGeometry[] => {
+    const knee: V3 = [0, -0.56, hinten ? -0.06 : 0.04];
+    const parts2: THREE.BufferGeometry[] = [
+      seg([0, 0.08, 0], knee, hinten ? 0.16 : 0.13, 0.085, farbe, 9),
+      ball(0.09, farbe, ...knee),
+      seg(knee, [0, -1.0, 0], 0.07, 0.055, farbe, 8),
+      seg([0, -0.86, 0.01], [0, -1.02, 0], 0.062, 0.058, weiss, 8), // weiße Fessel
+      cyl(0.088, 0.095, 0.12, 0x3a332c, 0, -1.06, 0.01, 0, 0, 9),   // Huf
+    ];
+    if (hinten) parts2.push(ball(0.24, farbe, 0, -0.24, -0.06, 0.75, 1.25, 1.0)); // Oberschenkel
+    return parts2;
+  };
+  // Schrittgang, 4 Takte: HL → VL → HR → VR
+  addLeg(body, legs, -0.3, 1.12, 0.6, horseLeg(false), Math.PI / 2, 0.42);
+  addLeg(body, legs, 0.3, 1.12, 0.6, horseLeg(false), Math.PI * 1.5, 0.42);
+  addLeg(body, legs, -0.32, 1.12, -0.66, horseLeg(true), 0, 0.42);
+  addLeg(body, legs, 0.32, 1.12, -0.66, horseLeg(true), Math.PI, 0.42);
+  const tail = addTail(body, 0, 1.58, -1.08, [
+    seg([0, 0, 0], [-0.07, -0.8, -0.24], 0.1, 0.035, maehne, 8),
+    seg([0, 0, 0], [0.07, -0.86, -0.2], 0.1, 0.03, maehne, 8),
+    seg([0, 0, 0], [0, -0.95, -0.3], 0.11, 0.028, maehne, 8),
+  ]);
+  return finishCreature(group, body, legs, { gaitRate: 0.72, bobAmp: 0.05, tail, head });
+}
+
+/** Skelett-Krieger: Figure-kompatibel (animateFigure), Rostschwert + Rundschild. */
+export function makeSkeleton(): Figure {
+  const group = new THREE.Group();
+  const body = new THREE.Group();
+  group.add(body);
+  const knochen = 0xe2d8c2, alt = 0xcabfa2, dunkel = 0x2a2620;
+  const torso: THREE.BufferGeometry[] = [
+    seg([0, 0.92, 0], [0, 1.56, 0], 0.055, 0.05, alt),             // Wirbelsäule
+    ball(0.24, knochen, 0, 0.94, 0, 1.3, 0.72, 0.85),              // Becken
+    ball(0.09, alt, -0.2, 0.9, 0), ball(0.09, alt, 0.2, 0.9, 0),   // Hüftgelenke
+    seg([0, 1.5, 0.02], [-0.36, 1.52, 0.02], 0.035, 0.03, knochen), // Schlüsselbeine
+    seg([0, 1.5, 0.02], [0.36, 1.52, 0.02], 0.035, 0.03, knochen),
+    seg([0, 1.52, 0.2], [0, 1.14, 0.22], 0.04, 0.035, alt),        // Brustbein
+    ball(0.245, knochen, 0, 1.88, 0, 0.9, 1.06, 0.98),             // Schädel
+    box(0.26, 0.13, 0.24, alt, 0, 1.64, 0.05),                     // Unterkiefer
+    ball(0.065, dunkel, -0.095, 1.92, 0.19, 1, 1.15, 0.55),        // Augenhöhlen
+    ball(0.065, dunkel, 0.095, 1.92, 0.19, 1, 1.15, 0.55),
+    ball(0.028, 0x7fe8e0, -0.095, 1.92, 0.235),                     // Geisterlichter
+    ball(0.028, 0x7fe8e0, 0.095, 1.92, 0.235),
+    cone(0.04, 0.1, dunkel, 0, 1.8, 0.22, Math.PI),                 // Nasenhöhle
+    ball(0.27, 0x6a6f76, 0, 2.04, -0.03, 0.95, 0.62, 1.0),         // zerbeulter Helm
+    cyl(0.27, 0.28, 0.07, 0x565b62, 0, 1.99, -0.02, 0, 0, 12),     // Helmband
+    box(0.07, 0.2, 0.04, 0x6a6f76, 0, 1.86, 0.24),                  // Nasenschutz
+    box(0.5, 0.85, 0.05, 0x3d3630, -0.14, 1.08, -0.3, 0.16, 0, 0.1), // zerfetzter Umhang
+    box(0.34, 0.62, 0.05, 0x453c34, 0.2, 1.16, -0.3, 0.2, 0, -0.14),
+  ];
+  // Rippenbögen, nach unten enger
+  const rippen: Array<[number, number]> = [[0.31, 1.5], [0.33, 1.38], [0.3, 1.26], [0.25, 1.15]];
+  for (const [r, y] of rippen) torso.push(tor(r, 0.028, knochen, 0, y, 0, Math.PI / 2, 0, 0, 1, 1, 0.78));
+  // Zähne (oben + unten)
+  for (let i = 0; i < 5; i++) {
+    const x = -0.09 + i * 0.045;
+    torso.push(box(0.034, 0.07, 0.03, 0xf2ead2, x, 1.72, 0.2));
+    torso.push(box(0.034, 0.055, 0.03, 0xf2ead2, x, 1.63, 0.18));
+  }
+  body.add(flatMesh(torso));
+
+  function limb(x: number, y: number, parts: THREE.BufferGeometry[]): THREE.Group {
+    const pivot = new THREE.Group();
+    pivot.position.set(x, y, 0);
+    pivot.add(flatMesh(parts));
+    body.add(pivot);
+    return pivot;
+  }
+  const boneLeg = (): THREE.BufferGeometry[] => [
+    seg([0, 0, 0], [0, -0.42, 0.02], 0.058, 0.05, knochen),
+    ball(0.072, alt, 0, -0.44, 0.02),                              // Knie
+    seg([0, -0.46, 0.02], [0, -0.8, 0], 0.045, 0.038, knochen),
+    ball(0.05, alt, 0, -0.82, 0),
+    box(0.13, 0.055, 0.3, alt, 0, -0.87, 0.07),                    // Fußknochen
+    box(0.11, 0.04, 0.1, knochen, 0, -0.88, 0.25),                 // Zehen
+  ];
+  const legL = limb(-0.17, 0.9, boneLeg());
+  const legR = limb(0.17, 0.9, boneLeg());
+  const boneArm = (sx: number): THREE.BufferGeometry[] => [
+    ball(0.085, alt, 0, 0, 0),                                     // Schultergelenk
+    seg([0, 0, 0], [sx * 0.05, -0.34, 0.01], 0.048, 0.042, knochen),
+    ball(0.06, alt, sx * 0.05, -0.36, 0.01),                       // Ellbogen
+    seg([sx * 0.05, -0.38, 0.01], [sx * 0.09, -0.64, 0.03], 0.04, 0.034, knochen),
+    ball(0.065, alt, sx * 0.1, -0.68, 0.04, 0.85, 1.1, 0.6),       // Hand
+    seg([sx * 0.07, -0.72, 0.05], [sx * 0.06, -0.84, 0.07], 0.016, 0.01, knochen, 5), // Finger
+    seg([sx * 0.11, -0.72, 0.05], [sx * 0.11, -0.85, 0.07], 0.016, 0.01, knochen, 5),
+    seg([sx * 0.15, -0.72, 0.05], [sx * 0.16, -0.83, 0.07], 0.016, 0.01, knochen, 5),
+  ];
+  const armL = limb(-0.4, 1.52, boneArm(-1));
+  const armR = limb(0.4, 1.52, boneArm(1));
+
+  // Rundschild am linken Unterarm
+  const shield = new THREE.Group();
+  shield.position.set(-0.16, -0.52, 0.1);
+  shield.rotation.y = -0.35;
+  shield.add(flatMesh([
+    cyl(0.35, 0.35, 0.05, 0x6a4a30, 0, 0, 0, Math.PI / 2, 0, 14),
+    tor(0.35, 0.032, 0x565b62, 0, 0, 0.02),
+    ball(0.11, 0x7d838c, 0, 0, 0.05, 1, 1, 0.6),                   // Schildbuckel
+    box(0.11, 0.56, 0.03, 0x8c2b2b, 0, 0, 0.04),                   // Wappenkreuz
+    box(0.56, 0.11, 0.03, 0x8c2b2b, 0, 0, 0.04),
+  ]));
+  armL.add(shield);
+
+  // Rostiges Schwert in der rechten Hand
+  const weapon = new THREE.Group();
+  weapon.position.set(0.1, -0.68, 0.06);
+  weapon.add(flatMesh([
+    cyl(0.03, 0.03, 0.24, 0x3d2c1e, 0, 0.02, 0, 0, 0, 7),
+    box(0.26, 0.05, 0.07, 0x6a5a3a, 0, 0.16, 0),
+    box(0.05, 0.9, 0.1, 0x8a8f96, 0, 0.63, 0),
+    box(0.052, 0.3, 0.102, 0x9c6a44, 0, 0.42, 0),                   // Rostfleck
+    cone(0.055, 0.18, 0x8a8f96, 0, 1.16, 0),
+  ]));
+  weapon.rotation.x = 0.5;
+  armR.add(weapon);
+  return { group, legL, legR, armL, armR, body, weapon, phase: Math.random() * Math.PI * 2 };
+}
+
+/** Bandit: Figure mit Kapuze, Gesichtsmaske, Köcher und Beuteln. */
+export function makeBandit(style: Partial<FigureStyle> = {}): Figure {
+  const fig = makeFigure({
+    skin: 0xc99872, shirt: 0x4a5540, pants: 0x3d362c, cloak: 0x2f3a2c,
+    hair: 0x2a2018, hood: true, weapon: true, ...style,
+  });
+  fig.body.add(flatMesh([
+    ball(0.24, 0x2e2a26, 0, 1.75, 0.04, 0.95, 0.58, 0.95),         // Gesichtsmaske
+    tor(0.2, 0.07, 0x8c4a32, 0, 1.6, 0.02, Math.PI / 2),           // Halstuch
+    ball(0.032, 0x1c1611, -0.085, 1.9, 0.22),                       // Augen
+    ball(0.032, 0x1c1611, 0.085, 1.9, 0.22),
+    box(0.3, 0.05, 0.06, 0x241c14, 0, 1.97, 0.2),                   // Brauenband
+    seg([-0.2, 1.58, -0.44], [0.24, 0.98, -0.5], 0.095, 0.08, 0x5a3d24, 9), // Köcher
+    seg([-0.24, 1.56, -0.44], [-0.34, 1.86, -0.46], 0.016, 0.016, 0x8a6a44, 5), // Pfeile
+    seg([-0.16, 1.6, -0.46], [-0.24, 1.9, -0.48], 0.016, 0.016, 0x8a6a44, 5),
+    cone(0.05, 0.14, 0xd8d2c2, -0.35, 1.9, -0.46, 0, 0.35),         // Befiederung
+    cone(0.05, 0.14, 0xd8d2c2, -0.25, 1.94, -0.48, 0, 0.3),
+    box(0.18, 0.22, 0.12, 0x6a4a30, -0.36, 0.82, 0.1, 0, 0.3),      // Gürtelbeutel
+    box(0.15, 0.18, 0.11, 0x5a3d24, 0.37, 0.84, -0.06, 0, -0.4),
+    box(0.07, 0.34, 0.1, 0x3d2c1e, 0.34, 0.66, 0.16, 0.3, 0, -0.25), // Dolchscheide
+    tor(0.3, 0.045, 0x4a3826, 0, 1.28, 0, Math.PI / 2, 0, 0.5, 1, 1, 0.85), // Brustriemen
+  ]));
+  // Handschuhe an beiden Händen
+  for (const arm of [fig.armL, fig.armR]) {
+    arm.add(flatMesh([ball(0.095, 0x3d2c1e, 0, -0.66, 0)]));
+  }
+  return fig;
+}
+
+/** Händlerkarren: Speichenräder (drehbar), Plane, Ladung, schwingende Laterne. */
+export interface Cart {
+  group: THREE.Group;
+  body: THREE.Group;
+  /** Rad-Pivots, Drehachse lokal X (animateCart oder eigene Logik). */
+  wheels: THREE.Group[];
+  lantern: THREE.Group;
+  phase: number;
+}
+
+export function makeCart(): Cart {
+  const group = new THREE.Group();
+  const body = new THREE.Group();
+  group.add(body);
+  const holz = 0x7a5a38, holzHell = 0x96754a, holzDunkel = 0x5a3f26, eisen = 0x4c5058;
+  const parts: THREE.BufferGeometry[] = [];
+  // Ladefläche aus Planken
+  for (let i = 0; i < 5; i++) {
+    parts.push(box(0.33, 0.08, 2.45, i % 2 ? holz : holzHell, -0.68 + i * 0.34, 0.96, -0.1));
+  }
+  // Unterrahmen + Achse
+  parts.push(box(0.14, 0.16, 2.3, holzDunkel, -0.55, 0.84, -0.1));
+  parts.push(box(0.14, 0.16, 2.3, holzDunkel, 0.55, 0.84, -0.1));
+  parts.push(seg([-1.02, 0.65, -0.18], [1.02, 0.65, -0.18], 0.06, 0.06, holzDunkel, 8));
+  // Seitenwände: Pfosten, Latten, Riegel
+  for (const sx of [-1, 1]) {
+    for (let i = 0; i < 5; i++) {
+      parts.push(box(0.07, 0.62, 0.09, holzDunkel, sx * 0.87, 1.3, -1.22 + i * 0.56));
+    }
+    parts.push(box(0.06, 0.1, 2.45, holz, sx * 0.87, 1.58, -0.1));
+    parts.push(box(0.06, 0.09, 2.45, holzHell, sx * 0.87, 1.28, -0.1));
+  }
+  // Rückwand + Vorderwand (niedrig, unter der Plane offen)
+  for (let i = 0; i < 3; i++) {
+    parts.push(box(1.72, 0.17, 0.06, i % 2 ? holzHell : holz, 0, 1.14 + i * 0.2, -1.32));
+  }
+  parts.push(box(1.72, 0.42, 0.06, holz, 0, 1.22, 1.12));
+  // Kutschbock vorne + Fußbrett
+  parts.push(box(1.5, 0.09, 0.42, holzDunkel, 0, 1.48, 0.92));
+  parts.push(box(1.5, 0.42, 0.07, holzDunkel, 0, 1.72, 0.74, -0.18));
+  parts.push(box(1.4, 0.06, 0.4, holz, 0, 1.08, 1.32, 0.5));
+  parts.push(seg([-0.62, 1.44, 0.92], [-0.62, 1.0, 1.05], 0.04, 0.04, holzDunkel, 6));
+  parts.push(seg([0.62, 1.44, 0.92], [0.62, 1.0, 1.05], 0.04, 0.04, holzDunkel, 6));
+  // Deichselstangen (fürs Pferd) + Querstange
+  parts.push(seg([-0.58, 0.92, 1.05], [-0.46, 0.78, 2.65], 0.045, 0.035, holz, 7));
+  parts.push(seg([0.58, 0.92, 1.05], [0.46, 0.78, 2.65], 0.045, 0.035, holz, 7));
+  parts.push(seg([-0.46, 0.78, 2.6], [0.46, 0.78, 2.6], 0.035, 0.035, holzDunkel, 6));
+  // Stützbeine vorne (abgestellt steht der Karren gerade)
+  parts.push(seg([-0.72, 0.92, 0.95], [-0.78, 0.03, 1.2], 0.045, 0.04, holzDunkel, 6));
+  parts.push(seg([0.72, 0.92, 0.95], [0.78, 0.03, 1.2], 0.045, 0.04, holzDunkel, 6));
+  // Planenbügel (Bogen aus Segmenten) vorne + hinten
+  const bogen: V3[] = [[-0.88, 1.6, 0], [-0.8, 1.98, 0], [-0.42, 2.2, 0], [0, 2.28, 0],
+                       [0.42, 2.2, 0], [0.8, 1.98, 0], [0.88, 1.6, 0]];
+  for (const z of [-1.28, 0.42]) {
+    for (let i = 0; i < bogen.length - 1; i++) {
+      const a = bogen[i], b = bogen[i + 1];
+      parts.push(seg([a[0], a[1], z], [b[0], b[1], z], 0.032, 0.032, holzDunkel, 6));
+    }
+  }
+  body.add(flatMesh(parts));
+
+  // Plane: gewölbte Segmente über dem hinteren Teil, mit Mittelstreifen
+  const plane: THREE.BufferGeometry[] = [];
+  const winkel = [-62, -38, -14, 14, 38, 62];
+  for (const grad of winkel) {
+    const a = (grad * Math.PI) / 180;
+    plane.push(box(0.52, 0.045, 1.82, 0xe6dcc4,
+      Math.sin(a) * 0.94, 1.66 + Math.cos(a) * 0.64, -0.43, 0, 0, -a * 0.82));
+  }
+  plane.push(box(0.3, 0.05, 1.84, 0x9c4a32, 0, 2.32, -0.43));      // Zierstreifen
+  body.add(flatMesh(plane));
+
+  // Ladung: Kisten (mit Rahmen), Fässer (mit Eisenbändern), Säcke, Amphore
+  const ladung: THREE.BufferGeometry[] = [];
+  const kiste = (x: number, y: number, z: number, s: number, ry: number): void => {
+    ladung.push(box(s, s, s, holzHell, x, y, z, 0, ry));
+    for (const dx of [-1, 1]) for (const dz of [-1, 1]) {
+      const lx = dx * s * 0.48, lz = dz * s * 0.48;
+      const wx = x + lx * Math.cos(ry) + lz * Math.sin(ry);
+      const wz = z - lx * Math.sin(ry) + lz * Math.cos(ry);
+      ladung.push(box(0.07, s * 1.02, 0.07, holzDunkel, wx, y, wz, 0, ry));
+    }
+    ladung.push(box(s * 1.04, 0.07, s * 1.04, holzDunkel, x, y + s * 0.5, z, 0, ry));
+    ladung.push(box(s * 1.04, 0.07, s * 1.04, holzDunkel, x, y - s * 0.5, z, 0, ry));
+  };
+  const fass = (x: number, y: number, z: number): void => {
+    ladung.push(cyl(0.24, 0.24, 0.62, holz, x, y, z, 0, 0, 11));
+    ladung.push(cyl(0.285, 0.285, 0.3, holzHell, x, y, z, 0, 0, 11)); // Bauchung
+    ladung.push(tor(0.265, 0.022, eisen, x, y + 0.2, z, Math.PI / 2));
+    ladung.push(tor(0.265, 0.022, eisen, x, y - 0.2, z, Math.PI / 2));
+    ladung.push(cyl(0.23, 0.23, 0.04, holzDunkel, x, y + 0.32, z, 0, 0, 11));
+  };
+  kiste(-0.42, 1.32, 0.62, 0.62, 0.12);
+  kiste(0.4, 1.26, 0.7, 0.5, -0.2);
+  kiste(-0.38, 1.9, 0.6, 0.46, -0.08);
+  fass(0.48, 1.32, -0.05);
+  fass(-0.5, 1.32, -0.95);
+  fass(0.45, 1.32, -1.0);
+  ladung.push(ball(0.3, 0xb8a37e, 0.05, 1.24, -0.55, 1, 0.85, 1));  // Säcke
+  ladung.push(ball(0.26, 0xa8906a, -0.35, 1.2, -0.35, 1, 0.8, 1));
+  ladung.push(ball(0.24, 0xc2ae88, 0.3, 1.52, -0.5, 1, 0.85, 1));
+  ladung.push(cyl(0.09, 0.2, 0.55, 0xa85f3a, -0.55, 1.3, 0.05, 0, 0, 9)); // Amphore
+  ladung.push(cyl(0.13, 0.09, 0.14, 0xa85f3a, -0.55, 1.63, 0.05, 0, 0, 9));
+  body.add(flatMesh(ladung));
+
+  // Speichenräder als eigene Pivots (Achse X)
+  const wheels: THREE.Group[] = [];
+  for (const sx of [-1, 1]) {
+    const wheel = new THREE.Group();
+    wheel.position.set(sx * 1.0, 0.65, -0.18);
+    const wp: THREE.BufferGeometry[] = [
+      tor(0.58, 0.055, holzDunkel, 0, 0, 0, 0, Math.PI / 2),       // Felge
+      tor(0.625, 0.028, eisen, 0, 0, 0, 0, Math.PI / 2),           // Eisenreifen
+      cyl(0.13, 0.13, 0.18, holz, 0, 0, 0, 0, Math.PI / 2, 10),    // Nabe
+      cyl(0.06, 0.06, 0.22, eisen, 0, 0, 0, 0, Math.PI / 2, 8),
+    ];
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      wp.push(seg([0, Math.cos(a) * 0.1, Math.sin(a) * 0.1],
+                  [0, Math.cos(a) * 0.56, Math.sin(a) * 0.56], 0.032, 0.026, holzHell, 6));
+    }
+    wheel.add(flatMesh(wp));
+    body.add(wheel);
+    wheels.push(wheel);
+  }
+
+  // Laterne am vorderen rechten Pfosten, schwingt beim Fahren
+  const lantern = new THREE.Group();
+  lantern.position.set(0.95, 1.86, 1.12);
+  lantern.add(flatMesh([
+    seg([-0.12, 0.06, 0], [0.02, 0.02, 0], 0.025, 0.025, eisen, 6), // Haltearm
+    tor(0.05, 0.014, eisen, 0.02, -0.03, 0),                        // Ring
+    cone(0.13, 0.12, eisen, 0.02, -0.12, 0),                        // Dach
+    box(0.17, 0.04, 0.17, eisen, 0.02, -0.4, 0),                    // Boden
+    box(0.03, 0.24, 0.03, eisen, -0.055, -0.27, -0.075),
+    box(0.03, 0.24, 0.03, eisen, 0.095, -0.27, -0.075),
+    box(0.03, 0.24, 0.03, eisen, -0.055, -0.27, 0.075),
+    box(0.03, 0.24, 0.03, eisen, 0.095, -0.27, 0.075),
+  ]));
+  const glass = new THREE.Mesh(
+    new THREE.BoxGeometry(0.13, 0.22, 0.13),
+    new THREE.MeshStandardMaterial({
+      color: 0xffc46b, emissive: 0xff8c1a, emissiveIntensity: 1.5, roughness: 0.4,
+    }),
+  );
+  glass.position.set(0.02, -0.27, 0);
+  lantern.add(glass);
+  body.add(lantern);
+
+  return { group, body, wheels, lantern, phase: Math.random() * 6 };
+}
+
+/** Karren fahren lassen: Räder rollen (r=0.65), Aufbau federt, Laterne schwingt. */
+export function animateCart(cart: Cart, dt: number, speed: number): void {
+  const moving = Math.abs(speed) > 0.05;
+  if (moving) cart.phase += dt * (2 + Math.abs(speed) * 1.6);
+  for (const w of cart.wheels) w.rotation.x += (speed * dt) / 0.65;
+  cart.body.position.y = moving ? Math.abs(Math.sin(cart.phase * 2.2)) * 0.025 : 0;
+  cart.body.rotation.z = moving ? Math.sin(cart.phase * 1.7) * 0.012 : 0;
+  cart.lantern.rotation.x = Math.sin(cart.phase * 1.9) * (moving ? 0.22 : 0.05);
+  cart.lantern.rotation.z = Math.cos(cart.phase * 1.55) * (moving ? 0.16 : 0.04);
 }

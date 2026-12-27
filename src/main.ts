@@ -1,4 +1,4 @@
-// Auralis Neu – Spiel-Einstieg (v0.4.0: EINE große Welt).
+// Auralis Neu – Spiel-Einstieg (v0.5.0: Ultra-Realismus-Pass, EINE große Welt).
 // Grauwacht + Eichenwald + Salzbucht liegen in einer 1792-m-Map (welt.json),
 // nahtlos begehbar über Wege/Brücken; Gebiete-Menü M = Reisepunkte in
 // derselben Map, Portale = Schnellreise, Keller = eigene Dungeon-Instanz.
@@ -17,6 +17,8 @@ import { CollisionWorld } from './world/collision';
 import {
   makeFigure, animateFigure, makeRat, makeWolf, makeSheep, makeChicken,
   makeDeer, makeRabbit, makeBird, makeButterfly, animateWings,
+  makeBoar, makeSpider, makeSkeleton, makeBandit, makeHorse, makeCart,
+  animateCart, makeFox, makeCat, makeGoat, type Cart,
   animateCreature, makeNameSprite, HpBar, disposeFigure,
   type Figure, type Creature, type FigureStyle, type WingedCreature,
 } from './entities/figures';
@@ -24,6 +26,7 @@ import { Hud, type GebietInfo } from './ui/hud';
 import { log } from './engine/log';
 import { WetterSystem, type WetterArt, type ZeitPreset } from './engine/wetter';
 import { SoundSystem } from './engine/sound';
+import { EffektSystem } from './engine/effekte';
 import { LocalTransport, type Transport } from './net/transport';
 import { cloud, type GeladeneMap } from './net/firebase';
 import type { CharakterStand } from './net/welt-paket';
@@ -74,7 +77,7 @@ renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap; // PCFSoft gibt es in three 0.188 nicht mehr
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.08;
+renderer.toneMappingExposure = 1.14;
 app.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
@@ -86,7 +89,9 @@ const hemi = new THREE.HemisphereLight(0xcfe6ff, 0x5c6b4a, 0.95);
 scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xfff1d6, 2.4);
 sun.castShadow = true;
-sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.mapSize.set(4096, 4096);
+sun.shadow.radius = 4;
+sun.shadow.normalBias = 0.02;
 sun.shadow.camera.left = -46; sun.shadow.camera.right = 46;
 sun.shadow.camera.top = 46; sun.shadow.camera.bottom = -46;
 sun.shadow.camera.near = 5; sun.shadow.camera.far = 190;
@@ -96,6 +101,7 @@ scene.add(sun); scene.add(sun.target);
 // Tag/Nacht + Wetter (nur Darstellung) und Sound (nur Spiel, nie Editor).
 const wetter = new WetterSystem(scene, sun, hemi);
 const sound = new SoundSystem();
+const effekte = new EffektSystem(scene);
 
 const loader = new ResourceLoader(renderer);
 const chunks = new ChunkManager(loader);
@@ -145,10 +151,20 @@ interface RuntimeNpc {
   alive: boolean; respawnT: number;
   waitT: number; attackCd: number; speedNow: number;
   hpBar: HpBar;
+  cart?: Cart; horse?: Creature; routeIdx?: number; routeDir?: number; routeWait?: number;
 }
 let npcs: RuntimeNpc[] = [];
 let portalVisuals: { def: MapPortal; group: THREE.Group; ring: THREE.Mesh }[] = [];
 let mapLights: THREE.PointLight[] = [];
+// Nachtlicht-Pool: wenige echte Punktlichter an den nächsten Laternen/
+// Fackeln/Teleportern (Budget!), Rest leuchtet nur emissiv.
+const nachtLichter: THREE.PointLight[] = [];
+for (let i = 0; i < 8; i++) {
+  const l = new THREE.PointLight(0xffb84d, 0, 24, 1.9);
+  scene.add(l);
+  nachtLichter.push(l);
+}
+let lichtQuellen: { x: number; y: number; z: number; farbe: number }[] = [];
 let lastTravelAt = 0;
 
 let map: GameMap | null = null;
@@ -411,12 +427,21 @@ function tierFigur(name: string): Creature {
   if (name.includes('Huhn')) return makeChicken();
   if (name.includes('Reh') || name.includes('Hirsch')) return makeDeer();
   if (name.includes('Hase')) return makeRabbit();
-  if (name.includes('Fuchs')) { const c = makeWolf(); c.group.scale.setScalar(0.72); return c; }
+  if (name.includes('Fuchs')) return makeFox();
+  if (name.includes('Ziege')) return makeGoat();
   if (name.includes('Möwe')) return makeBird(0xd8dde2, 0xffffff);
-  if (name.includes('Katze')) { const c = makeRabbit(); c.group.scale.setScalar(0.8); return c; }
+  if (name.includes('Katze')) return makeCat();
   if (name.includes('Hund')) { const c = makeWolf(); c.group.scale.setScalar(0.85); return c; }
   return makeSheep();
 }
+
+// Route des fahrenden Händlers: Salzbucht → Grauwacht → Eichenwald und zurück
+// (entlang Salzstraße/Hauptstraße/Waldweg, Halt an den Enden und in der Stadt).
+const HAENDLER_ROUTE: [number, number][] = [
+  [-45, -536], [-34, -480], [-8, -395], [20, -300], [-16, -185], [0, -66],
+  [0, 0], [0, 60], [14, 165], [-24, 262], [18, 345], [-6, 470], [10, 600], [0, 700],
+];
+const HAENDLER_HALTE = new Set([0, 6, 13]);
 
 function spawnNpcs(m: GameMap, terr: Terrain): void {
   for (const def of m.npcs) {
@@ -426,8 +451,13 @@ function spawnNpcs(m: GameMap, terr: Terrain): void {
     if (def.kind === 'tier') {
       creature = tierFigur(def.name);
       group.add(creature.group);
+    } else if (def.kind === 'gegner' && (def.name.includes('Skelett') || def.name.includes('Bandit') || def.name.includes('Räuber'))) {
+      fig = def.name.includes('Skelett') ? makeSkeleton() : makeBandit();
+      group.add(fig.group);
     } else if (def.kind === 'gegner') {
-      creature = def.name.includes('Wolf') ? makeWolf() : makeRat();
+      creature = def.name.includes('Wolf') ? makeWolf()
+        : def.name.includes('Wildschwein') || def.name.includes('Keiler') ? makeBoar()
+        : def.name.includes('Spinne') ? makeSpider() : makeRat();
       group.add(creature.group);
     } else {
       fig = makeFigure(npcStyle(def));
@@ -447,15 +477,30 @@ function spawnNpcs(m: GameMap, terr: Terrain): void {
 
     const y = terr.heightAt(def.x, def.z);
     const pos = new THREE.Vector3(def.x, y, def.z);
+    group.traverse((o) => { o.castShadow = false; });
     group.position.copy(pos);
     group.rotation.y = def.ry;
     scene.add(group);
-    const maxHp = def.kind === 'gegner' ? (def.name.includes('Wolf') ? 55 : 30) : 999;
+    const maxHp = def.kind !== 'gegner' ? 999
+      : def.name.includes('Leitwolf') ? 95
+      : def.name.includes('Skelett') ? 80
+      : def.name.includes('Bandit') || def.name.includes('Räuber') ? 70
+      : def.name.includes('Spinne') ? 60
+      : def.name.includes('Wildschwein') || def.name.includes('Keiler') ? 65
+      : def.name.includes('Wolf') ? 55 : 30;
     npcs.push({
       def, group, fig, creature, pos, home: pos.clone(), target: pos.clone(),
       yaw: def.ry, hp: maxHp, maxHp, alive: true, respawnT: 0,
       waitT: Math.random() * 3, attackCd: 0, speedNow: 0, hpBar,
     });
+    if (def.name.includes('Fahrender Händler')) {
+      const rt = npcs[npcs.length - 1];
+      rt.cart = makeCart();
+      rt.horse = makeHorse(0x6b4a2f, false);
+      rt.routeIdx = 0; rt.routeDir = 1; rt.routeWait = 0;
+      scene.add(rt.cart.group); scene.add(rt.horse.group);
+      log.info('Fahrender Händler Korbin fährt seine Route Stadt ↔ Wald ↔ Hafen');
+    }
   }
 }
 
@@ -487,7 +532,12 @@ function spawnPortals(m: GameMap, terr: Terrain): void {
 }
 
 function clearWorld(): void {
-  for (const n of npcs) { scene.remove(n.group); disposeFigure(n.group); n.hpBar.dispose(); }
+  for (const n of npcs) {
+    scene.remove(n.group); disposeFigure(n.group); n.hpBar.dispose();
+    if (n.cart) { scene.remove(n.cart.group); disposeFigure(n.cart.group); }
+    if (n.horse) { scene.remove(n.horse.group); disposeFigure(n.horse.group); }
+  }
+  lichtQuellen = [];
   npcs = [];
   for (const p of portalVisuals) { scene.remove(p.group); disposeFigure(p.group); }
   portalVisuals = [];
@@ -534,11 +584,30 @@ async function loadMap(id: string, arrivalPortalId?: string): Promise<void> {
   spawnNpcs(map, terrain);
   spawnPortals(map, terrain);
   faunaStarten(map);
+  // Effekte: Rauch aus Schornsteinen, Glitzer an Portalen/Teleportern,
+  // Nachtlichter an Laternen/Fackeln/Teleportern (Pool, Budget!).
+  const rauchTypen = new Set(['haus', 'haus2', 'haus-klein', 'haus-fachwerk-gross', 'haus-stein',
+    'haus-holzhuette', 'schmiede', 'scheune', 'wassermuehle', 'kirche']);
+  effekte.setRauchQuellen(map.objects.filter((o) => rauchTypen.has(o.type))
+    .map((o) => new THREE.Vector3(o.x + 1.2, terrain!.heightAt(o.x, o.z) + 6.4, o.z - 0.8)));
+  effekte.setTeleporter([
+    ...map.portals.map((pt) => new THREE.Vector3(pt.x, terrain!.heightAt(pt.x, pt.z), pt.z)),
+    ...map.objects.filter((o) => o.type === 'teleporter')
+      .map((o) => new THREE.Vector3(o.x, terrain!.heightAt(o.x, o.z), o.z)),
+  ]);
+  lichtQuellen = [
+    ...map.objects.filter((o) => ['lampe', 'laterne-strasse', 'fackelstaender'].includes(o.type))
+      .map((o) => ({ x: o.x, y: terrain!.heightAt(o.x, o.z) + 3.2, z: o.z, farbe: 0xffb84d })),
+    ...map.objects.filter((o) => o.type === 'teleporter')
+      .map((o) => ({ x: o.x, y: terrain!.heightAt(o.x, o.z) + 2.4, z: o.z, farbe: 0x9a7bff })),
+    ...map.portals.map((pt) => ({ x: pt.x, y: terrain!.heightAt(pt.x, pt.z) + 1.8, z: pt.z, farbe: 0x8a5cff })),
+  ];
 
   // Umgebung je Map: Keller = dunkel mit Laternenlicht, Wetter aus.
   // Draußen steuert das WetterSystem Sonne/Himmel/Nebel (Tag/Nacht).
   const dark = map.id === 'keller';
   wetter.setAktiv(!dark);
+  effekte.setAktiv(!dark);
   if (dark) {
     scene.background = new THREE.Color(0x241c16);
     scene.fog = new THREE.Fog(0x241c16, 42, 130);
@@ -768,6 +837,18 @@ function talkTo(n: RuntimeNpc): void {
       text = 'Grauwacht ist Euch dankbar. Genießt den Markttag!';
     }
     updateQuestHud();
+  } else if (name.includes('Fahrender Händler')) {
+    if (player.gold >= 12) {
+      player.gold -= 12;
+      potion().count += 1;
+      text = 'Korbin hält den Karren an: „Heiltrank für 12 Gold, Reisender – günstiger als in der Stadt! ' +
+        'Ich fahre Salzbucht, Grauwacht und Eichenwald ab. Halt mich einfach an, wenn du was brauchst.“';
+      hud.toast('🧪 Heiltrank gekauft (−12 Gold)');
+      sound.klick(); updateStatsHud();
+    } else {
+      text = 'Korbin lacht: „12 Gold für einen Heiltrank, Freund. Ohne Gold keine Ware – ' +
+        'aber die Bürgermeisterin zahlt gut für Hilfe.“';
+    }
   } else if (name.includes('Händler')) {
     if (player.gold >= 15) {
       player.gold -= 15;
@@ -842,8 +923,11 @@ function killNpc(n: RuntimeNpc): void {
   n.respawnT = 25;
   n.group.visible = false;
   const isRat = n.def.name.toLowerCase().includes('ratte');
-  const xp = isRat ? 25 : 45;
-  const gold = isRat ? 4 + Math.floor(Math.random() * 6) : 10 + Math.floor(Math.random() * 9);
+  const xp = isRat ? 25 : n.def.name.includes('Leitwolf') || n.def.name.includes('Skelett') ? 90
+    : n.def.name.includes('Bandit') || n.def.name.includes('Spinne') ? 70 : 45;
+  const gold = isRat ? 4 + Math.floor(Math.random() * 6)
+    : n.def.name.includes('Bandit') || n.def.name.includes('Räuber') ? 22 + Math.floor(Math.random() * 18)
+    : 10 + Math.floor(Math.random() * 9);
   player.gold += gold;
   gainXp(xp);
   hud.toast(`⚔ ${n.def.name} besiegt: +${xp} XP, +${gold} Gold`);
@@ -1126,13 +1210,15 @@ function logicStep(dt: number): void {
       // Aggro: verfolgen und angreifen
       n.yaw = Math.atan2(player.pos.x - n.pos.x, player.pos.z - n.pos.z);
       if (distToPlayer > 1.55) {
-        moveSpeed = n.def.name.includes('Wolf') ? 4.4 : 3.4;
+        moveSpeed = n.def.name.includes('Wolf') ? 4.4 : n.def.name.includes('Spinne') ? 4.0 : n.def.name.includes('Wildschwein') ? 4.2 : 3.4;
         n.pos.x += Math.sin(n.yaw) * moveSpeed * dt;
         n.pos.z += Math.cos(n.yaw) * moveSpeed * dt;
         collision.resolve(n.pos, 0.4);
       } else if (n.attackCd <= 0) {
         n.attackCd = 1.3;
-        hurtPlayer(n.def.name.includes('Wolf') ? 11 : 6, n.def.name);
+        hurtPlayer(n.def.name.includes('Leitwolf') ? 16 : n.def.name.includes('Wolf') ? 11
+          : n.def.name.includes('Skelett') || n.def.name.includes('Bandit') ? 13
+          : n.def.name.includes('Spinne') ? 9 : 6, n.def.name);
       }
     } else if (n.def.kind === 'tier' && distToPlayer < 9 && started
       && (n.def.name.includes('Reh') || n.def.name.includes('Hase')
@@ -1143,6 +1229,26 @@ function logicStep(dt: number): void {
       n.pos.x += Math.sin(n.yaw) * moveSpeed * dt;
       n.pos.z += Math.cos(n.yaw) * moveSpeed * dt;
       collision.resolve(n.pos, 0.4);
+    } else if (n.cart && n.horse && terrain) {
+      // Fahrender Händler: Route abfahren, an Halten + bei Spielernähe pausieren
+      const ziel = HAENDLER_ROUTE[n.routeIdx ?? 0];
+      const dZiel = Math.hypot(ziel[0] - n.pos.x, ziel[1] - n.pos.z);
+      const spielerNah = distToPlayer < 7 && started;
+      if ((n.routeWait ?? 0) > 0 || spielerNah) {
+        n.routeWait = Math.max(0, (n.routeWait ?? 0) - dt);
+        moveSpeed = 0;
+        if (spielerNah) n.yaw = Math.atan2(player.pos.x - n.pos.x, player.pos.z - n.pos.z);
+      } else if (dZiel < 2.2) {
+        if (HAENDLER_HALTE.has(n.routeIdx ?? 0)) n.routeWait = 14;
+        if ((n.routeIdx ?? 0) >= HAENDLER_ROUTE.length - 1) n.routeDir = -1;
+        if ((n.routeIdx ?? 0) <= 0) n.routeDir = 1;
+        n.routeIdx = (n.routeIdx ?? 0) + (n.routeDir ?? 1);
+      } else {
+        n.yaw = Math.atan2(ziel[0] - n.pos.x, ziel[1] - n.pos.z);
+        moveSpeed = 2.3;
+        n.pos.x += Math.sin(n.yaw) * moveSpeed * dt;
+        n.pos.z += Math.cos(n.yaw) * moveSpeed * dt;
+      }
     } else if ((n.def.patrol ?? 0) > 0) {
       // Patrouille um den Heimatpunkt
       const dTarget = Math.hypot(n.target.x - n.pos.x, n.target.z - n.pos.z);
@@ -1168,6 +1274,20 @@ function logicStep(dt: number): void {
     n.group.rotation.y = n.yaw;
     if (n.fig) animateFigure(n.fig, dt, moveSpeed);
     if (n.creature) animateCreature(n.creature, dt, moveSpeed);
+    if (n.cart && n.horse && terrain) {
+      const fx = Math.sin(n.yaw), fz = Math.cos(n.yaw);
+      // Pferd vor dem Händler, Karren dahinter (Händler geht neben dem Pferd)
+      const hx = n.pos.x + fx * 2.6 - fz * 0.9, hz = n.pos.z + fz * 2.6 + fx * 0.9;
+      n.horse.group.position.set(hx, terrain.groundAt(hx, hz), hz);
+      n.horse.group.rotation.y = n.yaw;
+      animateCreature(n.horse, dt, moveSpeed);
+      const cx = n.pos.x - fx * 1.6 - fz * 0.9, cz = n.pos.z - fz * 1.6 + fx * 0.9;
+      n.cart.group.position.set(cx, terrain.groundAt(cx, cz), cz);
+      n.cart.group.rotation.y = n.yaw;
+      animateCart(n.cart, dt, moveSpeed);
+      const sichtbar = n.group.visible;
+      n.cart.group.visible = sichtbar; n.horse.group.visible = sichtbar;
+    }
   }
 }
 
@@ -1218,7 +1338,7 @@ function faunaUpdate(dt: number, t: number): void {
     const x = v.cx + Math.cos(a) * v.r;
     const z = v.cz + Math.sin(a) * v.r;
     const dist = Math.hypot(x - player.pos.x, z - player.pos.z);
-    v.c.group.visible = dist < 240;
+    v.c.group.visible = dist < 165;
     if (!v.c.group.visible) continue;
     const y = (terrain ? terrain.heightAt(x, z) : 0) + v.h + Math.sin(t * 0.7 + v.phase) * 2.5;
     v.c.group.position.set(x, y, z);
@@ -1304,16 +1424,16 @@ function frame(now: number, prev: number): void {
     // NPCs/Portale nur in der Nähe rendern (Draw Calls!)
     for (const n of npcs) {
       const d = n.pos.distanceTo(player.pos);
-      n.group.visible = n.alive && d < 105;
+      n.group.visible = n.alive && d < 58;
       if (n.group.visible) {
         // Namensschild/HP-Balken nur in Lesedistanz (Draw Calls)
         for (const child of n.group.children) {
-          if (child instanceof THREE.Sprite) child.visible = d < 55;
+          if (child instanceof THREE.Sprite) child.visible = d < 42;
         }
       }
     }
     for (const pv of portalVisuals) {
-      pv.group.visible = pv.group.position.distanceTo(player.pos) < 160;
+      pv.group.visible = pv.group.position.distanceTo(player.pos) < 125;
     }
   }
   loader.timeUniform.value = t;
@@ -1322,6 +1442,23 @@ function frame(now: number, prev: number): void {
   // Tag/Nacht + Wetter laufen auch im Menü (Vorschau in ESC/Admin),
   // Umgebungssound folgt Wetter und Ort (Keller = kein Regen/Wind).
   wetter.update(dt, player.pos);
+  effekte.update(dt, player.pos, !wetter.tag, wetter.wetter);
+  const nachtFaktor = map?.id === 'keller' ? 1
+    : THREE.MathUtils.clamp((Math.abs(wetter.stunde - 12.5) - 5.2) / 2.2, 0, 1);
+  loader.setNightFactor(nachtFaktor);
+  if (visTimer <= 0.01 || nachtFaktor > 0) {
+    const nah = lichtQuellen
+      .map((q) => ({ q, d: Math.hypot(q.x - player.pos.x, q.z - player.pos.z) }))
+      .filter((e) => e.d < 70).sort((a, b) => a.d - b.d).slice(0, nachtLichter.length);
+    nachtLichter.forEach((l, i) => {
+      const e = nah[i];
+      if (e && nachtFaktor > 0.03) {
+        l.position.set(e.q.x, e.q.y, e.q.z);
+        l.color.setHex(e.q.farbe);
+        l.intensity = 42 * nachtFaktor;
+      } else l.intensity = 0;
+    });
+  }
   sound.update(dt, {
     draussen: map?.id !== 'keller',
     regen: wetter.wetter === 'regen',
@@ -1417,6 +1554,8 @@ interface AuralisHooks {
   region: () => string;
   mausGefangen: () => boolean;
   fauna: () => { voegel: number; schmetterlinge: number };
+  npcCount: () => number;
+  haendlerPos: () => { x: number; z: number } | null;
 }
 const hooks: AuralisHooks = {
   get ready() { return ready; },
@@ -1438,13 +1577,18 @@ const hooks: AuralisHooks = {
   region: () => aktuelleRegion(),
   mausGefangen: () => mausGefangen,
   fauna: () => ({ voegel: faunaVoegel.length, schmetterlinge: faunaFalter.length }),
+  npcCount: () => npcs.length,
+  haendlerPos: () => {
+    const h = npcs.find((n) => n.def.name.includes('Fahrender Händler'));
+    return h ? { x: h.pos.x, z: h.pos.z } : null;
+  },
 };
 (window as unknown as { __auralis: AuralisHooks }).__auralis = hooks;
 
 // ---------- Boot ----------
 async function boot(): Promise<void> {
   const cat = catalogStats();
-  log.info(`Auralis Neu v0.4.0 startet · Katalog: ${cat.types} Typen · Eine Welt (1792 m): ${GEBIETE.map((g) => g.name).join(', ')}`);
+  log.info(`Auralis Neu v0.5.0 startet · Katalog: ${cat.types} Typen · Eine Welt (1792 m): ${GEBIETE.map((g) => g.name).join(', ')}`);
   // Editor-Testmap: ?testmap=1 liest den Entwurf aus localStorage (Editor-Knopf „Im Spiel testen“)
   const bootParams = new URLSearchParams(window.location.search);
   let startMap = WELT_ID;

@@ -115,6 +115,7 @@ export class ChunkManager {
         merged.computeBoundingSphere();
         const mesh = new THREE.Mesh(merged, this.loader.material(matKey));
         mesh.castShadow = matKey !== 'emissive' && matKey !== 'flora';
+        mesh.userData.schatten = mesh.castShadow;
         mesh.receiveShadow = true;
         mesh.name = `chunk-${key}-${matKey}`;
         cell.meshes.push(mesh);
@@ -156,6 +157,12 @@ export class ChunkManager {
       if (vis !== cell.visible) {
         cell.visible = vis;
         for (const mesh of cell.meshes) mesh.visible = vis;
+      }
+      // Schatten nur nah (Schattenkamera ±46 m): spart den halben
+      // Schatten-Pass für ferne Zellen, Bild bleibt gleich.
+      const schatten = vis && d - slack <= 95;
+      for (const mesh of cell.meshes) {
+        mesh.castShadow = schatten && mesh.userData.schatten === true;
       }
     }
   }
