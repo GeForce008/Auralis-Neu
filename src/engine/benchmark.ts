@@ -1,30 +1,33 @@
-// Auralis Neu – Benchmark (v0.9.0): Messpunkte-Statistik, Systeminfo
-// und der detaillierte, kopierbare Log zum Arbeiten.
-// Reine Auswertung/Formatierung hier, Ablauf (Teleport/Kamera) in main.ts,
-// Anzeige in ui/hud.ts. Keine Auto-Qualität, Schärfe bleibt voll.
+// Auralis Neu – Benchmark (v0.9.2): Kamera-Flug über eine durchgehende
+// Route mit Effekt-Stresstests (Kampf, Wetter, NPCs/Tiere, Wasser,
+// Innenraum-Licht). Reine Auswertung/Formatierung hier, Ablauf
+// (Spline-Flug + Effekte) in main.ts, Anzeige in ui/hud.ts.
+// Keine Auto-Qualität, Schärfe bleibt voll.
 
-/** Ein Messpunkt der automatischen Kamerafahrt (Teleport + Schwenk). */
-export interface BenchmarkPunkt {
+export type BenchmarkWetter = 'klar' | 'bewoelkt' | 'regen' | 'nebel';
+export type BenchmarkEffekt =
+  | 'npcs' | 'kampf' | 'regen' | 'nebel' | 'wasser' | 'tiere' | 'nacht' | 'innen';
+
+/** Ein Flug-Segment: sanfte Spline über Wegpunkte mit Blickzielen. */
+export interface BenchmarkSegment {
   id: string;
   name: string;
   beschreibung: string;
-  x: number;
-  z: number;
-  /** Blickrichtung zu Beginn (camYaw), Schwenk läuft von hier aus. */
-  yaw: number;
-  /** Kameraneigung (camPitch). */
-  pitch: number;
-  /** Tageszeit für diesen Punkt (Stunde, Automatik aus). */
+  /** Flugdauer in Sekunden. */
+  dauerS: number;
+  /** Tageszeit am Segmentende (Stunde, wird sanft übergeblendet). */
   stunde: number;
-  /** true = Punkt muss in einem betretbaren Haus liegen (Kandidaten). */
-  drinnen?: boolean;
-  /** Ausweich-Positionen, falls die Hauptposition nicht drinnen ist. */
-  kandidaten?: [number, number][];
+  wetter: BenchmarkWetter;
+  effekt: BenchmarkEffekt;
+  /** Kamera-Wegpunkte [x, z, Höhe über Boden]. */
+  route: [number, number, number][];
+  /** Blickziele [x, z, Höhe über Boden], gleiche Länge wie route. */
+  blick: [number, number, number][];
 }
 
-/** Rohdaten eines Messpunkts, gesammelt in main.ts pro Frame. */
+/** Rohdaten eines Flug-Segments, gesammelt in main.ts pro Frame. */
 export interface BenchmarkRohdaten {
-  punkt: BenchmarkPunkt;
+  segment: BenchmarkSegment;
   /** Tatsächlich gemessene Position (nach Kollision/Teleport). */
   x: number;
   y: number;
@@ -45,7 +48,7 @@ export interface BenchmarkRohdaten {
   gemergteMeshes: number;
 }
 
-/** Ausgewertete Kennzahlen eines Messpunkts. */
+/** Ausgewertete Kennzahlen eines Flug-Segments. */
 export interface BenchmarkErgebnis {
   name: string;
   beschreibung: string;
@@ -53,6 +56,8 @@ export interface BenchmarkErgebnis {
   y: number;
   z: number;
   stunde: number;
+  wetter: BenchmarkWetter;
+  effekt: BenchmarkEffekt;
   gebaeude: string | null;
   frames: number;
   dauerS: number;
@@ -100,7 +105,7 @@ export interface BenchmarkBericht {
   version: string;
   datum: string;
   abgebrochen: boolean;
-  punkteGesamt: number;
+  segmenteGesamt: number;
   /** Ladezeit: Skriptstart bis Welt bereit (Boot), ms; null = unbekannt. */
   ladezeitMs: number | null;
   /** Gesamtdauer des Benchmark-Laufs in Sekunden. */
@@ -116,7 +121,7 @@ const mittel = (werte: number[]): number =>
 const maxWert = (werte: number[]): number =>
   werte.length ? Math.max(...werte) : 0;
 
-/** Kennzahlen aus den Rohdaten eines Punkts berechnen. */
+/** Kennzahlen aus den Rohdaten eines Segments berechnen. */
 export function benchmarkAuswerten(roh: BenchmarkRohdaten): BenchmarkErgebnis {
   const frames = roh.frameMs.filter((ms) => ms > 0 && Number.isFinite(ms));
   const sortiert = [...frames].sort((a, b) => a - b);
@@ -129,10 +134,12 @@ export function benchmarkAuswerten(roh: BenchmarkRohdaten): BenchmarkErgebnis {
   const p95Index = Math.min(sortiert.length - 1,
     Math.max(0, Math.ceil(sortiert.length * 0.95) - 1));
   return {
-    name: roh.punkt.name,
-    beschreibung: roh.punkt.beschreibung,
+    name: roh.segment.name,
+    beschreibung: roh.segment.beschreibung,
     x: roh.x, y: roh.y, z: roh.z,
-    stunde: roh.punkt.stunde,
+    stunde: roh.segment.stunde,
+    wetter: roh.segment.wetter,
+    effekt: roh.segment.effekt,
     gebaeude: roh.gebaeude,
     frames: frames.length,
     dauerS,
@@ -216,18 +223,18 @@ export function benchmarkUrteil(fpsAvg: number): string {
   return 'keine Messung';
 }
 
-/** Auffälligkeiten fürs Arbeiten herausziehen (schlechteste Punkte zuerst). */
+/** Auffälligkeiten fürs Arbeiten herausziehen (schlechteste Segmente zuerst). */
 export function benchmarkAuffaelligkeiten(ergebnisse: BenchmarkErgebnis[]): string[] {
   const hinweise: string[] = [];
-  if (!ergebnisse.length) return ['Keine Messpunkte abgeschlossen.'];
+  if (!ergebnisse.length) return ['Keine Segmente abgeschlossen.'];
   const schlechtester = [...ergebnisse].sort((a, b) => a.fpsAvg - b.fpsAvg)[0];
   const bester = [...ergebnisse].sort((a, b) => b.fpsAvg - a.fpsAvg)[0];
   hinweise.push(
-    `Schlechtester Punkt: ${schlechtester.name} mit ${z1(schlechtester.fpsAvg)} FPS Ø ` +
+    `Schlechtestes Segment: ${schlechtester.name} mit ${z1(schlechtester.fpsAvg)} FPS Ø ` +
     `(1 % Low ${z1(schlechtester.fpsLow1)} FPS, ${z0(schlechtester.drawCallsAvg)} Draw Calls Ø, ` +
     `${z0(schlechtester.dreieckeAvg / 1000)}k Dreiecke Ø).`);
   hinweise.push(
-    `Bester Punkt: ${bester.name} mit ${z1(bester.fpsAvg)} FPS Ø ` +
+    `Bestes Segment: ${bester.name} mit ${z1(bester.fpsAvg)} FPS Ø ` +
     `(1 % Low ${z1(bester.fpsLow1)} FPS).`);
   for (const e of ergebnisse) {
     if (e.fpsAvg > 0 && e.fpsAvg < 30) {
@@ -245,7 +252,7 @@ export function benchmarkAuffaelligkeiten(ergebnisse: BenchmarkErgebnis[]): stri
   return hinweise;
 }
 
-/** Gesamtwerte über alle abgeschlossenen Punkte. */
+/** Gesamtwerte über alle abgeschlossenen Segmente. */
 export function benchmarkGesamt(ergebnisse: BenchmarkErgebnis[]): {
   fpsAvg: number; fpsLow1: number; drawCallsMax: number; dreieckeMax: number;
 } {
@@ -270,7 +277,7 @@ export function benchmarkLogErstellen(b: Omit<BenchmarkBericht, 'log'>): string 
     '============================================================',
     `Datum: ${b.datum}`,
     `Status: ${b.abgebrochen ? 'ABGEBROCHEN (Teilergebnis)' : 'vollständig'}` +
-      ` · ${b.ergebnisse.length} von ${b.punkteGesamt} Messpunkten`,
+      ` · ${b.ergebnisse.length} von ${b.segmenteGesamt} Flug-Segmenten (Kamera-Flug, kein Teleport)`,
     `Ladezeit gesamt (Start bis Welt bereit): ${
       b.ladezeitMs !== null ? `${z1(b.ladezeitMs / 1000)} s` : 'unbekannt'}`,
     `Benchmark-Dauer: ${z1(b.dauerS)} s`,
@@ -290,17 +297,24 @@ export function benchmarkLogErstellen(b: Omit<BenchmarkBericht, 'log'>): string 
     `Einstellungen: ${b.einstellungen}`,
     '',
     '--- GESAMT ---',
-    `FPS Ø über alle Punkte: ${z1(gesamt.fpsAvg)} (${benchmarkUrteil(gesamt.fpsAvg)})`,
+    `FPS Ø über alle Segmente: ${z1(gesamt.fpsAvg)} (${benchmarkUrteil(gesamt.fpsAvg)})`,
     `Schlechtestes 1 % Low: ${z1(gesamt.fpsLow1)} FPS`,
     `Draw Calls max: ${z0(gesamt.drawCallsMax)} · Dreiecke max: ${z0(gesamt.dreieckeMax / 1000)}k`,
     '',
-    '--- MESSPUNKTE ---',
+    '--- SEGMENT-TABELLE ---',
+    'Segment | FPS Ø | FPS min | 1 % Low | Frame Ø | Draw Calls Ø/max | Dreiecke Ø/max | Wetter/Effekt',
+    ...b.ergebnisse.map((e) =>
+      `${e.name} | ${z1(e.fpsAvg)} | ${z1(e.fpsMin)} | ${z1(e.fpsLow1)} | ${z1(e.frameMsAvg)} ms | ` +
+      `${z0(e.drawCallsAvg)}/${z0(e.drawCallsMax)} | ${z0(e.dreieckeAvg / 1000)}k/${z0(e.dreieckeMax / 1000)}k | ` +
+      `${e.wetter}/${e.effekt}`),
+    '',
+    '--- SEGMENTE IM DETAIL ---',
   ];
   b.ergebnisse.forEach((e, i) => {
     zeilen.push(
       '',
       `[${i + 1}] ${e.name} – ${e.beschreibung}`,
-      `    Position: x ${z1(e.x)}, y ${z1(e.y)}, z ${z1(e.z)} · Tageszeit ${uhr(e.stunde)} Uhr · Wetter klar` +
+      `    Endposition: x ${z1(e.x)}, y ${z1(e.y)}, z ${z1(e.z)} · Tageszeit ${uhr(e.stunde)} Uhr · Wetter ${e.wetter} · Effekt-Test ${e.effekt}` +
         (e.gebaeude ? ` · drinnen: ${e.gebaeude}` : ''),
       `    FPS: Ø ${z1(e.fpsAvg)} · min ${z1(e.fpsMin)} · 1 % Low ${z1(e.fpsLow1)} (${benchmarkUrteil(e.fpsAvg)})`,
       `    Framezeit: Ø ${z1(e.frameMsAvg)} ms · p95 ${z1(e.frameMsP95)} ms · max ${z1(e.frameMsMax)} ms` +
@@ -311,7 +325,7 @@ export function benchmarkLogErstellen(b: Omit<BenchmarkBericht, 'log'>): string 
         ` · Geometrien auf GPU: ${e.geometrien} · VRAM-Schätzung: ${z1(e.vramMB)} MB`,
       `    Zellen aktiv: ${e.aktiveZellen}/${e.zellenGesamt} · Objekte ${e.objekte}` +
         ` → ${e.gemergteMeshes} gemergte Meshes`,
-      `    Messung: ${e.frames} Frames in ${z1(e.dauerS)} s (nach Aufwärmphase, Kamera-Schwenk)`,
+      `    Messung: ${e.frames} Frames in ${z1(e.dauerS)} s (durchgehender Kamera-Flug auf Spline)`,
     );
   });
   zeilen.push('', '--- AUFFÄLLIGKEITEN ---');
@@ -319,7 +333,8 @@ export function benchmarkLogErstellen(b: Omit<BenchmarkBericht, 'log'>): string 
   zeilen.push(
     '',
     '--- HINWEISE ZUR MESSUNG ---',
-    '- Jeder Punkt: Teleport, Aufwärmen (Chunks/Texturen laden), dann Messung mit langsamem Kamera-Schwenk.',
+    '- Durchgehender Kamera-Flug auf sanften Splines (kein Teleport): Spawn → Markt → Straße → Waldweg → Fluss/Brücke → Eichenwald (Kampf-Effekte) → Salzbucht/Hafen/Schiffe → Ruinen → Friedhof (Nebel) → Nacht in Grauwacht → drinnen in der Taverne.',
+    '- Effekt-Stresstests: Kampf-Partikel an Mobs, Regen/Nebel, viele NPCs/Tiere, Wasser/Hafen, Innenraum-Licht. Charakter/Spielstand bleiben unverändert (kein Schaden, kein Speichern).',
     '- FPS min = schlechtester Einzelframe, 1 % Low = Mittel der schlechtesten 1 % Frames.',
     '- VRAM ist eine Schätzung aus den geladenen KTX2-Texturen (1024), kein Messwert der Grafikkarte.',
     '- Position, Tageszeit und Wetter wurden nach dem Benchmark wiederhergestellt, nichts wurde gespeichert.',

@@ -1,4 +1,4 @@
-// Auralis Neu – UI (deutsch, v0.9.1): Hauptmenü, HUD mit Kompass,
+// Auralis Neu – UI (deutsch, v0.9.2): Hauptmenü, HUD mit Kompass,
 // Quest-Tracker klein links, Minimap, große Karte (M, Canvas),
 // Einstellungsmenü mit Tabs (Grafik/Audio/Steuerung/HUD/Tuning/Spiel,
 // aus Hauptmenü und ESC), Questlog (J), Inventar, Ladebildschirm
@@ -11,7 +11,7 @@ import {
   benchmarkGesamt, benchmarkUrteil, type BenchmarkBericht,
 } from '../engine/benchmark';
 
-export const SPIEL_VERSION = '0.9.1';
+export const SPIEL_VERSION = '0.9.2';
 
 export interface GebietInfo {
   id: string;
@@ -838,7 +838,7 @@ export class Hud {
     const karteMenu = el('button', 'btn big', menuInhalt, '🗺 Karte & Reise (M)') as HTMLButtonElement;
     karteMenu.onclick = () => this.showGebiete(true);
     const benchmarkMenu = el('button', 'btn big', menuInhalt, '📊 Benchmark') as HTMLButtonElement;
-    benchmarkMenu.title = 'Automatische Kamerafahrt durch 8 Messpunkte (ca. 40 Sekunden), ' +
+    benchmarkMenu.title = 'Durchgehender Kamera-Flug über die ganze Welt mit Kampf-/Wetter-/Effekt-Tests (ca. 90 Sekunden), ' +
       'danach detaillierter Log zum Kopieren';
     benchmarkMenu.onclick = () => this.cb.onBenchmark();
     const einstellungenMenu = el('button', 'btn big', menuInhalt, '⚙ Einstellungen') as HTMLButtonElement;
@@ -1469,7 +1469,7 @@ export class Hud {
     this.benchBox.classList.remove('bench-fertig');
     this.benchLauf.classList.remove('hidden');
     this.benchErgebnis.classList.add('hidden');
-    this.benchPunkt.textContent = `Messpunkt ${punktIndex} von ${punkteGesamt}: ${name}`;
+    this.benchPunkt.textContent = `Segment ${punktIndex} von ${punkteGesamt}: ${name}`;
     this.benchPhase.textContent = phase;
     this.benchBar.style.width = `${Math.round(Math.min(1, Math.max(0, fortschritt)) * 100)}%`;
     this.benchFps.textContent = fps > 0 ? `Gerade: ${Math.round(fps)} FPS` : '';
@@ -1487,7 +1487,7 @@ export class Hud {
     const z1 = (n: number) => n.toFixed(1).replace('.', ',');
     this.benchKopf.innerHTML =
       `<b>${bericht.abgebrochen ? 'Abgebrochen – Teilergebnis' : 'Fertig'}:</b> ` +
-      `${bericht.ergebnisse.length} von ${bericht.punkteGesamt} Messpunkten · ` +
+      `${bericht.ergebnisse.length} von ${bericht.segmenteGesamt} Flug-Segmenten · ` +
       `FPS Ø gesamt <b>${z1(gesamt.fpsAvg)}</b> (${benchmarkUrteil(gesamt.fpsAvg)}) · ` +
       `schlechtestes 1 % Low ${z1(gesamt.fpsLow1)} FPS · ` +
       `Ladezeit ${bericht.ladezeitMs !== null ? `${z1(bericht.ladezeitMs / 1000)} s` : 'unbekannt'} · ` +
@@ -1503,10 +1503,10 @@ export class Hud {
         `<td>${e.texturen} · ${z1(e.vramMB)} MB</td></tr>`;
     }).join('');
     this.benchTabelle.innerHTML =
-      `<table class="bench-tabelle"><thead><tr><th>Messpunkt</th><th>FPS Ø</th>` +
+      `<table class="bench-tabelle"><thead><tr><th>Segment</th><th>FPS Ø</th>` +
       `<th>FPS min</th><th>1 % Low</th><th>Framezeit Ø</th><th>Draw Calls Ø/max</th>` +
       `<th>Dreiecke Ø/max</th><th>Texturen · VRAM ≈</th></tr></thead>` +
-      `<tbody>${zeilen || '<tr><td colspan="8">Keine Messpunkte abgeschlossen.</td></tr>'}</tbody></table>`;
+      `<tbody>${zeilen || '<tr><td colspan="8">Keine Segmente abgeschlossen.</td></tr>'}</tbody></table>`;
     const sys = bericht.system;
     this.benchSystem.textContent =
       `GPU: ${sys.gpu} · Fenster ${sys.fenster}, echte Pixel ${sys.zeichenflaeche} ` +

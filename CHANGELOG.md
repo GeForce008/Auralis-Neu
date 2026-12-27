@@ -2,6 +2,25 @@
 
 Alle nennenswerten Änderungen, neueste zuerst. Format: Version – Datum – Stufe. Jeder Eintrag sagt ehrlich, was drin ist und was noch offen ist. Einzelne Bugfixes stehen zusätzlich in [HOTFIXES.md](HOTFIXES.md).
 
+## v0.9.2 – Benchmark als Kamera-Flug mit Effekt-Stresstests (2026-12-28)
+
+- Benchmark komplett neu (Ronnys Feedback: „bissel fail“): statt
+  Teleport-Messpunkten ein durchgehender Kamera-Flug auf sanften
+  Splines mit Blickzielen – Spawn → Markt → Straße → Waldweg →
+  Fluss/Brücke → Eichenwald → Salzbucht/Hafen/Schiffe → Ruinen →
+  Friedhof → Nacht in Grauwacht → drinnen in der Taverne (ca. 90 s).
+- Effekt-Stresstests je Segment: Kampf-Partikel/Zauber/Explosionen
+  an Mobs im Eichenwald, Regen am Waldweg, Nebel am Friedhof, viele
+  NPCs in der Stadt, Tiere an den Ruinen, Wasser/Hafen, Nachtlichter,
+  Innenraum-Licht in der Taverne. Tageszeit/Wetter blenden sanft über.
+- Fortschrittsanzeige mit Segment, Beschreibung und Live-FPS,
+  Abbrechen per ESC/Knopf mit Teilergebnis. Charakter/Spielstand
+  bleiben unverändert (kein Schaden, kein Speichern), Position/
+  Zeit/Wetter/Kamera werden exakt wiederhergestellt.
+- Log wie bisher kopierbar und als .txt, jetzt mit Segment-Tabelle
+  (FPS Ø/min/1 % Low, Framezeit, Draw Calls, Dreiecke, Wetter/Effekt)
+  plus Segment-Details.
+
 ## v0.9.1 – Einstellungsmenü fein granuliert + Textur-/Shader-Pakete (2026-12-28)
 
 - Einstellungen mit Tabs Grafik/Audio/Steuerung/HUD/Tuning/Spiel

@@ -367,9 +367,9 @@ html, body { width: 100%; height: 100%; overflow: hidden; background: #0c1016;
 .bench-kopf { font-size: 15px; line-height: 1.55; margin-bottom: 13px; }
 .bench-kopf-hinweis { color: #b9ab8e; font-size: 13.5px; }
 .bench-tabelle-wrap { overflow-x: auto; margin-bottom: 11px; }
-.bench-tabelle { width: 100%; border-collapse: collapse; font-size: 14px;
+.bench-tabelle { width: 100%; border-collapse: collapse; font-size: 13px;
   font-variant-numeric: tabular-nums; }
-.bench-tabelle th, .bench-tabelle td { padding: 7px 10px; text-align: right;
+.bench-tabelle th, .bench-tabelle td { padding: 7px 6px; text-align: right;
   border-bottom: 1px solid rgba(255,255,255,.1); white-space: nowrap; }
 .bench-tabelle th { color: #ffd75e; font-size: 12.5px; text-transform: uppercase;
   letter-spacing: .04em; }

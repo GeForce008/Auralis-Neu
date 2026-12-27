@@ -25,7 +25,7 @@ import {
 import { Hud, SPIEL_VERSION, type GebietInfo, type Einstellungen } from './ui/hud';
 import {
   benchmarkAuswerten, benchmarkLogErstellen, benchmarkSysteminfo,
-  type BenchmarkBericht, type BenchmarkPunkt, type BenchmarkRohdaten,
+  type BenchmarkBericht, type BenchmarkSegment, type BenchmarkRohdaten,
 } from './engine/benchmark';
 import { log } from './engine/log';
 import { WetterSystem, type WetterArt, type ZeitPreset } from './engine/wetter';
@@ -191,7 +191,9 @@ let ready = false;
 // Benchmark-Zustand (Ablauf weiter unten, Guards oben brauchen die Flags)
 let benchmarkLaeuft = false;
 let benchmarkAbbruch = false;
-let benchmarkPunktName: string | null = null;
+let benchmarkSegmentName: string | null = null;
+// Kamera-Override während des Benchmark-Flugs (null = normale Kamera).
+let benchCam: { pos: THREE.Vector3; look: THREE.Vector3 } | null = null;
 let benchmarkLetzterBericht: BenchmarkBericht | null = null;
 
 // Einstellungen (Einstellungsmenü mit Tabs): alles sofort wirksam,
@@ -1397,7 +1399,7 @@ function logicStep(dt: number): void {
   // rechts = vorwärts × oben (Kontrolle: Blick -Z → fwd=(0,0,-1), right=+X)
   const right = new THREE.Vector3(-fwd.z, 0, fwd.x);
   const wish = new THREE.Vector3();
-  if (started) {
+  if (started && !benchmarkLaeuft) {
     if (keys.has('KeyW') || keys.has('ArrowUp')) wish.add(fwd);
     if (keys.has('KeyS') || keys.has('ArrowDown')) wish.sub(fwd);
     if (keys.has('KeyD') || keys.has('ArrowRight')) wish.add(right);
@@ -1418,10 +1420,15 @@ function logicStep(dt: number): void {
   } else {
     player.speedNow = 0;
   }
-  if (!player.fly) collision.resolve(player.pos, 0.45);
+  if (!player.fly && !benchmarkLaeuft) collision.resolve(player.pos, 0.45);
 
   const groundY = terrain.groundAt(player.pos.x, player.pos.z);
-  if (player.fly) {
+  if (benchmarkLaeuft) {
+    // Benchmark-Flug setzt die Position selbst (Fokuspunkt), keine Schwerkraft.
+    player.pos.y = groundY;
+    player.vy = 0;
+    player.speedNow = 0;
+  } else if (player.fly) {
     if (keys.has('Space')) player.flyY += 9 * dt;
     if (keys.has('KeyC')) player.flyY -= 9 * dt;
     player.flyY = Math.max(groundY, player.flyY);
@@ -1585,6 +1592,11 @@ function logicStep(dt: number): void {
 // ---------- Kamera / Frame ----------
 const camTarget = new THREE.Vector3();
 function updateCamera(dt: number): void {
+  if (benchCam) {
+    camera.position.copy(benchCam.pos);
+    camera.lookAt(benchCam.look);
+    return;
+  }
   const drinnen = collision?.insideAt(player.pos, 0.4);
   const effDist = drinnen ? Math.min(camDist, 2.6) : camDist;
   camTarget.copy(player.pos).add(new THREE.Vector3(0, 1.7, 0));
@@ -1776,45 +1788,79 @@ window.addEventListener('error', (ev) => showFatal(ev.error ?? ev.message));
 window.addEventListener('unhandledrejection', (ev) => showFatal(ev.reason));
 
 
-// ---------- Benchmark (Hauptmenü, v0.9.1) ----------
-// Automatische Kamerafahrt: Teleport zu 8 Messpunkten, je Punkt
-// Aufwärmen + Messung mit langsamem Kamera-Schwenk. Greift nicht ins
-// Spielgeschehen ein: gestartet=false (keine Gegner-Aggro, keine
-// Eingabe), Position/Zeit/Wetter/Kamera werden danach exakt
-// wiederhergestellt, Speichern + Cloud-Map-Wechsel sind während des
-// Laufs gesperrt (Guards oben). Sound bleibt unverändert (stumm ok,
-// keine Einstellung wird angefasst). Abbrechen: Knopf oder ESC,
-// Teilergebnis wird trotzdem als Log gezeigt.
-const BENCH_AUFWARM_MS = 900;
-const BENCH_MESS_MS = 4000;
-const BENCH_PUNKTE: BenchmarkPunkt[] = [
-  { id: 'spawn', name: 'Stadt-Spawn (Grauwacht)', x: 0, z: 42, yaw: Math.PI, pitch: 0.38, stunde: 10.5,
-    beschreibung: 'Startpunkt in der Stadt, Blick zum Marktplatz' },
-  { id: 'markt', name: 'Marktplatz', x: 0, z: 14, yaw: Math.PI, pitch: 0.34, stunde: 10.5,
-    beschreibung: 'Marktstände, NPCs und Häuser rundum – typische Stadtlast' },
-  { id: 'wald', name: 'Eichenwald', x: 0, z: 736, yaw: Math.PI, pitch: 0.36, stunde: 10.5,
-    beschreibung: 'Dichter Wald mit viel Flora' },
-  { id: 'bruecke', name: 'Fluss / Brücke (Salzach)', x: 18, z: 345, yaw: Math.PI * 0.75, pitch: 0.4, stunde: 10.5,
-    beschreibung: 'Auf der Brücke über die Salzach, Blick flussabwärts' },
-  { id: 'hafen', name: 'Salzbucht / Hafen', x: -45, z: -536, yaw: Math.PI * 1.5, pitch: 0.36, stunde: 10.5,
-    beschreibung: 'Hafen mit Stegen, Booten und Markt' },
-  { id: 'ruinen', name: 'Alte Ruinen', x: 300, z: -142, yaw: Math.PI, pitch: 0.38, stunde: 10.5,
-    beschreibung: 'Ruinentempel im Osten' },
-  { id: 'nacht', name: 'Nacht in Grauwacht', x: 0, z: 14, yaw: Math.PI, pitch: 0.34, stunde: 23,
-    beschreibung: 'Marktplatz um 23:00 Uhr, Laternen und Nachtlichter an' },
-  { id: 'drinnen', name: 'Drinnen (Haus)', x: 15, z: 29, yaw: Math.PI, pitch: 0.3, stunde: 10.5, drinnen: true,
-    kandidaten: [[15, 29], [-24, 17], [-26, 3], [26, 4], [-13, -24], [25, -13]],
-    beschreibung: 'Innenraum eines Hauses in Grauwacht (enge Kamera)' },
+// ---------- Benchmark (Hauptmenü, v0.9.2: Kamera-Flug) ----------
+// Durchgehender Flug auf sanften Splines über die ganze Welt (kein
+// Teleport): Spawn → Markt → Straße → Waldweg → Fluss/Brücke →
+// Eichenwald → Salzbucht/Hafen/Schiffe → Ruinen → Friedhof → Nacht
+// in Grauwacht → drinnen in der Taverne. Segmente werden getrennt
+// gemessen, dazu Effekt-Stresstests (Kampf-Partikel an Mobs, Regen,
+// Nebel, viele NPCs/Tiere, Wasser/Hafen, Innenraum-Licht).
+// Greift nicht ins Spielgeschehen ein: gestartet=false (keine
+// Gegner-Aggro, kein Schaden), Spielerfigur versteckt, Position/
+// Zeit/Wetter/Kamera werden danach exakt wiederhergestellt,
+// Speichern + Cloud-Map-Wechsel sind während des Laufs gesperrt
+// (Guards oben). Abbrechen: Knopf oder ESC, Teilergebnis als Log.
+const BENCH_SEGMENTE: BenchmarkSegment[] = [
+  { id: 'spawn-markt', name: 'Spawn → Marktplatz', dauerS: 7, stunde: 10.5,
+    wetter: 'klar', effekt: 'npcs',
+    beschreibung: 'Anflug vom Stadt-Spawn über die Hauptstraße zum Markt, viele NPCs',
+    route: [[0, 58, 7], [6, 40, 6], [-7, 24, 5], [0, 13, 6]],
+    blick: [[0, 30, 2], [0, 14, 2], [0, 4, 2], [0, -4, 2]] },
+  { id: 'markt-strasse', name: 'Markt → Straße → Südtor', dauerS: 6, stunde: 10.5,
+    wetter: 'klar', effekt: 'npcs',
+    beschreibung: 'Über Marktstände und Taverne die Straße hinunter zum Südtor',
+    route: [[0, 13, 6], [8, 26, 5], [4, 44, 6], [0, 62, 8]],
+    blick: [[8, 20, 2], [14, 29, 2], [0, 62, 3], [4, 110, 3]] },
+  { id: 'waldweg-regen', name: 'Waldweg (Regen)', dauerS: 9, stunde: 11,
+    wetter: 'regen', effekt: 'regen',
+    beschreibung: 'Tiefflug über den Waldweg im Regen, Flora und Partikel unter Last',
+    route: [[0, 62, 8], [14, 150, 10], [-10, 240, 12], [16, 320, 10]],
+    blick: [[10, 140, 3], [-6, 235, 3], [14, 330, 3], [18, 345, 2]] },
+  { id: 'fluss-bruecke', name: 'Fluss / Brücke (Salzach)', dauerS: 7, stunde: 11.5,
+    wetter: 'bewoelkt', effekt: 'wasser',
+    beschreibung: 'Über die Brücke und entlang der Salzach, Wasser-Shader und Ufer',
+    route: [[16, 320, 9], [24, 342, 7], [6, 362, 8], [-6, 420, 11]],
+    blick: [[18, 345, 1], [40, 380, 1], [-20, 430, 2], [-40, 520, 3]] },
+  { id: 'eichenwald-kampf', name: 'Eichenwald (Kampf-Effekte)', dauerS: 10, stunde: 12,
+    wetter: 'klar', effekt: 'kampf',
+    beschreibung: 'Durch den Eichenwald zum Banditenlager, Kampf-Partikel an Wölfen und Banditen',
+    route: [[-6, 420, 11], [40, 540, 12], [105, 630, 10], [140, 686, 8]],
+    blick: [[65, 450, 2], [80, 580, 2], [120, 660, 2], [150, 700, 2]] },
+  { id: 'salzbucht-hafen', name: 'Salzbucht / Hafen / Schiffe', dauerS: 16, stunde: 13,
+    wetter: 'klar', effekt: 'wasser',
+    beschreibung: 'Großer Überflug zur Salzbucht, Anflug auf Kai und Galeonen, Wasser und Möwen',
+    route: [[140, 686, 16], [60, 380, 28], [30, 40, 32], [-20, -300, 28], [-52, -470, 16], [-76, -545, 10]],
+    blick: [[0, 560, 4], [0, 120, 4], [-10, -160, 4], [-45, -500, 4], [-95, -560, 6], [-100, -600, 8]] },
+  { id: 'ruinen', name: 'Alte Ruinen', dauerS: 10, stunde: 15,
+    wetter: 'klar', effekt: 'tiere',
+    beschreibung: 'Vom Hafen ostwärts zu den Ruinen, Skelette und Tiere im Blick',
+    route: [[-76, -545, 10], [-30, -430, 18], [120, -300, 20], [285, -185, 10]],
+    blick: [[-95, -580, 6], [60, -380, 4], [240, -240, 4], [310, -180, 4]] },
+  { id: 'friedhof-nebel', name: 'Friedhof (Nebel)', dauerS: 8, stunde: 17.5,
+    wetter: 'nebel', effekt: 'nebel',
+    beschreibung: 'Im Abendnebel über den Friedhof, Kapelle und Grabsteine',
+    route: [[285, -185, 10], [120, -215, 16], [-80, -235, 12], [-168, -252, 7]],
+    blick: [[200, -220, 3], [0, -240, 3], [-150, -250, 3], [-180, -262, 3]] },
+  { id: 'nacht-stadt', name: 'Nacht in Grauwacht', dauerS: 10, stunde: 23,
+    wetter: 'klar', effekt: 'nacht',
+    beschreibung: 'Nachts zurück in die Stadt, Laternen, Fensterlicht und Nachtlichter',
+    route: [[-168, -252, 9], [-70, -130, 16], [-12, -52, 10], [6, 6, 6], [10, 18, 4]],
+    blick: [[-40, -160, 4], [0, -60, 4], [0, -6, 3], [4, 14, 2], [14, 28, 2]] },
+  { id: 'taverne-innen', name: 'Drinnen: Taverne', dauerS: 7, stunde: 23,
+    wetter: 'klar', effekt: 'innen',
+    beschreibung: 'Durch die Tür in die Taverne zu Wirtin Marla, Innenraum-Licht und Möbel',
+    route: [[10, 18, 3.2], [12.5, 24, 2.2], [14.5, 28, 2.0], [17.5, 32.5, 1.9]],
+    blick: [[14, 28, 1.8], [16.5, 30.5, 1.6], [16.5, 30.5, 1.6], [14, 27, 1.6]] },
 ];
+const BENCH_GESAMT_S = BENCH_SEGMENTE.reduce((a, s) => a + s.dauerS, 0);
 
 // Sampler: frame() meldet jeden Frame hierher, solange gemessen wird.
 let benchSampler: {
-  phase: 'aufwaermen' | 'messen';
   frameMs: number[]; drawCalls: number[]; dreiecke: number[];
 } | null = null;
 
 function benchmarkFrame(rohDtMs: number, drawCalls: number, dreiecke: number): void {
-  if (!benchSampler || benchSampler.phase !== 'messen') return;
+  if (!benchSampler) return;
   // Rohes Frame-Intervall (nicht gekappt), damit Ruckler ehrlich zählen.
   // Nur absurde Werte verwerfen (Tab lange versteckt): echte Ruckler
   // und langsame Geräte müssen ehrlich in der Messung landen.
@@ -1828,33 +1874,59 @@ function benchmarkAbbrechen(): void {
   if (benchmarkLaeuft) benchmarkAbbruch = true;
 }
 
-const benchWarten = (ms: number): Promise<void> =>
-  new Promise((resolve) => window.setTimeout(resolve, ms));
+const benchNaechsterFrame = (): Promise<void> =>
+  new Promise((resolve) => requestAnimationFrame(() => resolve()));
 
-/** Warten mit Fortschrittsanzeige + Kamera-Schwenk + Abbruch-Prüfung. */
-async function benchmarkPhase(
-  punktIndex: number, punkt: BenchmarkPunkt, phaseText: string,
-  dauerMs: number, schwenkVon: number, schwenkBis: number,
-): Promise<boolean> {
-  const start = performance.now();
-  let letzteAnzeige = 0;
-  while (performance.now() - start < dauerMs) {
-    if (benchmarkAbbruch) return false;
-    const anteil = Math.min(1, (performance.now() - start) / dauerMs);
-    camYaw = schwenkVon + (schwenkBis - schwenkVon) * anteil;
-    player.yaw = camYaw;
-    if (performance.now() - letzteAnzeige > 120) {
-      letzteAnzeige = performance.now();
-      const gesamtAnteil = ((punktIndex - 1) + anteil * (dauerMs / (BENCH_AUFWARM_MS + BENCH_MESS_MS))
-        + (phaseText.startsWith('Messen') ? BENCH_AUFWARM_MS / (BENCH_AUFWARM_MS + BENCH_MESS_MS) : 0))
-        / BENCH_PUNKTE.length;
-      hud.showBenchmarkProgress(punktIndex, BENCH_PUNKTE.length, punkt.name,
-        `${phaseText} – Kamera schwenkt automatisch, nichts drücken nötig.`,
-        gesamtAnteil, lastPerf.fps);
+/** Spline-Punkt: xz aus der Kurve, Höhe = Boden + Wegpunkt-Höhe. */
+function benchSplinePunkt(
+  kurve: THREE.CatmullRomCurve3, t: number, ziel: THREE.Vector3,
+): THREE.Vector3 {
+  kurve.getPoint(t, ziel);
+  const boden = terrain ? terrain.heightAt(ziel.x, ziel.z) : 0;
+  ziel.y = boden + ziel.y;
+  return ziel;
+}
+
+let benchEffektNaechster = 0;
+let benchEffektZaehler = 0;
+/** Effekt-Stresstest je Segment: Kampf-Partikel an Mobs, Zauber-Glitzer,
+ *  Wasser-Funken, Innenraum-Licht – rein visuell, kein Schaden/Spielstand. */
+function benchEffektTick(segment: BenchmarkSegment, blick: THREE.Vector3): void {
+  const jetzt = performance.now();
+  if (jetzt < benchEffektNaechster) return;
+  benchEffektNaechster = jetzt + 340;
+  benchEffektZaehler++;
+  const n = benchEffektZaehler;
+  if (segment.effekt === 'kampf') {
+    // Nächsten Gegner am Blickziel mit Treffer-/Zauber-Partikeln eindecken.
+    let best: RuntimeNpc | null = null, bestD = 90;
+    for (const npc of npcs) {
+      if (!npc.alive || npc.def.kind !== 'gegner') continue;
+      const d = npc.pos.distanceTo(blick);
+      if (d < bestD) { bestD = d; best = npc; }
     }
-    await benchWarten(30);
+    const ziel = best
+      ? best.pos.clone().add(new THREE.Vector3(0, 1.2, 0))
+      : blick.clone().add(new THREE.Vector3(0, 1.2, 0));
+    if (n % 3 === 0) effekte.heilGlitzer(ziel, 0x8ab8ff, 46); // Zauber
+    else if (n % 3 === 1) effekte.trefferFunken(ziel, 0xffb84d, 44); // Treffer
+    else effekte.trefferFunken(ziel, 0xff6a3a, 60); // Explosion
+    const proj = ziel.clone().project(camera);
+    if (proj.z < 1) {
+      hud.schadenszahl(`−${18 + (n * 7) % 26}`,
+        (proj.x * 0.5 + 0.5) * window.innerWidth,
+        (-proj.y * 0.5 + 0.5) * window.innerHeight);
+    }
+  } else if (segment.effekt === 'wasser') {
+    effekte.heilGlitzer(blick.clone().add(new THREE.Vector3(
+      Math.sin(n * 2.1) * 6, 0.6, Math.cos(n * 1.7) * 6)), 0x9ad8ff, 30);
+  } else if (segment.effekt === 'innen') {
+    effekte.heilGlitzer(blick.clone().add(new THREE.Vector3(0, 0.4, 0)), 0xffc98a, 22);
+  } else if (segment.effekt === 'nacht') {
+    effekte.heilGlitzer(blick.clone().add(new THREE.Vector3(
+      Math.sin(n * 1.3) * 8, 2.6, Math.cos(n * 1.1) * 8)), 0xffd75e, 18);
   }
-  return !benchmarkAbbruch;
+  // regen/nebel/npcs/tiere: Wetter + Weltleben sind selbst der Stresstest.
 }
 
 async function benchmarkStarten(): Promise<void> {
@@ -1866,7 +1938,7 @@ async function benchmarkStarten(): Promise<void> {
   benchmarkLaeuft = true;
   benchmarkAbbruch = false;
   // Ausstehendes Speichern verwerfen, damit es nicht mitten im Lauf
-  // mit einer Messposition feuert (wird nicht neu ausgelöst).
+  // mit einer Flugposition feuert (wird nicht neu ausgelöst).
   if (speichernTimer !== null) { window.clearTimeout(speichernTimer); speichernTimer = null; }
 
   // Ausgangszustand exakt merken (wird im finally wiederhergestellt).
@@ -1876,6 +1948,7 @@ async function benchmarkStarten(): Promise<void> {
     grounded: player.grounded, fly: player.fly, flyY: player.flyY,
     camYaw, camPitch, camDist, started, paused,
     stunde: wetter.stunde, automatik: wetter.automatik, wetterArt: wetter.wetter,
+    figurSichtbar: playerFig.group.visible,
   };
   const laufStart = performance.now();
   const ergebnisse: ReturnType<typeof benchmarkAuswerten>[] = [];
@@ -1889,72 +1962,99 @@ async function benchmarkStarten(): Promise<void> {
     hud.showEsc(false);
     hud.showGebiete(false);
     hud.hideDialog();
-    log.info(`Benchmark gestartet (${BENCH_PUNKTE.length} Messpunkte, ca. ${
-      Math.round(BENCH_PUNKTE.length * (BENCH_AUFWARM_MS + BENCH_MESS_MS) / 1000)} s)`);
-    // Messpunkte liegen in der einen Welt; aus dem Keller erst dorthin.
+    playerFig.group.visible = false;
+    log.info(`Benchmark-Flug gestartet (${BENCH_SEGMENTE.length} Segmente, ca. ${BENCH_GESAMT_S} s, ` +
+      'Kampf/Wetter/NPC/Wasser/Innenraum-Stresstests)');
+    // Route liegt in der einen Welt; aus dem Keller erst dorthin.
     if (map.id !== WELT_ID) {
-      hud.showBenchmarkProgress(0, BENCH_PUNKTE.length, 'Welt wird geladen …',
-        'Benchmark startet in der Oberwelt.', 0, lastPerf.fps);
+      hud.showBenchmarkProgress(0, BENCH_SEGMENTE.length, 'Welt wird geladen …',
+        'Benchmark-Flug startet in der Oberwelt.', 0, lastPerf.fps);
       traveling = true;
       try { await loadMap(WELT_ID); } finally { traveling = false; }
+      playerFig.group.visible = false;
     }
-    // Feste Bedingungen für alle Punkte: klares Wetter, Zeit je Punkt.
     wetter.automatik = false;
-    wetter.setWeather('klar');
     hud.setWetterState(wetter.automatik, wetter.wetter);
 
-    for (let i = 0; i < BENCH_PUNKTE.length; i++) {
+    const camPos = new THREE.Vector3();
+    const lookPos = new THREE.Vector3();
+    let vergangenS = 0;
+    let stundeVon = BENCH_SEGMENTE[0].stunde;
+    for (let i = 0; i < BENCH_SEGMENTE.length; i++) {
       if (benchmarkAbbruch) break;
-      const punkt = BENCH_PUNKTE[i];
-      benchmarkPunktName = punkt.name;
-      wetter.setTime(punkt.stunde);
-      // Drinnen-Punkt: Kandidaten durchprobieren, bis insideAt trifft.
-      let gebaeude: string | null = null;
-      if (punkt.drinnen && punkt.kandidaten) {
-        for (const [kx, kz] of punkt.kandidaten) {
-          teleport(kx, kz);
-          const drin = collision?.insideAt(player.pos, 0.2);
-          if (drin) { gebaeude = drin.name; break; }
+      const segment = BENCH_SEGMENTE[i];
+      benchmarkSegmentName = segment.name;
+      wetter.setWeather(segment.wetter);
+      hud.setWetterState(wetter.automatik, wetter.wetter);
+      const routeKurve = new THREE.CatmullRomCurve3(
+        segment.route.map(([x, z, h]) => new THREE.Vector3(x, h, z)), false, 'centripetal');
+      const blickKurve = new THREE.CatmullRomCurve3(
+        segment.blick.map(([x, z, h]) => new THREE.Vector3(x, h, z)), false, 'centripetal');
+      // Aufwärmen nur ganz am Anfang (Chunks/Texturen), danach fließt
+      // der Flug ohne Schnitt durch alle Segmente.
+      if (i === 0) {
+        benchSplinePunkt(routeKurve, 0, camPos);
+        benchSplinePunkt(blickKurve, 0, lookPos);
+        benchCam = { pos: camPos.clone(), look: lookPos.clone() };
+        player.pos.set(camPos.x, terrain ? terrain.groundAt(camPos.x, camPos.z) : 0, camPos.z);
+        chunks.updateVisibility(player.pos);
+        const warmStart = performance.now();
+        while (performance.now() - warmStart < 1200 && !benchmarkAbbruch) {
+          hud.showBenchmarkProgress(1, BENCH_SEGMENTE.length, segment.name,
+            'Aufwärmen – Welt lädt ein, gleich geht der Flug los. ESC bricht ab.',
+            0, lastPerf.fps);
+          await benchNaechsterFrame();
         }
-        if (!gebaeude) {
-          log.warn(`Benchmark: kein Innenraum gefunden, messe an ${punkt.x}, ${punkt.z}`);
-          teleport(punkt.x, punkt.z);
-        }
-      } else {
-        teleport(punkt.x, punkt.z);
+        if (benchmarkAbbruch) break;
       }
-      player.vy = 0;
-      player.fly = false;
-      camPitch = punkt.pitch;
-      camDist = kameraStandard;
-      chunks.updateVisibility(player.pos);
-      // Aufwärmen: Chunks einblenden, Texturen/Schatten bereit, Schwenk beginnt.
-      benchSampler = { phase: 'aufwaermen', frameMs: [], drawCalls: [], dreiecke: [] };
-      const warmOk = await benchmarkPhase(i + 1, punkt, 'Aufwärmen (Welt lädt ein)',
-        BENCH_AUFWARM_MS, punkt.yaw - 0.8, punkt.yaw - 0.35);
-      if (!warmOk) break;
-      // Messen: Sampler scharf stellen, Schwenk weiter über den Punkt.
-      benchSampler = { phase: 'messen', frameMs: [], drawCalls: [], dreiecke: [] };
-      const messOk = await benchmarkPhase(i + 1, punkt, 'Messen',
-        BENCH_MESS_MS, punkt.yaw - 0.35, punkt.yaw + 0.85);
+      benchSampler = { frameMs: [], drawCalls: [], dreiecke: [] };
+      benchEffektNaechster = 0;
+      const segStart = performance.now();
+      let letzteAnzeige = 0;
+      while (!benchmarkAbbruch) {
+        const anteilRoh = (performance.now() - segStart) / (segment.dauerS * 1000);
+        if (anteilRoh >= 1) break;
+        // Smootherstep: sanftes An-/Ausgleiten an Segmentgrenzen.
+        const t = anteilRoh * anteilRoh * anteilRoh
+          * (anteilRoh * (anteilRoh * 6 - 15) + 10);
+        benchSplinePunkt(routeKurve, t, camPos);
+        benchSplinePunkt(blickKurve, t, lookPos);
+        benchCam = { pos: camPos.clone(), look: lookPos.clone() };
+        // Fokuspunkt für Chunk-Sichtbarkeit/NPC-Gating/Effekte = Kamera.
+        player.pos.set(camPos.x, terrain ? terrain.groundAt(camPos.x, camPos.z) : 0, camPos.z);
+        camYaw = Math.atan2(lookPos.x - camPos.x, lookPos.z - camPos.z);
+        player.yaw = camYaw;
+        // Tageszeit sanft ins Segment überblenden (kürzester Weg über 24 h).
+        let stundenDiff = segment.stunde - stundeVon;
+        if (stundenDiff > 12) stundenDiff -= 24;
+        if (stundenDiff < -12) stundenDiff += 24;
+        wetter.setTime(stundeVon + stundenDiff * t);
+        benchEffektTick(segment, lookPos);
+        if (performance.now() - letzteAnzeige > 120) {
+          letzteAnzeige = performance.now();
+          hud.showBenchmarkProgress(i + 1, BENCH_SEGMENTE.length, segment.name,
+            `${segment.beschreibung} · Wetter ${segment.wetter} · Effekt-Test ${segment.effekt} · ESC bricht ab.`,
+            (vergangenS + anteilRoh * segment.dauerS) / BENCH_GESAMT_S, lastPerf.fps);
+        }
+        await benchNaechsterFrame();
+      }
       const roh = benchSampler;
       benchSampler = null;
-      if (!messOk) break;
+      if (benchmarkAbbruch) break;
       if (roh.frameMs.length < 1) {
-        // Fast keine Frames: Tab war vermutlich im Hintergrund (rAF pausiert).
         log.warn('Benchmark: kaum Frames gemessen – Tab im Hintergrund? Lauf abgebrochen.');
         benchmarkAbbruch = true;
         break;
       }
-      // Drinnen-Nachweis nach der Messung (Kollision kann schieben).
-      if (punkt.drinnen) {
-        gebaeude = collision?.insideAt(player.pos, 0.2)?.name ?? gebaeude;
-      }
+      vergangenS += segment.dauerS;
+      stundeVon = segment.stunde;
       const cs = chunks.stats();
       const rs = loader.stats();
       const rohDaten: BenchmarkRohdaten = {
-        punkt,
-        x: player.pos.x, y: player.pos.y, z: player.pos.z, gebaeude,
+        segment,
+        x: camPos.x, y: camPos.y, z: camPos.z,
+        gebaeude: segment.effekt === 'innen'
+          ? collision?.insideAt(player.pos, 0.2)?.name ?? 'Taverne' : null,
         frameMs: roh.frameMs, drawCalls: roh.drawCalls, dreiecke: roh.dreiecke,
         texturen: rs.textures,
         gpuTexturen: renderer.info.memory.textures,
@@ -1965,7 +2065,7 @@ async function benchmarkStarten(): Promise<void> {
       };
       const ergebnis = benchmarkAuswerten(rohDaten);
       ergebnisse.push(ergebnis);
-      log.info(`Benchmark ${i + 1}/${BENCH_PUNKTE.length} ${punkt.name}: ` +
+      log.info(`Benchmark-Segment ${i + 1}/${BENCH_SEGMENTE.length} ${segment.name}: ` +
         `${ergebnis.fpsAvg.toFixed(1)} FPS Ø, 1 % Low ${ergebnis.fpsLow1.toFixed(1)}, ` +
         `${Math.round(ergebnis.drawCallsAvg)} Draw Calls Ø`);
     }
@@ -1974,7 +2074,8 @@ async function benchmarkStarten(): Promise<void> {
     log.error(`Benchmark-Fehler: ${fehler}`);
   } finally {
     benchSampler = null;
-    benchmarkPunktName = null;
+    benchCam = null;
+    benchmarkSegmentName = null;
     // Zustand exakt wiederherstellen, auch bei Abbruch/Fehler.
     try {
       if (map && map.id !== vorher.mapId) {
@@ -1987,6 +2088,8 @@ async function benchmarkStarten(): Promise<void> {
       player.grounded = vorher.grounded;
       player.fly = vorher.fly;
       player.flyY = vorher.flyY;
+      playerFig.group.visible = vorher.figurSichtbar;
+      playerFig.group.position.copy(player.pos);
       camYaw = vorher.camYaw;
       camPitch = vorher.camPitch;
       camDist = vorher.camDist;
@@ -2010,7 +2113,7 @@ async function benchmarkStarten(): Promise<void> {
     version: SPIEL_VERSION,
     datum: new Date().toLocaleString('de-DE'),
     abgebrochen: benchmarkAbbruch || fehler !== null,
-    punkteGesamt: BENCH_PUNKTE.length,
+    segmenteGesamt: BENCH_SEGMENTE.length,
     ladezeitMs,
     dauerS: (performance.now() - laufStart) / 1000,
     system: benchmarkSysteminfo(renderer.getContext(), renderer.domElement,
@@ -2038,10 +2141,10 @@ async function benchmarkStarten(): Promise<void> {
   hud.showEsc(vorher.started && vorher.paused);
   hud.showBenchmarkResult(bericht);
   hud.toast(bericht.abgebrochen
-    ? '📊 Benchmark abgebrochen – Teilergebnis mit Log ist da.'
-    : '📊 Benchmark fertig – Log kopieren oder als .txt laden.');
-  log.info(`Benchmark ${bericht.abgebrochen ? 'abgebrochen' : 'fertig'}: ` +
-    `${ergebnisse.length}/${BENCH_PUNKTE.length} Punkte, Log bereit`);
+    ? '📊 Benchmark-Flug abgebrochen – Teilergebnis mit Log ist da.'
+    : '📊 Benchmark-Flug fertig – Log kopieren oder als .txt laden.');
+  log.info(`Benchmark-Flug ${bericht.abgebrochen ? 'abgebrochen' : 'fertig'}: ` +
+    `${ergebnisse.length}/${BENCH_SEGMENTE.length} Segmente, Log bereit`);
 }
 
 // ---------- Test-Hooks (Playwright) ----------
@@ -2064,7 +2167,7 @@ interface AuralisHooks {
   npcCount: () => number;
   szene: () => Record<string, number>;
   haendlerPos: () => { x: number; z: number } | null;
-  benchmarkState: () => { laeuft: boolean; punkt: string | null; ergebnisse: number };
+  benchmarkState: () => { laeuft: boolean; segment: string | null; ergebnisse: number };
   benchmarkLog: () => string | null;
   startBenchmark: () => Promise<void>;
   einstellungen: () => Einstellungen;
@@ -2108,7 +2211,7 @@ const hooks: AuralisHooks = {
   },
   benchmarkState: () => ({
     laeuft: benchmarkLaeuft,
-    punkt: benchmarkPunktName,
+    segment: benchmarkSegmentName,
     ergebnisse: benchmarkLetzterBericht?.ergebnisse.length ?? 0,
   }),
   benchmarkLog: () => benchmarkLetzterBericht?.log ?? null,
@@ -2121,7 +2224,7 @@ const hooks: AuralisHooks = {
 // ---------- Boot ----------
 async function boot(): Promise<void> {
   const cat = catalogStats();
-  log.info(`Auralis Neu v0.9.1 startet · Katalog: ${cat.types} Typen · Eine Welt (1792 m): ${GEBIETE.map((g) => g.name).join(', ')}`);
+  log.info(`Auralis Neu v0.9.2 startet · Katalog: ${cat.types} Typen · Eine Welt (1792 m): ${GEBIETE.map((g) => g.name).join(', ')}`);
   // Editor-Testmap: ?testmap=1 liest den Entwurf aus localStorage (Editor-Knopf „Im Spiel testen“)
   const bootParams = new URLSearchParams(window.location.search);
   let startMap = WELT_ID;
