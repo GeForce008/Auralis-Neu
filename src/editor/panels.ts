@@ -2,7 +2,7 @@
 // Map-Einstellungen, Validierung, Statistik). Reine Darstellung + Eingaben;
 // die eigentliche Logik liegt im Editor (EditorHost).
 
-import type { GameMap, MapNpc, MapObject, MapPath, MapPortal, MapRiver } from '../world/mapformat';
+import type { GameMap, GroundPaint, MapNpc, MapObject, MapPath, MapPortal, MapRiver } from '../world/mapformat';
 import type { Catalog, GebietInfo, Selection, SnapMode } from './types';
 
 export interface PortalTargetInfo {
@@ -38,6 +38,7 @@ export interface EditorHost {
   startPortalPlacement(): void;
   startSpawnPlacement(): void;
   startLineTool(kind: 'path' | 'river'): void;
+  startGroundPaint(kind: GroundPaint['kind'], r: number): void;
   updatePath(id: string, patch: Partial<MapPath>): void;
   updateRiver(id: string, patch: Partial<MapRiver>): void;
   shiftRiverWater(id: string, delta: number): void;
@@ -242,7 +243,20 @@ export class Panels {
           <button class="btn" id="btn-tool-river">🌊 Fluss setzen</button>
         </div>
         <p class="hint">Punkte in der Welt klicken, <b>Enter</b> = fertig. Wege glätten das Terrain,
-        Flüsse graben ein Bett mit Wasser. Brücken stehen im Katalog (Natur/Deko).</p>
+        Flüsse graben ein Bett mit Wasser. Übergänge zum Umfeld entstehen automatisch weich.
+        Brücken stehen im Katalog (Natur/Deko).</p>
+        <div class="btn-row">
+          <select id="paint-kind" title="Boden-Art">
+            <option value="gras">Gras</option><option value="moos">Moos/Waldboden</option>
+            <option value="dirt">Erde</option><option value="sand">Sand</option>
+            <option value="fels">Fels</option><option value="pflaster">Pflaster</option>
+          </select>
+          <select id="paint-radius" title="Pinsel-Radius">
+            <option value="8">8 m</option><option value="16" selected>16 m</option>
+            <option value="32">32 m</option><option value="56">56 m</option>
+          </select>
+          <button class="btn" id="btn-tool-paint">🖌 Boden malen</button>
+        </div>
         <div id="line-list" class="list"></div>
       </div>
       <div id="catalog-list"></div>
@@ -250,6 +264,11 @@ export class Panels {
       <b>Shift+Klick</b> setzt mehrfach, <b>R</b> dreht die Vorschau, <b>ESC</b> bricht ab.</p>`;
     el('btn-tool-path').addEventListener('click', () => this.host.startLineTool('path'));
     el('btn-tool-river').addEventListener('click', () => this.host.startLineTool('river'));
+    el('btn-tool-paint').addEventListener('click', () => {
+      const kind = el<HTMLSelectElement>('paint-kind').value as GroundPaint['kind'];
+      const r = Number(el<HTMLSelectElement>('paint-radius').value) || 16;
+      this.host.startGroundPaint(kind, r);
+    });
     el<HTMLInputElement>('catalog-search').addEventListener('input', (e) => {
       this.catalogSearch = (e.target as HTMLInputElement).value.trim().toLowerCase();
       this.refreshCatalog();

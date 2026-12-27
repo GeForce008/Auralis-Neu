@@ -7,6 +7,9 @@
 
 import * as THREE from 'three';
 import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
+import { computeSplat, patchGroundMaterial, patchPathMaterial, type SplatMaps } from './ground';
+import type { GameMap } from './mapformat';
+import type { Terrain } from './terrain';
 
 export interface ResourceStats {
   textures: number;
@@ -113,9 +116,16 @@ export class ResourceLoader {
     return m;
   }
 
-  /** Für Terrain: eigenes Material mit demselben Set, aber ohne Vertex-Colors. */
-  terrainMaterial(set: string): THREE.MeshStandardMaterial {
-    const key = `terrain:${set}`;
+  private splat: SplatMaps | null = null;
+
+  /**
+   * Terrain-Material v0.6.0: Splat-Blend (grass/moss/dirt/sand/stone/
+   * cobble dynamisch nach Umfeld), Basis = map.terrain.texture.
+   * Splat-Karten werden hier berechnet und bei disposeAll freigegeben.
+   */
+  terrainMaterial(map: GameMap, terrain: Terrain): THREE.MeshStandardMaterial {
+    const set = map.terrain.texture;
+    const key = `terrain:${map.id}:${set}`;
     let m = this.materials.get(key) as THREE.MeshStandardMaterial | undefined;
     if (!m) {
       const diff = this.textures.get(`${set}_diff.ktx2`);
@@ -124,8 +134,36 @@ export class ResourceLoader {
       if (!diff) throw new Error(`Terrain-Textur nicht geladen: ${set}`);
       m = new THREE.MeshStandardMaterial({
         map: diff, normalMap: nor ?? null, roughnessMap: rough ?? null,
+        normalScale: new THREE.Vector2(0.5, 0.5),
         roughness: 1, metalness: 0, vertexColors: true,
       });
+      this.splat?.dispose();
+      this.splat = computeSplat(map, terrain);
+      const tex = (name: string) => this.textures.get(`${name}_diff.ktx2`) ?? null;
+      patchGroundMaterial(m, this.splat, map.size, {
+        moss: tex('moss'), dirt: tex('dirt'), sand: tex('sand'),
+        stone: tex('stone'), cobble: tex('cobble'),
+      });
+      this.materials.set(key, m);
+    }
+    return m;
+  }
+
+  /** Weg-Band-Material mit weichem Alpha-Rand (v0.6.0), je Textur-Set. */
+  pathMaterial(set: string): THREE.Material {
+    const key = `weg:${set}`;
+    let m = this.materials.get(key) as THREE.MeshStandardMaterial | undefined;
+    if (!m) {
+      const diff = this.textures.get(`${set}_diff.ktx2`);
+      const nor = this.textures.get(`${set}_nor.ktx2`);
+      const rough = this.textures.get(`${set}_rough.ktx2`);
+      if (!diff) throw new Error(`Weg-Textur nicht geladen: ${set}`);
+      m = new THREE.MeshStandardMaterial({
+        map: diff, normalMap: nor ?? null, roughnessMap: rough ?? null,
+        normalScale: new THREE.Vector2(0.9, 0.9),
+        roughness: 1, metalness: 0, vertexColors: true,
+      });
+      patchPathMaterial(m);
       this.materials.set(key, m);
     }
     return m;
@@ -145,10 +183,13 @@ export class ResourceLoader {
         uSky: { value: new THREE.Color(0xbfe0f2) },
       },
       vertexShader: `
+        attribute float aEdge;
         varying vec2 vUv;
         varying vec3 vWorld;
+        varying float vEdge;
         void main() {
           vUv = uv;
+          vEdge = aEdge;
           vec4 wp = modelMatrix * vec4(position, 1.0);
           vWorld = wp.xyz;
           gl_Position = projectionMatrix * viewMatrix * wp;
@@ -158,6 +199,7 @@ export class ResourceLoader {
         uniform vec3 uDeep; uniform vec3 uShallow; uniform vec3 uSky;
         varying vec2 vUv;
         varying vec3 vWorld;
+        varying float vEdge;
         float wave(vec2 p) {
           return sin(p.x * 2.1 + uTime * 1.6) * 0.5
                + sin(p.y * 3.3 - uTime * 2.2 + sin(p.x * 1.4) * 1.2) * 0.35
@@ -174,9 +216,17 @@ export class ResourceLoader {
           col += sparkle * 0.55;
           float foam = smoothstep(0.86, 1.0, wave(flow * 11.0 + 9.1));
           col += foam * 0.12;
-          // Ufer: uv.x läuft quer (-0.62..0.62 * Breite / 5), Rand ausblenden
-          float edge = smoothstep(1.15, 0.55, abs(vUv.x));
-          gl_FragColor = vec4(col, 0.82 * edge + 0.1);
+          // Ufer (v0.6.0): aEdge -0.62..0.62 quer zum Fluss. Flachwasser
+          // heller/türkiser, bewegte Schaumkante, Alpha weich ausblenden –
+          // keine harte Wasserlinie mehr.
+          float ae = abs(vEdge);
+          float shallow = smoothstep(0.18, 0.55, ae);
+          col = mix(col, vec3(0.45, 0.72, 0.72), shallow * 0.45);
+          float foamBand = smoothstep(0.34, 0.5, ae) * (1.0 - smoothstep(0.5, 0.62, ae));
+          float foamPulse = 0.5 + 0.5 * sin(uTime * 1.9 + vUv.y * 22.0 + wave(flow * 6.0) * 3.0);
+          col = mix(col, vec3(0.96), foamBand * foamPulse * 0.55);
+          float edge = 1.0 - smoothstep(0.42, 0.62, ae);
+          gl_FragColor = vec4(col, 0.86 * edge);
         }`,
     });
   }
@@ -199,6 +249,8 @@ export class ResourceLoader {
     const t = this.textures.size, m = this.materials.size;
     for (const tex of this.textures.values()) tex.dispose();
     for (const mat of this.materials.values()) mat.dispose();
+    this.splat?.dispose();
+    this.splat = null;
     this.texturesDisposed += t;
     this.textures.clear();
     this.materials.clear();

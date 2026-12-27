@@ -144,15 +144,10 @@ export class Terrain {
     group.name = 'terrain';
     const tiles = this.size > 900 ? 4 : 1;
     const tileSize = this.size / tiles;
-    const seg = this.size > 900 ? 64 : this.size > 160 ? 160 : 64;
-    const repeat = this.size / 2.4;
-    const grass = new THREE.Color(1, 1, 1);
-    const sand = new THREE.Color(1.25, 1.08, 0.72);
-    const moss = new THREE.Color(0.62, 0.78, 0.52);
-    const gravel = new THREE.Color(0.78, 0.74, 0.66);
-    const rock = new THREE.Color(0.66, 0.64, 0.6);
-    const tmp = new THREE.Color();
-    const regions = this.map.regions ?? [];
+    const seg = this.size > 900 ? 96 : this.size > 160 ? 160 : 64;
+    // Detail-Kachel 3,4 m; das eigentliche Blending macht der Splat-Shader
+    // (src/world/ground.ts), Vertex-Farben nur noch feine Makro-Tönung.
+    const repeat = this.size / 3.4;
     for (let tx = 0; tx < tiles; tx++) {
       for (let tz = 0; tz < tiles; tz++) {
         const cx = -this.size / 2 + (tx + 0.5) * tileSize;
@@ -169,33 +164,13 @@ export class Terrain {
           pos.setY(i, h);
           uv.setXY(i, ((x + this.size / 2) / this.size) * repeat,
             ((z + this.size / 2) / this.size) * repeat);
-          tmp.copy(grass);
-          for (const r of regions) {
-            const d = Math.hypot(x - r.x, z - r.z);
-            const t = smooth01(1 - d / r.r);
-            if (r.id === 'hafen') tmp.lerp(sand, t * 0.85);
-            else if (r.id === 'wald') tmp.lerp(moss, t * 0.55);
-          }
-          const water = this.waterAt(x, z);
-          if (water.dist < water.width / 2 + 4.5) {
-            tmp.lerp(gravel, smooth01(1 - Math.max(0, water.dist - water.width / 2) / 4.5) * 0.8);
-          }
-          const fleck = 0.92 + hash2(Math.floor(x / 17), Math.floor(z / 17), this.seed) * 0.16;
-          colors[i * 3] = tmp.r * fleck;
-          colors[i * 3 + 1] = tmp.g * fleck;
-          colors[i * 3 + 2] = tmp.b * fleck;
+          const fleck = 0.95 + hash2(Math.floor(x / 23), Math.floor(z / 23), this.seed) * 0.1;
+          colors[i * 3] = fleck;
+          colors[i * 3 + 1] = fleck;
+          colors[i * 3 + 2] = fleck;
         }
         geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
         geo.computeVertexNormals();
-        const nrm = geo.attributes.normal;
-        for (let i = 0; i < pos.count; i++) {
-          const steep = Math.max(0, Math.min(1, (0.86 - nrm.getY(i)) / 0.3));
-          if (steep > 0) {
-            colors[i * 3] += (rock.r - colors[i * 3]) * steep * 0.8;
-            colors[i * 3 + 1] += (rock.g - colors[i * 3 + 1]) * steep * 0.8;
-            colors[i * 3 + 2] += (rock.b - colors[i * 3 + 2]) * steep * 0.8;
-          }
-        }
         geo.computeBoundingSphere();
         const mesh = new THREE.Mesh(geo, material);
         mesh.receiveShadow = true;

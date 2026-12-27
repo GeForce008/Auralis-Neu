@@ -2,6 +2,32 @@
 
 Alle nennenswerten Änderungen, neueste zuerst. Format: Version – Datum – Stufe. Jeder Eintrag sagt ehrlich, was drin ist und was noch offen ist. Einzelne Bugfixes stehen zusätzlich in [HOTFIXES.md](HOTFIXES.md).
 
+## v0.6.0 – Terrain-Blend-Pass (2026-12-27)
+
+Ronnys Auftrag: Bodentexturen dynamisch ans Umfeld anpassen, Kanten
+bei Wegen/Flüssen weicher, nichts mehr kachelmäßig.
+
+### Hinzugefügt / geändert
+- **Dynamisches Boden-Blending** (`src/world/ground.ts`): Splat-Steuerkarten
+  (512² nur Gewichte, Detail bleibt 1024 KTX2) aus Regionen/Wegen/Fluss/
+  Hangneigung/Noise; Shader mischt grass/moss/dirt/sand/stone/cobble mit
+  Domain-Warp + Doppel-Sampling (zwei Skalen/Rotationen) gegen
+  Kachelmuster, Makro-Tönung gegen große Einheitsflächen. Wald =
+  Moos/Waldboden, Hafen = Sand/Erde, Stadt = Pflaster-Kern mit erdigem
+  Ring, Klippen = Fels, Ufer = nasser Sand/Schlamm (dunkler + glatter).
+- **Wege weich:** Alpha-Rand blendet ins Gras, unregelmäßige Breite,
+  Spurrillen-Abnutzung, Gras wächst in den Wegrand; Splat malt den
+  Wegboden zusätzlich weich ins Terrain.
+- **Fluss weich:** Flachwasser heller, bewegte Schaumkante, Alpha-Ufer
+  ohne harte Wasserlinie, Schilf am Ufer dichter.
+- **Editor:** Weg/Fluss erzeugen automatisch weiche Übergänge; neuer
+  **Bodenpinsel** (Gras/Moos/Erde/Sand/Fels/Pflaster, Radius 8–56 m,
+  Map-Feld `groundPaint`, alte Maps laden weiter).
+
+### Offen
+Look/FPS auf Ronnys PC; Stadt-Spawn Draw Calls im VM-Test weiter über
+Budget (NPCs, Bestand v0.5.0), übrige Messpunkte darunter.
+
 ## v0.5.0 – Ultra-Realismus-Pass (2026-12-27)
 
 Ronnys Auftrag: Map ultra realistisch – Grafik, Aufbau, Fauna,

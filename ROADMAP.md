@@ -18,7 +18,13 @@ Enthält: Vite + TypeScript + Three.js/WebGL, Module `engine/world/entities/net/
 - [ ] Auslade-Beweis: Ressourcenzähler nach Laufrunde wieder auf Ausgangsniveau.
 - [ ] Kein Fake-Multiplayer, keine Auto-Qualität, keine 512-Textur im Paket.
 
-## v0.5.0 – Ultra-Realismus-Pass (2026-12-27) ← aktueller Stand
+## v0.6.0 – Terrain-Blend-Pass (2026-12-27) ← aktueller Stand
+
+Dynamisches Boden-Blending (Splat + Shader-Warp, Anti-Kachel), weiche
+Weg-/Flusskanten, Bodenpinsel im Editor. Offen: Ronnys PC-Test
+(Look/FPS).
+
+## v0.5.0 – Ultra-Realismus-Pass (2026-12-27)
 
 Himmel/Wolken/Effekte, Welt dicht gefüllt (991 Objekte, 58 NPCs), fahrender Händler, neue Mobs, Teleporter, Ruinen/Friedhof/Dorf. Offen: Ronnys PC-Test (FPS/Look).
 

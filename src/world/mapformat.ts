@@ -72,6 +72,14 @@ export interface MapRiver {
   points: MapLinePoint[];
 }
 
+/** Editor-Bodenpinsel: weicher Kreis, der den Boden dynamisch übermalt (v0.6.0). */
+export interface GroundPaint {
+  x: number; z: number;
+  /** Radius in Metern (Rand läuft weich aus). */
+  r: number;
+  kind: 'gras' | 'moos' | 'dirt' | 'sand' | 'fels' | 'pflaster';
+}
+
 /** Deterministische Flora-Streuung (keine tausend Einzelobjekte in der JSON). */
 export interface FloraSettings {
   seed: number;
@@ -103,6 +111,8 @@ export interface GameMap {
   paths?: MapPath[];
   rivers?: MapRiver[];
   flora?: FloraSettings;
+  /** Ab v0.6.0 optional: Bodenpinsel-Kreise des Editors. */
+  groundPaint?: GroundPaint[];
 }
 
 export function validateMap(raw: unknown): { ok: true; map: GameMap } | { ok: false; errors: string[] } {
@@ -149,6 +159,12 @@ export function validateMap(raw: unknown): { ok: true; map: GameMap } | { ok: fa
     lineCheck('Fluss', river.id, river.width, river.points);
     if (!Number.isFinite(river.depth) || river.depth < 0.1 || river.depth > 8) {
       errors.push(`Fluss ${river.id}: Tiefe ungültig`);
+    }
+  }
+  for (const g of m.groundPaint ?? []) {
+    if (!Number.isFinite(g.x) || !Number.isFinite(g.z) || !(g.r >= 1 && g.r <= 120)
+      || !['gras', 'moos', 'dirt', 'sand', 'fels', 'pflaster'].includes(g.kind)) {
+      errors.push(`Bodenpinsel ungültig: ${JSON.stringify(g)}`);
     }
   }
   if (errors.length) return { ok: false, errors };

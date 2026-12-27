@@ -27,6 +27,7 @@ Der Vertrag zwischen Spiel, Editor und jeder weiteren KI. Maßgeblich ist der Co
 | `paths` | optional `MapPath[]` | Wege (v0.4.0): `{id, name, kind: pflaster\|weg\|sandweg, width, points[{x,z}]}` – Band folgt Terrain, Weg glättet den Boden. |
 | `rivers` | optional `MapRiver[]` | Flüsse (v0.4.0): `{id, name, width, depth, points[{x,z,y}]}` – `y` = Wasserhöhe je Punkt, Terrain gräbt Bett darunter. |
 | `flora` | optional `{seed, density}` | Automatische Flora-Streuung (Gras/Büsche/Blumen/Farn/Schilf/Pilze), deterministisch per Seed; `density` 0–2. |
+| `groundPaint` | optional `GroundPaint[]` | Bodenpinsel (v0.6.0): `{x, z, r, kind: gras\|moos\|dirt\|sand\|fels\|pflaster}` – weiche Kreise, Boden-Blend im Spiel/Editor identisch. |
 
 ### terrain
 

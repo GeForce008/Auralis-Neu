@@ -1,4 +1,4 @@
-// Auralis Neu – Spiel-Einstieg (v0.5.0: Ultra-Realismus-Pass, EINE große Welt).
+// Auralis Neu – Spiel-Einstieg (v0.6.0: Terrain-Blend-Pass, EINE große Welt).
 // Grauwacht + Eichenwald + Salzbucht liegen in einer 1792-m-Map (welt.json),
 // nahtlos begehbar über Wege/Brücken; Gebiete-Menü M = Reisepunkte in
 // derselben Map, Portale = Schnellreise, Keller = eigene Dungeon-Instanz.
@@ -570,7 +570,7 @@ async function loadMap(id: string, arrivalPortalId?: string): Promise<void> {
   const sets = new Set<string>([map.terrain.texture,
     ...textureSetsForTypes(map.objects.map((o) => o.type)),
     // Wege + Flora-Streuung + Baumkronen (moss) immer mitladen
-    'cobble', 'dirt', 'sand', 'moss']);
+    'cobble', 'dirt', 'sand', 'moss', 'stone', 'grass']);
   await loader.loadSets([...sets], (done, total, label) => {
     hud.showLoading(`${label} (${done}/${total})`, 0.1 + 0.7 * (total ? done / total : 1));
   });
@@ -578,7 +578,7 @@ async function loadMap(id: string, arrivalPortalId?: string): Promise<void> {
   // Kurz Luft holen, damit der Ladebalken sichtbar aktualisiert
   await new Promise((r) => setTimeout(r, 10));
 
-  const terrMesh = terrain.buildMesh(loader.terrainMaterial(map.terrain.texture));
+  const terrMesh = terrain.buildMesh(loader.terrainMaterial(map, terrain));
   scene.add(terrMesh);
   chunks.build(map, terrain);
   spawnNpcs(map, terrain);
@@ -1588,7 +1588,7 @@ const hooks: AuralisHooks = {
 // ---------- Boot ----------
 async function boot(): Promise<void> {
   const cat = catalogStats();
-  log.info(`Auralis Neu v0.5.0 startet · Katalog: ${cat.types} Typen · Eine Welt (1792 m): ${GEBIETE.map((g) => g.name).join(', ')}`);
+  log.info(`Auralis Neu v0.6.0 startet · Katalog: ${cat.types} Typen · Eine Welt (1792 m): ${GEBIETE.map((g) => g.name).join(', ')}`);
   // Editor-Testmap: ?testmap=1 liest den Entwurf aus localStorage (Editor-Knopf „Im Spiel testen“)
   const bootParams = new URLSearchParams(window.location.search);
   let startMap = WELT_ID;

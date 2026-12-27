@@ -85,9 +85,10 @@ interface RibbonOpts {
 }
 
 /**
- * Band entlang einer Linie, alle ~3 m ein Querschnitt mit 5 Spalten
- * (Rand links, Kante, Mitte, Kante, Rand rechts) – folgt dem Terrain,
- * keine schwebende Platte.
+ * Band entlang einer Linie, alle ~2 m ein Querschnitt mit 9 Spalten –
+ * folgt dem Terrain, keine schwebende Platte. v0.6.0: Breite schwankt
+ * organisch (Noise), Spurrillen-Abnutzung über Vertex-Farben, aEdge-
+ * Attribut (-0.62..0.62) für weiches Alpha-Ausblenden am Rand.
  */
 export function ribbonGeometry(
   points: MapLinePoint[], terrain: Terrain, opts: RibbonOpts,
@@ -97,26 +98,37 @@ export function ribbonGeometry(
     points.map((p) => new THREE.Vector3(p.x, p.y ?? 0, p.z)), false, 'catmullrom', 0.35,
   );
   const length = curve.getLength();
-  const steps = Math.max(2, Math.ceil(length / 3));
-  const cols = [-0.62, -0.5, -0.25, 0, 0.25, 0.5, 0.62];
-  const pos: number[] = [], uv: number[] = [], col: number[] = [], idx: number[] = [];
+  const steps = Math.max(2, Math.ceil(length / 2));
+  const cols = [-0.62, -0.5, -0.38, -0.24, -0.1, 0, 0.1, 0.24, 0.38, 0.5, 0.62];
+  const pos: number[] = [], uv: number[] = [], col: number[] = [], edge: number[] = [], idx: number[] = [];
   const c = Array.isArray(opts.color) ? new THREE.Color(...opts.color) : new THREE.Color(opts.color ?? 0xffffff);
   const uvM = opts.uvMeters ?? 3.6;
+  const seed = Math.round((points[0]?.x ?? 0) * 13 + (points[0]?.z ?? 0) * 7);
   for (let i = 0; i <= steps; i++) {
     const t = i / steps;
     const p = curve.getPoint(t);
     const tan = curve.getTangent(t);
     const nx = -tan.z, nz = tan.x;
     const along = length * t;
+    // Unregelmäßige Breite + leichtes seitliches Wandern der Mitte
+    const widthNow = opts.width * (0.88
+      + hash2(Math.floor(along / 11), seed, 5) * 0.1
+      + Math.sin(along * 0.11 + seed) * 0.07);
+    const sway = Math.sin(along * 0.07 + seed * 2.3) * opts.width * 0.05;
     for (let j = 0; j < cols.length; j++) {
       const f = cols[j];
-      const x = p.x + nx * f * opts.width;
-      const z = p.z + nz * f * opts.width;
+      const x = p.x + nx * (f * widthNow + sway);
+      const z = p.z + nz * (f * widthNow + sway);
       let y = opts.yAt ? opts.yAt(x, z, along) : terrain.heightAt(x, z) + (opts.lift ?? 0.06);
       if (opts.edgeDrop && Math.abs(f) > 0.5) y -= opts.edgeDrop;
       pos.push(x, y, z);
-      uv.push((f * opts.width) / uvM, along / uvM);
-      const shade = Math.abs(f) > 0.5 ? 0.72 : 1;
+      uv.push((f * widthNow) / uvM, along / uvM);
+      edge.push(f);
+      // Abnutzung: Spurrillen dunkler, Mitte heller abgetreten, Rand erdig
+      const rut = Math.exp(-(((Math.abs(f) - 0.24) / 0.09) ** 2));
+      const wear = 1 - rut * 0.22 + (1 - Math.abs(f) / 0.62) * 0.06
+        + (hash2(Math.floor(along / 3), j * 31 + seed, 9) - 0.5) * 0.09;
+      const shade = (Math.abs(f) > 0.5 ? 0.8 : 1) * wear;
       col.push(c.r * shade, c.g * shade, c.b * shade);
     }
     if (i < steps) {
@@ -131,6 +143,7 @@ export function ribbonGeometry(
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  geo.setAttribute('aEdge', new THREE.Float32BufferAttribute(edge, 1));
   geo.setIndex(idx);
   geo.computeVertexNormals();
   return geo;
@@ -223,19 +236,14 @@ export function floraSpots(map: GameMap, terrain: Terrain): FloraSpot[] {
       const inCity = region?.id === 'grauwacht' && region.d < 0.55;
       const inForest = region?.id === 'wald';
       const inHarbor = region?.id === 'hafen';
-      let chance = inCity ? 0.1 : inForest ? 0.9 : inHarbor ? 0.42 : 0.62;
-      chance *= flora.density;
-      // Feuchte Senken / Waldnähe dichter (Noise-Fleckigkeit)
-      chance *= 0.45 + hash2(Math.floor(x / 55), Math.floor(z / 55), flora.seed) * 1.1;
-      if (rand() > chance) continue;
-      // Nicht auf Wegen, nicht im Fluss, nicht in Gebäuden
-      let onPath = false;
+      // Weg-/Flussabstand zuerst: Ränder bekommen gezielt Flora (v0.6.0)
+      let pathEdge = Infinity; // Abstand zur Wegkante (negativ = auf dem Weg)
       for (const p of map.paths ?? []) {
         const b = lineBounds(p.points);
-        if (x < b.minX - 6 || x > b.maxX + 6 || z < b.minZ - 6 || z > b.maxZ + 6) continue;
-        if (nearestOnLine(p.points, x, z).dist < p.width * 0.62 + 0.7) { onPath = true; break; }
+        if (x < b.minX - 8 || x > b.maxX + 8 || z < b.minZ - 8 || z > b.maxZ + 8) continue;
+        pathEdge = Math.min(pathEdge, nearestOnLine(p.points, x, z).dist - p.width * 0.5);
       }
-      if (onPath) continue;
+      if (pathEdge < -0.9) continue; // Wegkern frei, Rand darf zuwachsen
       let riverDist = Infinity;
       for (const r of map.rivers ?? []) {
         const b = lineBounds(r.points);
@@ -243,11 +251,20 @@ export function floraSpots(map: GameMap, terrain: Terrain): FloraSpot[] {
         riverDist = Math.min(riverDist, nearestOnLine(r.points, x, z).dist - r.width / 2);
       }
       if (riverDist < -0.4) continue; // im Wasser
+      let chance = inCity ? 0.1 : inForest ? 0.9 : inHarbor ? 0.42 : 0.62;
+      chance *= flora.density;
+      // Feuchte Senken / Waldnähe dichter (Noise-Fleckigkeit)
+      chance *= 0.45 + hash2(Math.floor(x / 55), Math.floor(z / 55), flora.seed) * 1.1;
+      // Ufer + Wegrand: dichter bewachsen, kaschiert die Kanten
+      if (riverDist < 5) chance *= 1.9;
+      if (pathEdge < 2.2) chance *= 1.7;
+      if (rand() > chance) continue;
       if (nearObject(x, z, inCity ? 4.5 : 2.6)) continue;
       const y = terrain.heightAt(x, z);
       const roll = rand();
       let kind: FloraSpot['kind'];
-      if (riverDist < 3.2 && roll < 0.62) kind = 'schilf';
+      if (pathEdge < 1.4 && roll < 0.8) kind = 'gras'; // Wegrand-Gras
+      else if (riverDist < 4.2 && roll < 0.78) kind = 'schilf';
       else if (roll < 0.58) kind = 'gras';
       else if (roll < 0.66) kind = 'busch';
       else if (roll < 0.79) kind = 'blumen';

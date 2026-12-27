@@ -11,6 +11,9 @@
 import * as THREE from 'three';
 import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 import type { TextureSets } from './types';
+import { computeSplat, patchGroundMaterial, patchPathMaterial, type SplatMaps } from '../world/ground';
+import type { GameMap } from '../world/mapformat';
+import type { Terrain } from '../world/terrain';
 
 export const KNOWN_TEXTURE_SETS = [
   'grass', 'dirt', 'cobble', 'stone', 'brick', 'plaster', 'planks', 'roof',
@@ -99,14 +102,73 @@ export class MaterialFactory {
     return material;
   }
 
-  /** Boden-Material mit Wiederholung + Vertex-Farben fürs Terrain. */
-  groundMaterial(setName: string, repeat: number): THREE.MeshStandardMaterial {
-    const cacheKey = `__ground:${setName}:${repeat}`;
-    const cached = this.materials.get(cacheKey);
-    if (cached) return cached;
-    const material = this.texturedMaterial(setName, repeat);
-    material.vertexColors = true;
-    this.materials.set(cacheKey, material);
+  private splat: SplatMaps | null = null;
+  private groundUniforms: Record<string, { value: unknown }> | null = null;
+  private groundBaseSet = '';
+
+  /**
+   * Terrain-Material v0.6.0 wie im Spiel: Splat-Blend nach Umfeld.
+   * Wird bei jedem Terrain-Rebuild neu berechnet (Weg/Fluss/Pinsel
+   * wirken sofort mit weichen Übergängen); Detail-Texturen laden
+   * async in die Uniforms nach.
+   */
+  groundMaterial(map: GameMap, terrain: Terrain): THREE.MeshStandardMaterial {
+    const cacheKey = '__ground-blend';
+    let material = this.materials.get(cacheKey);
+    if (!material) {
+      material = this.texturedMaterial(map.terrain.texture, 1);
+      material.vertexColors = true;
+      this.materials.set(cacheKey, material);
+      // Blend-Layer-Texturen laden und in die Uniforms stecken
+      const layerUniform: Record<string, string> = {
+        moss: 'uTexMoss', dirt: 'uTexDirt', sand: 'uTexSand',
+        stone: 'uTexStone', cobble: 'uTexCobble',
+      };
+      for (const [set, uniform] of Object.entries(layerUniform)) {
+        const urls = this.resolveSet(set);
+        if (urls.diff) {
+          this.loadTexture(urls.diff, true, (tex) => {
+            if (this.groundUniforms) this.groundUniforms[uniform].value = tex;
+          });
+        }
+      }
+    }
+    if (this.groundBaseSet !== map.terrain.texture) {
+      this.groundBaseSet = map.terrain.texture;
+      const urls = this.resolveSet(map.terrain.texture);
+      if (urls.diff) {
+        this.loadTexture(urls.diff, true, (tex) => {
+          material!.map = tex;
+          material!.color.set('#ffffff');
+          material!.needsUpdate = true;
+        });
+      }
+    }
+    this.splat?.dispose();
+    this.splat = computeSplat(map, terrain);
+    if (!this.groundUniforms) {
+      this.groundUniforms = patchGroundMaterial(material, this.splat, map.size, {
+        moss: null, dirt: null, sand: null, stone: null, cobble: null,
+      });
+      material.needsUpdate = true;
+    } else {
+      this.groundUniforms.uSplatA.value = this.splat.a;
+      this.groundUniforms.uSplatB.value = this.splat.b;
+      this.groundUniforms.uWorldSize.value = map.size;
+    }
+    return material;
+  }
+
+  /** Weg-Band-Material mit weichem Alpha-Rand wie im Spiel (v0.6.0). */
+  pathMaterial(setName: string): THREE.MeshStandardMaterial {
+    const cacheKey = `__weg:${setName}`;
+    let material = this.materials.get(cacheKey);
+    if (!material) {
+      material = this.texturedMaterial(setName, 1);
+      material.vertexColors = true;
+      patchPathMaterial(material);
+      this.materials.set(cacheKey, material);
+    }
     return material;
   }
 

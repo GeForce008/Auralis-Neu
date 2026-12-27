@@ -9,7 +9,7 @@ import * as THREE from 'three';
 import {
   newId, validateMap,
   type GameMap, type MapLinePoint, type MapNpc, type MapObject, type MapPath,
-  type MapPortal, type MapRiver,
+  type MapPortal, type MapRiver, type GroundPaint,
 } from '../world/mapformat';
 import { pathGeometry, pathMaterialKey, riverWaterGeometry } from '../world/landscape';
 import type { Catalog, CatalogEntry, GebietInfo, Selection, SnapMode, TextureSets } from './types';
@@ -172,6 +172,7 @@ export class Editor implements EditorHost {
   private map: GameMap = starterMaps().welt;
   private lineGroup = new THREE.Group();
   private lineTool: { kind: 'path' | 'river'; points: MapLinePoint[] } | null = null;
+  private groundPaintTool: { kind: GroundPaint['kind']; r: number } | null = null;
   private draftLine: THREE.Line | null = null;
   private builtinMaps: Record<string, GameMap> = {};
   private builtinAvailable: Record<string, boolean> = Object.fromEntries(MAP_IDS.map((id) => [id, false]));
@@ -567,7 +568,7 @@ export class Editor implements EditorHost {
         if (o instanceof THREE.Mesh) o.geometry.dispose();
       });
     }
-    const material = this.materials.groundMaterial(this.map.terrain.texture, 1);
+    const material = this.materials.groundMaterial(this.map, this.terrainModel.terrain);
     this.terrainMesh = buildTerrainMesh(this.terrainModel, material);
     this.scene.add(this.terrainMesh);
     this.rebuildLines();
@@ -693,7 +694,7 @@ export class Editor implements EditorHost {
     }
     const terr = this.terrainModel.terrain;
     for (const path of this.map.paths ?? []) {
-      const mesh = new THREE.Mesh(pathGeometry(path, terr), this.materials.get(pathMaterialKey(path)));
+      const mesh = new THREE.Mesh(pathGeometry(path, terr), this.materials.pathMaterial(pathMaterialKey(path)));
       mesh.receiveShadow = true;
       mesh.renderOrder = 1;
       mesh.userData.kind = 'path';
@@ -763,12 +764,37 @@ export class Editor implements EditorHost {
   /** Weg-/Fluss-Werkzeug starten: Punkte klicken, Enter/Doppelklick fertig. */
   startLineTool(kind: 'path' | 'river'): void {
     this.cancelPlacement();
+    this.groundPaintTool = null;
     this.lineTool = { kind, points: [] };
     this.panels.placementHint(kind === 'path'
       ? '<b>Weg malen</b> – Punkte in der Welt klicken (mind. 2), <b>Enter</b> oder Doppelklick = fertig, <b>ESC</b> = abbrechen'
       : '<b>Fluss setzen</b> – Punkte klicken (Wasserhöhe folgt dem Gelände), <b>Enter</b> oder Doppelklick = fertig, <b>ESC</b> = abbrechen');
     this.panels.setMode(kind === 'path' ? 'Werkzeug: Weg malen' : 'Werkzeug: Fluss setzen');
     this.updateDraftLine();
+  }
+
+  /** Bodenpinsel (v0.6.0): Klick malt weichen Boden-Kreis, ESC beendet. */
+  startGroundPaint(kind: GroundPaint['kind'], r: number): void {
+    this.cancelPlacement();
+    this.lineTool = null;
+    this.groundPaintTool = { kind, r };
+    this.panels.placementHint('<b>Bodenpinsel</b> – in der Welt klicken malt weichen Boden, <b>ESC</b> = fertig. Übergänge entstehen automatisch.');
+    this.panels.setMode('Werkzeug: Bodenpinsel');
+    this.rebuildLines();
+  }
+
+  private paintGroundAt(point: THREE.Vector3): void {
+    if (!this.groundPaintTool) return;
+    const half = this.map.size / 2;
+    const entry: GroundPaint = {
+      x: round2(clamp(point.x, -half, half)),
+      z: round2(clamp(point.z, -half, half)),
+      r: this.groundPaintTool.r,
+      kind: this.groundPaintTool.kind,
+    };
+    this.commit(() => {
+      this.map.groundPaint = [...(this.map.groundPaint ?? []), entry];
+    }, { terrain: true });
   }
 
   private cancelLineTool(): void {
@@ -2189,7 +2215,7 @@ export class Editor implements EditorHost {
       return;
     }
     if (e.button !== 0) return;
-    if (this.lineTool) {
+    if (this.lineTool || this.groundPaintTool) {
       this.pointerMode = 'maybe-place';
       return;
     }
@@ -2336,7 +2362,9 @@ export class Editor implements EditorHost {
     if (e.button !== 0 && this.pointerMode !== 'pan') return;
     if (this.pointerMode === 'maybe-place' && !this.pointerMoved && e.button === 0) {
       const ground = this.groundPoint(e);
-      if (ground && this.lineTool) {
+      if (ground && this.groundPaintTool) {
+        this.paintGroundAt(ground);
+      } else if (ground && this.lineTool) {
         const half = this.map.size / 2;
         const pt: MapLinePoint = {
           x: round2(clamp(this.snapValue(ground.x), -half, half)),
@@ -2400,6 +2428,7 @@ export class Editor implements EditorHost {
         const help = document.getElementById('help-overlay');
         if (help && !help.hidden) { help.hidden = true; break; }
         if (this.lineTool) this.cancelLineTool();
+        else if (this.groundPaintTool) { this.groundPaintTool = null; this.panels.placementHint(null); this.updateModeStatus(); }
         else if (this.placement) this.cancelPlacement();
         else this.select(null);
         break;

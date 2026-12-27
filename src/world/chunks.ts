@@ -128,7 +128,7 @@ export class ChunkManager {
     // Wege: Bänder auf dem Terrain (Pflaster/Dirt/Sand), je Weg 1 Mesh.
     for (const path of map.paths ?? []) {
       const mesh = new THREE.Mesh(
-        pathGeometry(path, terrain), this.loader.material(pathMaterialKey(path)));
+        pathGeometry(path, terrain), this.loader.pathMaterial(pathMaterialKey(path)));
       mesh.receiveShadow = true;
       mesh.name = `weg-${path.id}`;
       mesh.renderOrder = 1;
