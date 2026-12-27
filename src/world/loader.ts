@@ -18,7 +18,23 @@ export interface ResourceStats {
   texturesDisposed: number;
   /** Grobe Schätzung: 1024² KTX2 (BC7/ASTC ~1 Byte/Pixel) + Mipmaps. */
   vramEstimateMB: number;
+  texturPaket: TexturPaket;
 }
+
+/**
+ * Texturpakete (Einstellungen, manuell – keine Auto-Qualität):
+ * - standard: 1024 KTX2, volle Schärfe (Ronnys Regel, Default)
+ * - hoch: 1024 + stärkere Normalen/Detail, Anisotropie max
+ * - realismus: wie hoch + prozedural generierte Detail-Noise-Textur
+ *   (Laufzeit-Generator unten, keine Lizenz, Download 0) als
+ *   Detail/AO-Veredelung im Shader aller texturierten Materialien
+ * - leistung: 512 auf der GPU (größte KTX2-Mip-Stufe wird weggelassen,
+ *   VRAM ≈ ¼; Download bleibt gleich, keine neuen Dateien)
+ */
+export type TexturPaket = 'standard' | 'hoch' | 'realismus' | 'leistung';
+export type WasserQualitaet = 'aus' | 'niedrig' | 'hoch';
+/** Stil-/Shader-Pakete: Farb-Tönung der Materialien + Emissive-Boost. */
+export type StilPaket = 'realistisch' | 'kino' | 'fantasy' | 'duester';
 
 const BYTES_PER_KTX2_1024 = 1024 * 1024 * 1.33;
 
@@ -33,6 +49,20 @@ export class ResourceLoader {
   readonly maxAnisotropy: number;
   /** Zeit-Uniform für Wind (Flora) und Wasser – von main pro Frame gesetzt. */
   readonly timeUniform = { value: 0 };
+  private texturPaket: TexturPaket = 'standard';
+  private stilPaket: StilPaket = 'realistisch';
+  private wasserQualitaet: WasserQualitaet = 'hoch';
+  private emissiveBoost = 1;
+  private wasserGlanz = 1;
+  /** Original-Mip-Stufen je Datei (für Leistung 512 ↔ zurück auf 1024). */
+  private originalMips = new Map<string, THREE.CompressedTexture['mipmaps']>();
+  /** Prozedurale Detail-Textur des Realismus-Pakets (einmalig erzeugt). */
+  private detailTextur: THREE.CanvasTexture | null = null;
+  private detailUniform = { value: null as THREE.Texture | null };
+  /** Original-Shader-Patches (Wind/Splat/Weg) je Material – nie überschreiben. */
+  private basisShader = new WeakMap<THREE.Material,
+    (shader: THREE.WebGLProgramParametersWithUniforms, renderer: THREE.WebGLRenderer) => void>();
+  private basisCacheKey = new WeakMap<THREE.Material, string>();
 
   constructor(renderer: THREE.WebGLRenderer) {
     this.base = import.meta.env.BASE_URL || './';
@@ -48,10 +78,204 @@ export class ResourceLoader {
     const tex = await this.ktx2.loadAsync(`${this.base}texturen/${file}`);
     tex.wrapS = THREE.RepeatWrapping;
     tex.wrapT = THREE.RepeatWrapping;
-    tex.anisotropy = this.maxAnisotropy; // volle Schärfe, keine Auto-Qualität
     if (srgb) tex.colorSpace = THREE.SRGBColorSpace;
     this.textures.set(file, tex);
+    this.texturPaketAufTextur(file, tex);
     return tex;
+  }
+
+  get aktuellesTexturPaket(): TexturPaket { return this.texturPaket; }
+
+  private anisotropie(): number {
+    // Standard/Hoch/Realismus: volle Schärfe. Leistung: 4 (manuell gewählt).
+    return this.texturPaket === 'leistung'
+      ? Math.min(4, this.maxAnisotropy) : this.maxAnisotropy;
+  }
+
+  private normalSkala(basis: number): number {
+    if (this.texturPaket === 'realismus') return basis * 1.55;
+    if (this.texturPaket === 'hoch') return basis * 1.4;
+    if (this.texturPaket === 'leistung') return basis * 0.8;
+    return basis;
+  }
+
+  /**
+   * Eine Textur ans Paket anpassen. Leistung: größte Mip-Stufe (1024)
+   * weglassen, Basis wird 512 – echtes VRAM-Viertel, ohne neue Dateien.
+   * Die Original-Stufen bleiben im RAM, damit Zurückschalten ohne
+   * Neuladen geht (Download bleibt in jedem Paket gleich).
+   */
+  private texturPaketAufTextur(file: string, tex: THREE.Texture): void {
+    tex.anisotropy = this.anisotropie();
+    const compressed = tex as THREE.CompressedTexture;
+    if (Array.isArray(compressed.mipmaps) && compressed.mipmaps.length > 1) {
+      if (!this.originalMips.has(file)) {
+        this.originalMips.set(file, compressed.mipmaps);
+      }
+      const original = this.originalMips.get(file)!;
+      if (this.texturPaket === 'leistung') {
+        compressed.mipmaps = original.slice(1);
+        const erste = original[1] as { width: number; height: number };
+        compressed.image = { width: erste.width, height: erste.height };
+      } else {
+        compressed.mipmaps = original;
+        const erste = original[0] as { width: number; height: number };
+        compressed.image = { width: erste.width, height: erste.height };
+      }
+    }
+    tex.dispose();
+    tex.needsUpdate = true;
+  }
+
+  /**
+   * Texturpaket live umschalten (Einstellungen). Wirkt sofort auf alle
+   * geladenen Texturen/Materialien; neue Maps laden direkt im Paket.
+   * Ehrlich: Mip-Bias gibt WebGL/three nicht her – „Hoch“ wirkt über
+   * Normal-Detail + Anisotropie, nicht über einen Bias-Regler.
+   */
+  setTexturPaket(paket: TexturPaket): void {
+    if (paket === this.texturPaket && this.textures.size > 0) return;
+    this.texturPaket = paket;
+    for (const [file, tex] of this.textures) this.texturPaketAufTextur(file, tex);
+    for (const [key, mat] of this.materials) {
+      if (mat instanceof THREE.MeshStandardMaterial) {
+        const basis = key.startsWith('terrain:') ? 0.5 : key.startsWith('weg:') ? 0.9 : 1.15;
+        mat.normalScale.setScalar(this.normalSkala(basis));
+        this.materialVeredeln(key, mat);
+      }
+    }
+  }
+
+  /** Stil-Paket: Material-Tönung + Emissive-/Wasser-Glanz (live). */
+  setStilPaket(paket: StilPaket): void {
+    this.stilPaket = paket;
+    this.emissiveBoost = paket === 'fantasy' ? 1.6 : paket === 'kino' ? 1.15 : paket === 'duester' ? 0.8 : 1;
+    this.wasserGlanz = paket === 'fantasy' ? 1.7 : paket === 'kino' ? 1.25 : paket === 'duester' ? 0.55 : 1;
+    for (const [key, mat] of this.materials) {
+      if (mat instanceof THREE.MeshStandardMaterial) this.materialVeredeln(key, mat);
+    }
+    const w = this.materials.get('wasser') as THREE.ShaderMaterial | undefined;
+    if (w) w.uniforms.uGlanzFaktor.value = this.wasserGlanz;
+  }
+
+  /** Wasser-Qualität live (Shader-Stufe, kein Neuladen). */
+  setWasserQualitaet(qualitaet: WasserQualitaet): void {
+    this.wasserQualitaet = qualitaet;
+    const w = this.materials.get('wasser') as THREE.ShaderMaterial | undefined;
+    if (w) {
+      w.uniforms.uStufe.value = qualitaet === 'hoch' ? 2 : qualitaet === 'niedrig' ? 1 : 0;
+    }
+  }
+
+  /**
+   * Prozedurale Detail-Textur (Realismus-Paket, eigene Erzeugung im
+   * Code – keine Lizenz, kein Download): kachelbares Value-Noise in
+   * mehreren Oktaven + dunkle Fugenlinien als AO-artige Verdunklung.
+   * 512² RGBA ≈ 1,4 MB VRAM inkl. Mipmaps, einmalig für alle Materialien.
+   */
+  private detailTexturErzeugen(): THREE.CanvasTexture {
+    if (this.detailTextur) return this.detailTextur;
+    const S = 512;
+    const canvas = document.createElement('canvas');
+    canvas.width = S; canvas.height = S;
+    const ctx = canvas.getContext('2d')!;
+    const bild = ctx.createImageData(S, S);
+    // Deterministisches, kachelbares Gitter-Noise (Perioden teilen 512).
+    const gitter = (periode: number, samen: number): Float32Array => {
+      const werte = new Float32Array(periode * periode);
+      let s = samen >>> 0;
+      for (let i = 0; i < werte.length; i++) {
+        s = (s * 1664525 + 1013904223) >>> 0;
+        werte[i] = s / 4294967296;
+      }
+      return werte;
+    };
+    const oktaven = [4, 8, 16, 32, 64, 128].map((p, i) => ({
+      periode: p, werte: gitter(p, 1234567 + i * 98765), gewicht: 1 / (i + 1),
+    }));
+    const noise = (x: number, y: number): number => {
+      let summe = 0, gesamt = 0;
+      for (const o of oktaven) {
+        const gx = (x / S) * o.periode, gy = (y / S) * o.periode;
+        const x0 = Math.floor(gx) % o.periode, y0 = Math.floor(gy) % o.periode;
+        const x1 = (x0 + 1) % o.periode, y1 = (y0 + 1) % o.periode;
+        const fx = gx - Math.floor(gx), fy = gy - Math.floor(gy);
+        const sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy);
+        const v00 = o.werte[y0 * o.periode + x0], v10 = o.werte[y0 * o.periode + x1];
+        const v01 = o.werte[y1 * o.periode + x0], v11 = o.werte[y1 * o.periode + x1];
+        summe += ((v00 * (1 - sx) + v10 * sx) * (1 - sy)
+          + (v01 * (1 - sx) + v11 * sx) * sy) * o.gewicht;
+        gesamt += o.gewicht;
+      }
+      return summe / gesamt;
+    };
+    for (let y = 0; y < S; y++) {
+      for (let x = 0; x < S; x++) {
+        const n = noise(x, y);
+        // Fugen: dunkle Linien alle 128 px mit weichem Rand (AO-artig).
+        const fugeX = Math.min(x % 128, 128 - (x % 128));
+        const fugeY = Math.min(y % 128, 128 - (y % 128));
+        const fuge = Math.min(1, Math.min(fugeX, fugeY) / 7);
+        const idx = (y * S + x) * 4;
+        bild.data[idx] = Math.round(255 * Math.min(1, Math.max(0, n * 1.15)));
+        bild.data[idx + 1] = Math.round(255 * fuge);
+        bild.data[idx + 2] = Math.round(255 * noise((x + 256) % S, (y + 128) % S));
+        bild.data[idx + 3] = 255;
+      }
+    }
+    ctx.putImageData(bild, 0, 0);
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.anisotropy = this.maxAnisotropy;
+    tex.colorSpace = THREE.NoColorSpace;
+    this.detailTextur = tex;
+    this.detailUniform.value = tex;
+    return tex;
+  }
+
+  /**
+   * Material ans Stil-/Texturpaket anpassen: Tönung (Stil) und – nur im
+   * Realismus-Paket und nur mit Farb-Textur – Detail-Noise im Shader
+   * (feines Korn + Fugen-AO über der Basis-Textur).
+   */
+  private materialVeredeln(key: string, mat: THREE.MeshStandardMaterial): void {
+    if (key === 'emissive' || key === 'glas') {
+      mat.color.setRGB(1, 1, 1);
+    } else if (this.stilPaket === 'fantasy') {
+      mat.color.setRGB(1.13, 1.03, 0.9);
+    } else if (this.stilPaket === 'kino') {
+      mat.color.setRGB(1.05, 1.0, 0.94);
+    } else if (this.stilPaket === 'duester') {
+      mat.color.setRGB(0.8, 0.85, 0.96);
+    } else {
+      mat.color.setRGB(1, 1, 1);
+    }
+    const detailAn = this.texturPaket === 'realismus' && mat.map !== null;
+    if (detailAn) this.detailTexturErzeugen();
+    // Bestehende Patches (Flora-Wind, Terrain-Splat, Weg-Rand) bleiben:
+    // Original einmal merken und immer zuerst ausführen.
+    if (!this.basisShader.has(mat)) {
+      this.basisShader.set(mat, mat.onBeforeCompile.bind(mat));
+      this.basisCacheKey.set(mat, mat.customProgramCacheKey());
+    }
+    const basis = this.basisShader.get(mat)!;
+    const basisKey = this.basisCacheKey.get(mat) ?? 'auralis-standard';
+    const vorher = mat.customProgramCacheKey();
+    mat.onBeforeCompile = (shader, renderer) => {
+      basis(shader, renderer);
+      if (!detailAn) return;
+      shader.uniforms.uDetailMap = this.detailUniform;
+      shader.fragmentShader = 'uniform sampler2D uDetailMap;\n' + shader.fragmentShader.replace(
+        '#include <map_fragment>',
+        `#include <map_fragment>
+         vec4 detailTex = texture2D(uDetailMap, vMapUv * 9.0);
+         float detailKorn = 0.8 + detailTex.r * 0.42;
+         float detailAo = 0.72 + detailTex.g * 0.28;
+         diffuseColor.rgb *= detailKorn * detailAo;`);
+    };
+    mat.customProgramCacheKey = () => basisKey + (detailAn ? '+realismus-detail' : '');
+    if (mat.customProgramCacheKey() !== vorher) mat.needsUpdate = true;
   }
 
   /** Lädt die angegebenen Textur-Sets (diff/nor/rough) und baut Materialien. */
@@ -65,20 +289,24 @@ export class ResourceLoader {
         this.loadTexture(`${set}_nor.ktx2`, false),
         this.loadTexture(`${set}_rough.ktx2`, false),
       ]);
-      this.materials.set(set, new THREE.MeshStandardMaterial({
+      const mat = new THREE.MeshStandardMaterial({
         map: diff, normalMap: nor, roughnessMap: rough,
-        normalScale: new THREE.Vector2(1.15, 1.15),
+        normalScale: new THREE.Vector2(this.normalSkala(1.15), this.normalSkala(1.15)),
         roughness: 1, metalness: 0.02, vertexColors: true,
         envMapIntensity: 0.55,
-      }));
+      });
+      this.materialVeredeln(set, mat);
+      this.materials.set(set, mat);
       done++;
       onProgress?.(done, todo.length, `Textur-Set „${set}“`);
     }
     // Spezial-Materialien (ohne Textur, Vertex-Farben)
     if (!this.materials.has('plain')) {
-      this.materials.set('plain', new THREE.MeshStandardMaterial({
+      const plain = new THREE.MeshStandardMaterial({
         roughness: 0.92, metalness: 0, vertexColors: true,
-      }));
+      });
+      this.materialVeredeln('plain', plain);
+      this.materials.set('plain', plain);
     }
     if (!this.materials.has('flora')) {
       // Gras/Schilf/Farn: wie plain, aber Wind-Biegung im Vertex-Shader.
@@ -97,6 +325,7 @@ export class ResourceLoader {
            transformed.x += sin(uTime * 1.7 + windPhase) * windAmt;
            transformed.z += cos(uTime * 1.3 + windPhase * 1.3) * windAmt * 0.7;`);
       };
+      this.materialVeredeln('flora', flora);
       this.materials.set('flora', flora);
     }
     if (!this.materials.has('wasser')) {
@@ -148,7 +377,7 @@ export class ResourceLoader {
       if (!diff) throw new Error(`Terrain-Textur nicht geladen: ${set}`);
       m = new THREE.MeshStandardMaterial({
         map: diff, normalMap: nor ?? null, roughnessMap: rough ?? null,
-        normalScale: new THREE.Vector2(0.5, 0.5),
+        normalScale: new THREE.Vector2(this.normalSkala(0.5), this.normalSkala(0.5)),
         roughness: 1, metalness: 0, vertexColors: true,
       });
       this.splat?.dispose();
@@ -158,6 +387,7 @@ export class ResourceLoader {
         moss: tex('moss'), dirt: tex('dirt'), sand: tex('sand'),
         stone: tex('stone'), cobble: tex('cobble'),
       });
+      this.materialVeredeln(key, m);
       this.materials.set(key, m);
     }
     return m;
@@ -174,10 +404,11 @@ export class ResourceLoader {
       if (!diff) throw new Error(`Weg-Textur nicht geladen: ${set}`);
       m = new THREE.MeshStandardMaterial({
         map: diff, normalMap: nor ?? null, roughnessMap: rough ?? null,
-        normalScale: new THREE.Vector2(0.9, 0.9),
+        normalScale: new THREE.Vector2(this.normalSkala(0.9), this.normalSkala(0.9)),
         roughness: 1, metalness: 0, vertexColors: true,
       });
       patchPathMaterial(m);
+      this.materialVeredeln(key, m);
       this.materials.set(key, m);
     }
     return m;
@@ -200,6 +431,9 @@ export class ResourceLoader {
           uShallow: { value: new THREE.Color(0x3d8aa8) },
           uSky: { value: new THREE.Color(0xbfe0f2) },
           uGlanz: { value: new THREE.Color(0xfff3d0) },
+          // Wasser-Qualität: 0 = stehend, 1 = ruhige Wellen, 2 = voll
+          uStufe: { value: this.wasserQualitaet === 'hoch' ? 2 : this.wasserQualitaet === 'niedrig' ? 1 : 0 },
+          uGlanzFaktor: { value: this.wasserGlanz },
         },
       ]),
       vertexShader: `
@@ -219,28 +453,33 @@ export class ResourceLoader {
         }`,
       fragmentShader: `
         uniform float uTime;
+        uniform float uStufe;
+        uniform float uGlanzFaktor;
         uniform vec3 uDeep; uniform vec3 uShallow; uniform vec3 uSky;
         uniform vec3 uGlanz;
         #include <fog_pars_fragment>
         varying vec2 vUv;
         varying vec3 vWorld;
         varying float vEdge;
-        float wave(vec2 p) {
-          return sin(p.x * 2.1 + uTime * 1.6) * 0.5
-               + sin(p.y * 3.3 - uTime * 2.2 + sin(p.x * 1.4) * 1.2) * 0.35
-               + sin((p.x + p.y) * 5.1 + uTime * 3.1) * 0.15;
+        float wave(vec2 p, float zeit) {
+          return sin(p.x * 2.1 + zeit * 1.6) * 0.5
+               + sin(p.y * 3.3 - zeit * 2.2 + sin(p.x * 1.4) * 1.2) * 0.35
+               + sin((p.x + p.y) * 5.1 + zeit * 3.1) * 0.15;
         }
         void main() {
-          vec2 flow = vec2(vUv.x * 2.0, vUv.y * 1.0 - uTime * 0.14);
-          float w = wave(flow * 3.0);
-          float sparkle = smoothstep(0.86, 0.995, wave(flow * 7.0 + 4.7));
+          // Stufe 0 = stehendes Wasser (Zeit eingefroren), 1 = ruhig, 2 = voll.
+          float zeit = uStufe < 0.5 ? 0.0 : uTime * (uStufe < 1.5 ? 0.55 : 1.0);
+          float voll = step(1.5, uStufe);
+          vec2 flow = vec2(vUv.x * 2.0, vUv.y * 1.0 - zeit * 0.14);
+          float w = wave(flow * 3.0, zeit);
+          float sparkle = smoothstep(0.86, 0.995, wave(flow * 7.0 + 4.7, zeit)) * voll;
           vec3 viewDir = normalize(cameraPosition - vWorld);
           float fresnel = pow(1.0 - max(viewDir.y, 0.0), 3.0);
           vec3 col = mix(uDeep, uShallow, 0.45 + w * 0.3);
           col = mix(col, uSky, fresnel * 0.42);
           // Sonnen-Glitzern: warm getönt, bei flachem Blickwinkel stärker.
-          col += uGlanz * sparkle * (0.10 + fresnel * 0.22);
-          float foam = smoothstep(0.86, 1.0, wave(flow * 11.0 + 9.1));
+          col += uGlanz * sparkle * (0.10 + fresnel * 0.22) * uGlanzFaktor;
+          float foam = smoothstep(0.86, 1.0, wave(flow * 11.0 + 9.1, zeit)) * voll;
           col += foam * 0.06;
           // Ufer (v0.6.0): aEdge -0.62..0.62 quer zum Fluss. Flachwasser
           // heller/türkiser, bewegte Schaumkante, Alpha weich ausblenden –
@@ -249,8 +488,8 @@ export class ResourceLoader {
           float shallow = smoothstep(0.18, 0.55, ae);
           col = mix(col, vec3(0.45, 0.72, 0.72), shallow * 0.45);
           float foamBand = smoothstep(0.34, 0.5, ae) * (1.0 - smoothstep(0.5, 0.62, ae));
-          float foamPulse = 0.5 + 0.5 * sin(uTime * 1.9 + vUv.y * 22.0 + wave(flow * 6.0) * 3.0);
-          col = mix(col, vec3(0.96), foamBand * foamPulse * 0.55);
+          float foamPulse = 0.5 + 0.5 * sin(zeit * 1.9 + vUv.y * 22.0 + wave(flow * 6.0, zeit) * 3.0);
+          col = mix(col, vec3(0.96), foamBand * foamPulse * 0.55 * step(0.5, uStufe));
           float edge = 1.0 - smoothstep(0.42, 0.62, ae);
           gl_FragColor = vec4(col, 0.86 * edge);
           #include <fog_fragment>
@@ -267,12 +506,13 @@ export class ResourceLoader {
   /** Fenster/Feuer leuchten abends/nachts stärker (0 = Tag, 1 = Nacht). */
   setNightFactor(f: number): void {
     const m = this.materials.get('emissive') as THREE.MeshStandardMaterial | undefined;
-    if (m) m.emissiveIntensity = 1.15 + THREE.MathUtils.clamp(f, 0, 1) * 2.1;
+    // Emissive-Boost der Shader-Pakete (Fantasy) statt echtem Bloom.
+    if (m) m.emissiveIntensity = (1.15 + THREE.MathUtils.clamp(f, 0, 1) * 2.1) * this.emissiveBoost;
     const g = this.materials.get('glas') as THREE.MeshStandardMaterial | undefined;
     if (g) {
       const n = THREE.MathUtils.clamp(f, 0, 1);
       // Tags klares Glas, nachts warmes Leuchten (Innenraum bleibt ahnbar)
-      g.emissiveIntensity = n * 1.5;
+      g.emissiveIntensity = n * 1.5 * this.emissiveBoost;
       g.opacity = 0.24 + n * 0.48;
     }
     const w = this.materials.get('wasser') as THREE.ShaderMaterial | undefined;
@@ -297,16 +537,22 @@ export class ResourceLoader {
     this.texturesDisposed += t;
     this.textures.clear();
     this.materials.clear();
+    this.originalMips.clear();
     return { textures: t, materials: m };
   }
 
   stats(): ResourceStats {
+    // Leistung (512) = ein Viertel VRAM je Textur; Realismus + Detail-Textur.
+    const faktor = this.texturPaket === 'leistung' ? 0.25 : 1;
+    const detailMB = this.texturPaket === 'realismus' ? 1.4 : 0;
     return {
       textures: this.textures.size,
       materials: this.materials.size,
       geometriesDisposed: this.geometriesDisposed,
       texturesDisposed: this.texturesDisposed,
-      vramEstimateMB: Math.round((this.textures.size * BYTES_PER_KTX2_1024) / (1024 * 1024) * 10) / 10,
+      vramEstimateMB: Math.round(
+        ((this.textures.size * BYTES_PER_KTX2_1024 * faktor) / (1024 * 1024) + detailMB) * 10) / 10,
+      texturPaket: this.texturPaket,
     };
   }
 }

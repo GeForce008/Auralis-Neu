@@ -1,9 +1,8 @@
 // Auralis Neu – Sounddesign (v0.7.0 Teil C, NUR Spiel, nie Editor).
 // Alles prozedural per WebAudio: keine Dateien, keine Lizenzfragen.
 //
-// Aufbau: Master -> Musik-Bus + Effekt-Bus (Ambiente hängt am Effekt-Bus).
-// Musik und Effekte haben getrennte Lautstärken (localStorage), dazu die
-// alte Gesamt-Lautstärke + Stumm als Master (HUD-Kompatibilität).
+// Aufbau: Master -> Musik-, Effekt-, Ambiente- und UI-Bus (alle vier
+// getrennt regelbar, Einstellungsmenü). Dazu Stumm als Master-Schalter.
 //
 // Musik: pro Region ein eigenes, sanftes Muster (Akkorde + Arpeggio),
 // Wechsel mit Crossfade über eigene Regions-Gains. Ambiente: Stadt
@@ -30,6 +29,8 @@ export interface SoundZustand {
   lautstaerke: number; // Master 0..1 (alt)
   musikLautstaerke: number; // 0..1
   effektLautstaerke: number; // 0..1
+  ambienteLautstaerke: number; // 0..1
+  uiLautstaerke: number; // 0..1
   region: MusikRegion;
   musikLaeuft: boolean;
   regen: boolean;
@@ -136,6 +137,7 @@ export class SoundSystem {
   private musikBus: GainNode | null = null;
   private effektBus: GainNode | null = null;
   private ambienteBus: GainNode | null = null;
+  private uiBus: GainNode | null = null;
   private hall: ConvolverNode | null = null;
   private hallGain: GainNode | null = null;
   private rauschPuffer: AudioBuffer | null = null;
@@ -174,6 +176,8 @@ export class SoundSystem {
   lautstaerke = 0.8;
   musikLautstaerke = 0.55;
   effektLautstaerke = 0.9;
+  ambienteLautstaerke = 0.9;
+  uiLautstaerke = 0.9;
   stumm = false;
 
   constructor() {
@@ -184,6 +188,8 @@ export class SoundSystem {
         if (typeof p.lautstaerke === 'number') this.lautstaerke = clamp01(p.lautstaerke);
         if (typeof p.musikLautstaerke === 'number') this.musikLautstaerke = clamp01(p.musikLautstaerke);
         if (typeof p.effektLautstaerke === 'number') this.effektLautstaerke = clamp01(p.effektLautstaerke);
+        if (typeof p.ambienteLautstaerke === 'number') this.ambienteLautstaerke = clamp01(p.ambienteLautstaerke);
+        if (typeof p.uiLautstaerke === 'number') this.uiLautstaerke = clamp01(p.uiLautstaerke);
         if (typeof p.stumm === 'boolean') this.stumm = p.stumm;
       }
     } catch {
@@ -197,6 +203,8 @@ export class SoundSystem {
         lautstaerke: this.lautstaerke,
         musikLautstaerke: this.musikLautstaerke,
         effektLautstaerke: this.effektLautstaerke,
+        ambienteLautstaerke: this.ambienteLautstaerke,
+        uiLautstaerke: this.uiLautstaerke,
         stumm: this.stumm,
       }));
     } catch {
@@ -231,9 +239,15 @@ export class SoundSystem {
       this.effektBus.gain.value = this.effektLautstaerke;
       this.effektBus.connect(this.master);
 
+      // Ambiente + UI hängen direkt am Master (nicht mehr am Effekt-Bus),
+      // damit alle vier Regler wirklich unabhängig voneinander sind.
       this.ambienteBus = ctx.createGain();
-      this.ambienteBus.gain.value = 1;
-      this.ambienteBus.connect(this.effektBus);
+      this.ambienteBus.gain.value = this.ambienteLautstaerke;
+      this.ambienteBus.connect(this.master);
+
+      this.uiBus = ctx.createGain();
+      this.uiBus.gain.value = this.uiLautstaerke;
+      this.uiBus.connect(this.master);
 
       // Prozeduraler Hall (abklingendes Rauschen als Impulsantwort):
       // Musik/Glocken bekommen Raum, ohne eine einzige Datei.
@@ -300,6 +314,20 @@ export class SoundSystem {
     this.setEffektLautstaerke(wert);
   }
 
+  setAmbienteLautstaerke(wert: number): void {
+    this.ambienteLautstaerke = clamp01(wert);
+    this.ambienteBus?.gain.setTargetAtTime(
+      this.ambienteLautstaerke, this.ctx?.currentTime ?? 0, 0.05);
+    this.speichern();
+  }
+
+  setUiLautstaerke(wert: number): void {
+    this.uiLautstaerke = clamp01(wert);
+    this.uiBus?.gain.setTargetAtTime(
+      this.uiLautstaerke, this.ctx?.currentTime ?? 0, 0.03);
+    this.speichern();
+  }
+
   setStumm(stumm: boolean): void {
     this.stumm = stumm;
     this.master?.gain.setTargetAtTime(
@@ -314,6 +342,8 @@ export class SoundSystem {
       lautstaerke: this.lautstaerke,
       musikLautstaerke: this.musikLautstaerke,
       effektLautstaerke: this.effektLautstaerke,
+      ambienteLautstaerke: this.ambienteLautstaerke,
+      uiLautstaerke: this.uiLautstaerke,
       region: this.region,
       musikLaeuft: this.musikGestartet && this.region !== 'aus',
       regen: this.regenAn,
@@ -807,8 +837,9 @@ export class SoundSystem {
   }
 
   private ton(typ: OscillatorType, freqVon: number, freqBis: number,
-    dauer: number, laut: number, verzoegerung = 0, panWert = 0): void {
-    if (!this.ctx || !this.effektBus) return;
+    dauer: number, laut: number, verzoegerung = 0, panWert = 0,
+    ziel: GainNode | null = this.effektBus): void {
+    if (!this.ctx || !ziel) return;
     const ctx = this.ctx;
     dauer = Math.max(0.02, endlich(dauer, 0.15));
     freqVon = Math.min(20000, Math.max(30, endlich(freqVon, 440)));
@@ -829,9 +860,9 @@ export class SoundSystem {
       const pan = ctx.createStereoPanner();
       pan.pan.value = panWert;
       gain.connect(pan);
-      pan.connect(this.effektBus);
+      pan.connect(ziel);
     } else {
-      gain.connect(this.effektBus);
+      gain.connect(ziel);
     }
     osc.start(t0);
     osc.stop(t0 + dauer + 0.02);
@@ -919,35 +950,35 @@ export class SoundSystem {
     this.rauschen(0.55, 'bandpass', 600, 2400, 0.045, this.effektBus, 0, 1.4);
   }
 
-  /** UI-Klick: kurzes, weiches Ticken. */
+  /** UI-Klick: kurzes, weiches Ticken (eigener UI-Kanal). */
   klick(): void {
-    this.ton('triangle', 740, 570, 0.06, 0.07);
-    this.rauschen(0.03, 'highpass', 3000, 4000, 0.02);
+    this.ton('triangle', 740, 570, 0.06, 0.07, 0, 0, this.uiBus);
+    this.rauschen(0.03, 'highpass', 3000, 4000, 0.02, this.uiBus);
   }
 
-  /** Menü/Fenster öffnen bzw. schließen. */
+  /** Menü/Fenster öffnen bzw. schließen (UI-Kanal). */
   oeffnen(): void {
-    this.rauschen(0.16, 'bandpass', 500, 1500, 0.05, this.effektBus, 0, 1.2);
-    this.ton('sine', 520, 780, 0.14, 0.05);
+    this.rauschen(0.16, 'bandpass', 500, 1500, 0.05, this.uiBus, 0, 1.2);
+    this.ton('sine', 520, 780, 0.14, 0.05, 0, 0, this.uiBus);
   }
 
   schliessen(): void {
-    this.rauschen(0.14, 'bandpass', 1400, 450, 0.045, this.effektBus, 0, 1.2);
-    this.ton('sine', 700, 460, 0.13, 0.045);
+    this.rauschen(0.14, 'bandpass', 1400, 450, 0.045, this.uiBus, 0, 1.2);
+    this.ton('sine', 700, 460, 0.13, 0.045, 0, 0, this.uiBus);
   }
 
-  /** Kaufen/Verkaufen: Münzen klimpern. */
+  /** Kaufen/Verkaufen: Münzen klimpern (UI-Kanal). */
   kaufen(): void {
     for (let i = 0; i < 3; i++) {
-      this.ton('square', 2400 + Math.random() * 700, 2300, 0.07, 0.028, i * 0.055);
+      this.ton('square', 2400 + Math.random() * 700, 2300, 0.07, 0.028, i * 0.055, 0, this.uiBus);
     }
-    this.ton('sine', 3130, 3130, 0.18, 0.04, 0.17);
+    this.ton('sine', 3130, 3130, 0.18, 0.04, 0.17, 0, this.uiBus);
   }
 
   /** Fehler/Ablehnung in der UI: tiefer Doppel-Ton, nicht schrill. */
   fehler(): void {
-    this.ton('triangle', 196, 185, 0.14, 0.09);
-    this.ton('triangle', 165, 155, 0.2, 0.09, 0.15);
+    this.ton('triangle', 196, 185, 0.14, 0.09, 0, 0, this.uiBus);
+    this.ton('triangle', 165, 155, 0.2, 0.09, 0.15, 0, this.uiBus);
   }
 
   /** Quest angenommen/abgeschlossen: kleine Fanfare (Dur-Dreiklang). */

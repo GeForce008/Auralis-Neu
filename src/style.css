@@ -391,3 +391,71 @@ html, body { width: 100%; height: 100%; overflow: hidden; background: #0c1016;
   border-color: #ffd75e; }
 .bench-kopiert { font-size: 14px; font-weight: 700; color: #a8d68a;
   margin-top: 10px; min-height: 20px; }
+
+/* ===== Einstellungsmenü mit Tabs + Shader-Pakete + Schadenszahlen ===== */
+/* HUD-Skalierung (Einstellungen): transform je Ecke, Kompass mittig. */
+.hud { transform: scale(var(--hud-scale, 1)); transform-origin: top left; }
+.quest-tracker, .toasts { transform: scale(var(--hud-scale, 1)); transform-origin: top left; }
+.right-stack { transform: scale(var(--hud-scale, 1)); transform-origin: top right; }
+.kompass { transform: translateX(-50%) scale(var(--hud-scale, 1)); transform-origin: top center; }
+
+.einstellungen-overlay { position: absolute; inset: 0; z-index: 27; pointer-events: auto;
+  background: rgba(6,8,12,.72); display: flex; align-items: center; justify-content: center;
+  padding: 16px; }
+.einstellungen-panel { width: min(760px, 97vw); max-height: 94vh; display: flex;
+  flex-direction: column; background: rgba(13,16,22,.97);
+  border: 1px solid rgba(201,162,39,.75); border-radius: 14px; padding: 18px 22px;
+  box-shadow: 0 16px 54px rgba(0,0,0,.75); }
+.einstellungen-kopf { margin-bottom: 6px; font-size: 21px; }
+.einstellungen-schliessen { width: auto !important; margin-bottom: 0 !important; }
+.einstellungen-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 4px;
+  border-bottom: 1px solid rgba(201,162,39,.4); padding-bottom: 10px; }
+.einstellungen-tab { flex: 1 1 auto; }
+.einstellungen-inhalt { overflow-y: auto; padding-right: 6px; }
+.einstellungen-seite { padding-bottom: 6px; }
+.einstellungen-benchmark { margin: 12px 0 4px; }
+.einstellungen-tasten { margin-top: 14px; text-align: left; }
+.einstellungen-panel .regler-label { flex-basis: 230px; }
+@media (max-width: 640px) {
+  .einstellungen-panel .regler-label { flex-basis: 150px; }
+  .einstellungen-panel { padding: 14px; }
+}
+
+/* Farbgrading-Overlay der Shader-Pakete: ehrlich CSS (Vignette/Grain/
+   Glow) statt Post-Processing. Liegt über der Welt, unter den Menüs. */
+.grading-overlay { position: absolute; inset: 0; pointer-events: none; z-index: 4; }
+.grading-overlay.stil-realistisch { display: none; }
+.grading-overlay.stil-kino {
+  background: radial-gradient(ellipse at center, transparent 52%, rgba(4,4,10,.55) 100%);
+}
+.grading-overlay.stil-kino::after {
+  content: ''; position: absolute; inset: -60px; opacity: .07;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='240' height='240' filter='url(%23n)'/%3E%3C/svg%3E");
+  animation: filmgrain .45s steps(4) infinite;
+}
+@keyframes filmgrain {
+  0% { transform: translate(0, 0); } 25% { transform: translate(-18px, 12px); }
+  50% { transform: translate(14px, -16px); } 75% { transform: translate(-10px, -8px); }
+  100% { transform: translate(0, 0); }
+}
+.grading-overlay.stil-fantasy {
+  background: radial-gradient(ellipse at center, rgba(255,196,92,.10) 0%,
+    transparent 55%, rgba(58,26,84,.34) 100%);
+  mix-blend-mode: screen;
+}
+.grading-overlay.stil-duester {
+  background: radial-gradient(ellipse at center, transparent 42%, rgba(6,10,22,.68) 100%);
+}
+
+/* Schadenszahlen: klein am Gegner, steigen auf und blenden aus. */
+.schadenszahlen { position: absolute; inset: 0; pointer-events: none; z-index: 8;
+  overflow: hidden; }
+.schadenszahl { position: absolute; transform: translate(-50%, -100%);
+  font-size: 19px; font-weight: 900; color: #ffd75e;
+  text-shadow: 0 2px 4px #000, 0 0 10px rgba(255,140,40,.65);
+  animation: schadenAufstieg .95s ease-out forwards; white-space: nowrap; }
+@keyframes schadenAufstieg {
+  0% { opacity: 0; margin-top: 8px; }
+  14% { opacity: 1; }
+  100% { opacity: 0; margin-top: -52px; }
+}

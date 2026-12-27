@@ -28,9 +28,9 @@ const PRESET_STUNDEN: Record<Exclude<ZeitPreset, 'auto'>, number> = {
   nacht: 23.2,
 };
 
-// Ein voller Tag dauert 20 Minuten Echtzeit – langsam genug, dass man
-// nicht ständig im Dunkeln steht, schnell genug, dass man ihn erlebt.
-const STUNDEN_PRO_SEKUNDE = 24 / (20 * 60);
+// Ein voller Tag dauert standardmäßig 20 Minuten Echtzeit – langsam
+// genug, dass man nicht ständig im Dunkeln steht, schnell genug, dass
+// man ihn erlebt. In den Einstellungen änderbar (Tageslänge).
 
 interface TagesPhase {
   stunde: number;
@@ -144,6 +144,17 @@ export class WetterSystem {
   automatik = true;
   wetter: WetterArt = 'klar';
   aktiv = true;
+  /** Tageslänge in Echtzeit-Minuten (Einstellungen, Standard 20). */
+  private tageslaengeMinuten = 20;
+  /** Nebel-Dichte-Faktor (1 = Standard, höher = dichter/enger). */
+  private nebelDichte = 1;
+  /** Auto-Wetterwechsel: mittlerer Abstand in Minuten, 0 = aus. */
+  private wetterAutoMinuten = 0;
+  private wetterAutoTimer = 0;
+  /** Sonnenglut-Faktor der Shader-Pakete (1 = Standard). */
+  private himmelGlow = 1;
+  /** Meldung an main.ts, wenn das Wetter automatisch wechselt. */
+  onWetterWechsel: ((wetter: WetterArt) => void) | null = null;
 
   private regen: THREE.LineSegments;
   private regenPos: Float32Array;
@@ -405,6 +416,41 @@ export class WetterSystem {
 
   setWeather(wetter: WetterArt): void {
     this.wetter = wetter;
+    this.wetterAutoTimerNeu();
+  }
+
+  /** Tageslänge (Echtzeit-Minuten je vollem Tag), live wirksam. */
+  setTageslaenge(minuten: number): void {
+    this.tageslaengeMinuten = Math.min(120, Math.max(2,
+      Number.isFinite(minuten) ? minuten : 20));
+  }
+
+  /** Nebel-Dichte: 0,4 = klarer/weiter, 1 = Standard, 1,8 = dichter. */
+  setNebelDichte(faktor: number): void {
+    this.nebelDichte = Math.min(2.5, Math.max(0.25,
+      Number.isFinite(faktor) ? faktor : 1));
+  }
+
+  /**
+   * Auto-Wetterwechsel alle ~X Minuten (0 = aus). Läuft nur bei
+   * Tageszeit-Automatik – Benchmark/manuelle Zeit bleibt ungestört.
+   */
+  setWetterAuto(minuten: number): void {
+    this.wetterAutoMinuten = Math.min(60, Math.max(0,
+      Number.isFinite(minuten) ? minuten : 0));
+    this.wetterAutoTimerNeu();
+  }
+
+  private wetterAutoTimerNeu(): void {
+    this.wetterAutoTimer = this.wetterAutoMinuten > 0
+      ? this.wetterAutoMinuten * 60 * (0.7 + Math.random() * 0.6)
+      : 0;
+  }
+
+  /** Sonnenglut am Himmel (Shader-Pakete Fantasy/Kino). */
+  setHimmelGlow(faktor: number): void {
+    this.himmelGlow = Math.min(2.5, Math.max(0,
+      Number.isFinite(faktor) ? faktor : 1));
   }
 
   get tag(): boolean {
@@ -457,7 +503,20 @@ export class WetterSystem {
       this.sun.target.position.copy(spieler);
       return;
     }
-    if (this.automatik) this.setTime(this.stunde + dt * STUNDEN_PRO_SEKUNDE);
+    if (this.automatik) {
+      this.setTime(this.stunde + dt * (24 / (this.tageslaengeMinuten * 60)));
+      if (this.wetterAutoMinuten > 0) {
+        this.wetterAutoTimer -= dt;
+        if (this.wetterAutoTimer <= 0) {
+          const arten: WetterArt[] = ['klar', 'klar', 'klar', 'bewoelkt', 'bewoelkt', 'regen', 'nebel'];
+          let neu = arten[Math.floor(Math.random() * arten.length)];
+          if (neu === this.wetter) neu = neu === 'klar' ? 'bewoelkt' : 'klar';
+          this.wetter = neu;
+          this.wetterAutoTimerNeu();
+          this.onWetterWechsel?.(neu);
+        }
+      }
+    }
 
     const { a, b, t } = this.phase();
     const lerp = THREE.MathUtils.lerp;
@@ -480,8 +539,9 @@ export class WetterSystem {
     }
     const fog = this.scene.fog as THREE.Fog;
     this.misch(a.nebel, b.nebel, t, fog.color).lerp(this.cGrau, grau * (this.tag ? 1 : 0.35));
-    fog.near = nebelNah;
-    fog.far = nebelFern;
+    // Nebel-Dichte aus den Einstellungen: dichter = Nebel beginnt/früher endet.
+    fog.near = nebelNah / this.nebelDichte;
+    fog.far = nebelFern / this.nebelDichte;
 
     // Sonne/Mond-Licht: Winkel aus der Tageszeit (6h Ost, 12h oben, 18h West).
     const winkel = ((this.stunde - 6) / 12) * Math.PI;
@@ -518,7 +578,7 @@ export class WetterSystem {
     const sonnenSicht = this.wetter === 'klar' ? 1 : this.wetter === 'bewoelkt' ? 0.35
       : this.wetter === 'regen' ? 0.12 : 0.04;
     u.sonnenGlow.value = clamp(hoehe * 2.4 + 0.55, 0, 1) * sonnenSicht
-      * (1.25 - clamp(hoehe, 0, 1) * 0.55);
+      * (1.25 - clamp(hoehe, 0, 1) * 0.55) * this.himmelGlow;
     this.kuppel.visible = true;
     this.kuppel.position.copy(spieler);
 

@@ -208,11 +208,11 @@ function partikelSystem(
   return { punkte, pos, farbe, groesse, alpha, geo, uniforms, zielAlpha: 0, istAlpha: 0 };
 }
 
-function systemAktualisieren(sys: PartikelSystem, dt: number): void {
+function systemAktualisieren(sys: PartikelSystem, dt: number, alphaFaktor = 1): void {
   // Weich ein-/ausblenden (~0,7 s), dann erst Draw Call sparen.
   const schritt = dt * 1.6;
   sys.istAlpha += THREE.MathUtils.clamp(sys.zielAlpha - sys.istAlpha, -schritt, schritt);
-  sys.uniforms.uAlpha.value = sys.istAlpha;
+  sys.uniforms.uAlpha.value = sys.istAlpha * alphaFaktor;
   sys.punkte.visible = sys.istAlpha > 0.01;
   if (sys.punkte.visible) {
     (sys.geo.getAttribute('position') as THREE.BufferAttribute).needsUpdate = true;
@@ -235,6 +235,8 @@ export class EffektSystem {
   private scene: THREE.Scene;
   private aktiv = true;
   private zeit = 0;
+  /** Partikel-Dichte aus den Einstellungen (0 = aus, 1 = Standard). */
+  private dichte = 1;
   /** Region für Partikel-Mischung (setRegion, Standard Stadt). */
   private region: MusikRegion = 'stadt';
 
@@ -362,6 +364,30 @@ export class EffektSystem {
   }
 
   /**
+   * Partikel-Dichte live setzen (Einstellungen, 0..1,5; 1 = Standard).
+   * Wirkt über DrawRange je System – kein Neuaufbau, sofort sichtbar.
+   * Rauch/Teleporter behalten ihre Quellen-Zahl als Basis.
+   */
+  setDichte(dichte: number): void {
+    this.dichte = Math.min(1.5, Math.max(0, Number.isFinite(dichte) ? dichte : 1));
+    const anteil = Math.min(1, this.dichte);
+    this.pollen.geo.setDrawRange(0, Math.floor(POLLEN * anteil));
+    this.blaetter.geo.setDrawRange(0, Math.floor(BLAETTER * anteil));
+    this.glueh.geo.setDrawRange(0, Math.floor(GLUEHWUERMCHEN * anteil));
+    this.rauch.geo.setDrawRange(0,
+      Math.floor(this.rauchQuellen.length * RAUCH_PRO_QUELLE * anteil));
+    this.teleporter.geo.setDrawRange(0,
+      Math.floor(this.teleporterPunkte.length * TELEPORTER_PRO_PUNKT * anteil));
+    if (this.dichte <= 0) {
+      for (const sys of [this.pollen, this.blaetter, this.rauch, this.glueh, this.teleporter]) {
+        sys.zielAlpha = 0;
+      }
+    }
+  }
+
+  get partikelDichte(): number { return this.dichte; }
+
+  /**
    * Funken-Ausbruch an einer Position (Kampf-Treffer, Blocken).
    * farbe als Hex (Standard warmes Orange), anzahl 10–30 sinnvoll.
    */
@@ -376,8 +402,10 @@ export class EffektSystem {
 
   private funkenAusbruch(pos: THREE.Vector3, farbe: number, anzahl: number,
     tempo: number, lebensdauer: number): void {
+    if (this.dichte <= 0) return;
     this.cTmp.setHex(farbe);
-    for (let n = 0; n < anzahl; n++) {
+    const gesamt = Math.max(1, Math.round(anzahl * this.dichte));
+    for (let n = 0; n < gesamt; n++) {
       const i = this.funkenNaechster;
       this.funkenNaechster = (this.funkenNaechster + 1) % FUNKEN;
       const a = Math.random() * Math.PI * 2;
@@ -420,7 +448,8 @@ export class EffektSystem {
    */
   setRauchQuellen(positions: THREE.Vector3[]): void {
     this.rauchQuellen = positions.slice(0, RAUCH_QUELLEN_MAX).map((p) => p.clone());
-    this.rauch.geo.setDrawRange(0, this.rauchQuellen.length * RAUCH_PRO_QUELLE);
+    this.rauch.geo.setDrawRange(0, Math.floor(
+      this.rauchQuellen.length * RAUCH_PRO_QUELLE * Math.min(1, this.dichte)));
   }
 
   /**
@@ -430,7 +459,8 @@ export class EffektSystem {
    */
   setTeleporter(positions: THREE.Vector3[]): void {
     this.teleporterPunkte = positions.slice(0, TELEPORTER_MAX).map((p) => p.clone());
-    this.teleporter.geo.setDrawRange(0, this.teleporterPunkte.length * TELEPORTER_PRO_PUNKT);
+    this.teleporter.geo.setDrawRange(0, Math.floor(
+      this.teleporterPunkte.length * TELEPORTER_PRO_PUNKT * Math.min(1, this.dichte)));
   }
 
   /**
@@ -464,8 +494,11 @@ export class EffektSystem {
     // Region: Wald am dichtesten, Hafen = salzige Gischt, Stadt dezent.
     const pollenRegion = this.region === 'wald' ? 1
       : this.region === 'hafen' ? 0.75 : this.region === 'stadt' ? 0.5 : 0;
+    const dichteAn = this.dichte > 0 ? 1 : 0;
+    // Über 100 % ist der Partikel-Pool voll – dann etwas kräftiger zeigen.
+    const alphaBoost = this.dichte > 1 ? 1.25 : 1;
     this.pollen.zielAlpha = (istNacht ? 0
-      : wetter === 'klar' ? 0.85 : wetter === 'bewoelkt' ? 0.35 : 0) * pollenRegion;
+      : wetter === 'klar' ? 0.85 : wetter === 'bewoelkt' ? 0.35 : 0) * pollenRegion * dichteAn;
     if (this.pollen.zielAlpha > 0 || this.pollen.istAlpha > 0.01) {
       const pos = this.pollen.pos;
       for (let i = 0; i < POLLEN; i++) {
@@ -478,14 +511,14 @@ export class EffektSystem {
         this.pollen.alpha[i] = 0.45 + 0.4 * Math.sin(t * 1.7 + ph * 3);
       }
     }
-    systemAktualisieren(this.pollen, schritt);
+    systemAktualisieren(this.pollen, schritt, alphaBoost);
 
     // --- Blätter: tagsüber, bei Regen kaum, Nebel gedämpft.
     // Region: Wald voll, Stadt wenige, Hafen/Nacht/Keller keine.
     const blattRegion = this.region === 'wald' ? 1
       : this.region === 'stadt' ? 0.35 : 0;
     this.blaetter.zielAlpha = (istNacht ? 0
-      : wetter === 'regen' ? 0.25 : wetter === 'nebel' ? 0.55 : 0.95) * blattRegion;
+      : wetter === 'regen' ? 0.25 : wetter === 'nebel' ? 0.55 : 0.95) * blattRegion * dichteAn;
     if (this.blaetter.istAlpha > 0.01 || this.blaetter.zielAlpha > 0) {
       const pos = this.blaetter.pos;
       for (let i = 0; i < BLAETTER; i++) {
@@ -498,13 +531,13 @@ export class EffektSystem {
         pos[i * 3 + 2] = wickeln(pos[i * 3 + 2] + schritt * Math.cos(t * 1.6 + ph) * 0.7, pz, 70);
       }
     }
-    systemAktualisieren(this.blaetter, schritt);
+    systemAktualisieren(this.blaetter, schritt, alphaBoost);
 
     // --- Rauch: steigt, wächst, verweht mit dem Wind (+x) ---
     const rauchNah = this.rauchQuellen.some(
       (q) => (q.x - px) ** 2 + (q.z - pz) ** 2 < 230 * 230,
     );
-    this.rauch.zielAlpha = this.rauchQuellen.length > 0 && rauchNah ? 1 : 0;
+    this.rauch.zielAlpha = this.rauchQuellen.length > 0 && rauchNah ? dichteAn : 0;
     this.rauch.uniforms.uToenung.value.setScalar(istNacht ? 0.38 : 1);
     if (this.rauch.istAlpha > 0.01 || this.rauch.zielAlpha > 0) {
       const pos = this.rauch.pos;
@@ -526,11 +559,11 @@ export class EffektSystem {
         }
       }
     }
-    systemAktualisieren(this.rauch, schritt);
+    systemAktualisieren(this.rauch, schritt, alphaBoost);
 
     // --- Glühwürmchen: nur nachts, Regen aus, Nebel gedämpft ---
-    this.glueh.zielAlpha = !istNacht ? 0
-      : wetter === 'regen' ? 0 : wetter === 'nebel' ? 0.45 : 1;
+    this.glueh.zielAlpha = (!istNacht ? 0
+      : wetter === 'regen' ? 0 : wetter === 'nebel' ? 0.45 : 1) * dichteAn;
     if (this.glueh.istAlpha > 0.01 || this.glueh.zielAlpha > 0) {
       const pos = this.glueh.pos;
       for (let i = 0; i < GLUEHWUERMCHEN; i++) {
@@ -544,13 +577,13 @@ export class EffektSystem {
         this.glueh.alpha[i] = puls * puls * 0.95;
       }
     }
-    systemAktualisieren(this.glueh, schritt);
+    systemAktualisieren(this.glueh, schritt, alphaBoost);
 
     // --- Teleporter-Glitzer: aufsteigende Spirale, Tag wie Nacht ---
     const teleNah = this.teleporterPunkte.some(
       (q) => (q.x - px) ** 2 + (q.z - pz) ** 2 < 130 * 130,
     );
-    this.teleporter.zielAlpha = this.teleporterPunkte.length > 0 && teleNah ? 1 : 0;
+    this.teleporter.zielAlpha = this.teleporterPunkte.length > 0 && teleNah ? dichteAn : 0;
     if (this.teleporter.istAlpha > 0.01 || this.teleporter.zielAlpha > 0) {
       const pos = this.teleporter.pos;
       let idx = 0;
@@ -566,7 +599,7 @@ export class EffektSystem {
         }
       }
     }
-    systemAktualisieren(this.teleporter, schritt);
+    systemAktualisieren(this.teleporter, schritt, alphaBoost);
 
     this.funkenUpdate(schritt);
   }

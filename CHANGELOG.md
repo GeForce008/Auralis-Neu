@@ -2,6 +2,22 @@
 
 Alle nennenswerten Änderungen, neueste zuerst. Format: Version – Datum – Stufe. Jeder Eintrag sagt ehrlich, was drin ist und was noch offen ist. Einzelne Bugfixes stehen zusätzlich in [HOTFIXES.md](HOTFIXES.md).
 
+## v0.9.1 – Einstellungsmenü fein granuliert + Textur-/Shader-Pakete (2026-12-28)
+
+- Einstellungen mit Tabs Grafik/Audio/Steuerung/HUD/Tuning/Spiel
+  (Hauptmenü + ESC), alles gespeichert und sofort wirksam, Presets
+  Schärfe/Max, Ausgewogen, Performance (manuell, keine Auto-Qualität)
+  plus Zurücksetzen.
+- Grafik: PixelRatio, Schattenqualität/-reichweite, Sichtweite,
+  Flora-/Partikel-Dichte, Wasser, Nebel, FOV, FPS-Limit, VSync-Hinweis.
+- Texturpakete: Standard 1024, Hoch 1024+, Realismus (eigene
+  Detail-Shader-Textur, kein Download), Leistung 512 (nur manuell).
+  Shader-/Stil-Pakete: Realistisch, Kino, Fantasy, Düster.
+- Audio Master/Musik/Effekte/Ambiente/UI einzeln; Steuerung Maus X/Y,
+  Invertieren, Lauf-/Sprinttempo, Kamera-Distanz; HUD Skalierung,
+  Kompass, Questtracker, PERF-Detailgrad; Spiel Tageslänge,
+  Wetter-Häufigkeit, Schadenszahlen.
+
 ## v0.9.0 – Lebendige Welt, Hafen Salzbucht, Benchmark, Terraforming (2026-12-27)
 
 - **Leben x4:** neues System `src/engine/leben.ts` – Tierherden,

@@ -1,6 +1,7 @@
-// Auralis Neu – UI (deutsch, v0.9.0): Hauptmenü, HUD mit Kompass,
+// Auralis Neu – UI (deutsch, v0.9.1): Hauptmenü, HUD mit Kompass,
 // Quest-Tracker klein links, Minimap, große Karte (M, Canvas),
-// Einstellungen im ESC-Menü, Questlog (J), Inventar, Ladebildschirm
+// Einstellungsmenü mit Tabs (Grafik/Audio/Steuerung/HUD/Tuning/Spiel,
+// aus Hauptmenü und ESC), Questlog (J), Inventar, Ladebildschirm
 // mit Tipps, Perf-Overlay, Debug-Log, Dialog, Admin, Tag/Nacht + Wetter.
 // Meldungen erscheinen klein links, nie Bildschirmmitte.
 
@@ -10,7 +11,7 @@ import {
   benchmarkGesamt, benchmarkUrteil, type BenchmarkBericht,
 } from '../engine/benchmark';
 
-export const SPIEL_VERSION = '0.9.0';
+export const SPIEL_VERSION = '0.9.1';
 
 export interface GebietInfo {
   id: string;
@@ -22,37 +23,139 @@ export interface GebietInfo {
   z?: number;
 }
 
-/** Einstellungen (ESC-Menü), in localStorage gespeichert. */
+export type SchattenQualitaet = 'aus' | 'niedrig' | 'mittel' | 'hoch' | 'ultra';
+export type TexturPaketWahl = 'standard' | 'hoch' | 'realismus' | 'leistung';
+export type StilPaketWahl = 'realistisch' | 'kino' | 'fantasy' | 'duester';
+export type WasserQualitaetWahl = 'aus' | 'niedrig' | 'hoch';
+export type PerfDetail = 'aus' | 'kompakt' | 'voll';
+
+/**
+ * Alle Einstellungen (Einstellungsmenü mit Tabs), in localStorage
+ * gespeichert und sofort wirksam. KEINE Auto-Qualität: Standard ist
+ * volle Schärfe (PixelRatio 0 = Geräte-PixelRatio, Texturen 1024),
+ * jede Absenkung wählt Ronny selbst.
+ */
 export interface Einstellungen {
-  musik: number;    // 0..1
-  effekte: number;  // 0..1
-  maus: number;     // Faktor 0.4..2
-  schatten: boolean;
+  // Audio (je 0..1, Master darüber)
+  master: number;
+  musik: number;
+  effekte: number;
+  ambiente: number;
+  ui: number;
   stumm: boolean;
+  // Steuerung
+  maus: number;          // Maus X, Faktor 0,4..2 (alter Feldname)
+  mausY: number;         // Maus Y, Faktor 0,4..2
+  mausYInvertiert: boolean;
+  laufTempo: number;     // Faktor 0,6..1,6
+  sprintTempo: number;   // Faktor 0,6..1,6
+  kameraDistanz: number; // Standard-Zoom in Metern
+  kameraMax: number;     // maximaler Zoom in Metern
+  // Grafik / Video
+  pixelRatio: number;    // 0 = volle Schärfe (Gerät), sonst fester Wert
+  texturPaket: TexturPaketWahl;
+  stilPaket: StilPaketWahl;
+  schatten: boolean;     // abgeleitet aus schattenQualitaet (Kompatibilität)
+  schattenQualitaet: SchattenQualitaet;
+  schattenWeich: boolean;
+  schattenReichweite: number; // Meter (± um den Spieler)
+  sichtweite: number;         // Meter (Objekte/NPCs)
+  floraDichte: number;        // 0..1,5 Anzeige-Streuung
+  partikelDichte: number;     // 0..1,5
+  wasserQualitaet: WasserQualitaetWahl;
+  nebelDichte: number;        // 0,4..1,8
+  fov: number;                // Grad
+  fpsLimit: number;           // 0 = aus, sonst Bilder/Sekunde
+  // HUD
+  hudAn: boolean;
+  hudSkalierung: number; // 0,8..1,3
+  kompassAn: boolean;
+  questtrackerAn: boolean;
+  minimapAn: boolean;
+  perfDetail: PerfDetail;
+  drawCallsAn: boolean;
+  // Spiel
+  schadenszahlenAn: boolean;
+  tageslaenge: number;   // Echtzeit-Minuten je Tag
+  wetterAuto: number;    // Minuten zwischen Auto-Wetterwechseln, 0 = aus
 }
 
 const EINSTELLUNGEN_KEY = 'auralis-neu-einstellungen-v1';
-const EINSTELLUNGEN_STANDARD: Einstellungen = {
-  musik: 0.55, effekte: 0.9, maus: 1, schatten: true, stumm: false,
+export const EINSTELLUNGEN_STANDARD: Einstellungen = {
+  master: 0.8, musik: 0.55, effekte: 0.9, ambiente: 0.9, ui: 0.9, stumm: false,
+  maus: 1, mausY: 1, mausYInvertiert: false,
+  laufTempo: 1, sprintTempo: 1, kameraDistanz: 9.5, kameraMax: 18,
+  pixelRatio: 0, texturPaket: 'standard', stilPaket: 'realistisch',
+  schatten: true, schattenQualitaet: 'ultra', schattenWeich: false,
+  schattenReichweite: 46, sichtweite: 205, floraDichte: 1, partikelDichte: 1,
+  wasserQualitaet: 'hoch', nebelDichte: 1, fov: 58, fpsLimit: 0,
+  hudAn: true, hudSkalierung: 1, kompassAn: true, questtrackerAn: true,
+  minimapAn: true, perfDetail: 'voll', drawCallsAn: true,
+  schadenszahlenAn: true, tageslaenge: 20, wetterAuto: 0,
 };
 
 function einstellungenLaden(): Einstellungen {
+  const s = EINSTELLUNGEN_STANDARD;
   try {
     const raw = localStorage.getItem(EINSTELLUNGEN_KEY);
-    if (!raw) return { ...EINSTELLUNGEN_STANDARD };
-    const p = JSON.parse(raw) as Partial<Einstellungen>;
+    if (!raw) return { ...s };
+    const p = JSON.parse(raw) as Partial<Einstellungen> & { stilPaket?: string };
     const zahl = (v: unknown, standard: number, min: number, max: number): number =>
       typeof v === 'number' && Number.isFinite(v)
         ? Math.min(max, Math.max(min, v)) : standard;
+    const bool = (v: unknown, standard: boolean): boolean =>
+      typeof v === 'boolean' ? v : standard;
+    const wahl = <T extends string>(v: unknown, erlaubt: readonly T[], standard: T): T =>
+      typeof v === 'string' && (erlaubt as readonly string[]).includes(v) ? v as T : standard;
+    // Migration: altes Schatten-an/aus -> Qualität, altes „satt“ -> Fantasy.
+    const schattenQualitaet = wahl(p.schattenQualitaet,
+      ['aus', 'niedrig', 'mittel', 'hoch', 'ultra'] as const,
+      p.schatten === false ? 'aus' : s.schattenQualitaet);
+    const stilRoh: string | undefined = (p.stilPaket as string | undefined) === 'satt' ? 'fantasy' : p.stilPaket;
     return {
-      musik: zahl(p.musik, EINSTELLUNGEN_STANDARD.musik, 0, 1),
-      effekte: zahl(p.effekte, EINSTELLUNGEN_STANDARD.effekte, 0, 1),
-      maus: zahl(p.maus, EINSTELLUNGEN_STANDARD.maus, 0.4, 2),
-      schatten: typeof p.schatten === 'boolean' ? p.schatten : true,
-      stumm: typeof p.stumm === 'boolean' ? p.stumm : false,
+      master: zahl(p.master, s.master, 0, 1),
+      musik: zahl(p.musik, s.musik, 0, 1),
+      effekte: zahl(p.effekte, s.effekte, 0, 1),
+      ambiente: zahl(p.ambiente, s.ambiente, 0, 1),
+      ui: zahl(p.ui, s.ui, 0, 1),
+      stumm: bool(p.stumm, s.stumm),
+      maus: zahl(p.maus, s.maus, 0.4, 2),
+      mausY: zahl(p.mausY, zahl(p.maus, s.mausY, 0.4, 2), 0.4, 2),
+      mausYInvertiert: bool(p.mausYInvertiert, s.mausYInvertiert),
+      laufTempo: zahl(p.laufTempo, s.laufTempo, 0.6, 1.6),
+      sprintTempo: zahl(p.sprintTempo, s.sprintTempo, 0.6, 1.6),
+      kameraDistanz: zahl(p.kameraDistanz, s.kameraDistanz, 5, 16),
+      kameraMax: zahl(p.kameraMax, s.kameraMax, 8, 30),
+      pixelRatio: zahl(p.pixelRatio, s.pixelRatio, 0, 3),
+      texturPaket: wahl(p.texturPaket,
+        ['standard', 'hoch', 'realismus', 'leistung'] as const, s.texturPaket),
+      stilPaket: wahl(stilRoh,
+        ['realistisch', 'kino', 'fantasy', 'duester'] as const, s.stilPaket),
+      schatten: schattenQualitaet !== 'aus',
+      schattenQualitaet,
+      schattenWeich: bool(p.schattenWeich, s.schattenWeich),
+      schattenReichweite: zahl(p.schattenReichweite, s.schattenReichweite, 24, 90),
+      sichtweite: zahl(p.sichtweite, s.sichtweite, 90, 320),
+      floraDichte: zahl(p.floraDichte, s.floraDichte, 0, 1.5),
+      partikelDichte: zahl(p.partikelDichte, s.partikelDichte, 0, 1.5),
+      wasserQualitaet: wahl(p.wasserQualitaet,
+        ['aus', 'niedrig', 'hoch'] as const, s.wasserQualitaet),
+      nebelDichte: zahl(p.nebelDichte, s.nebelDichte, 0.4, 1.8),
+      fov: zahl(p.fov, s.fov, 50, 80),
+      fpsLimit: zahl(p.fpsLimit, s.fpsLimit, 0, 240),
+      hudAn: bool(p.hudAn, s.hudAn),
+      hudSkalierung: zahl(p.hudSkalierung, s.hudSkalierung, 0.8, 1.3),
+      kompassAn: bool(p.kompassAn, s.kompassAn),
+      questtrackerAn: bool(p.questtrackerAn, s.questtrackerAn),
+      minimapAn: bool(p.minimapAn, s.minimapAn),
+      perfDetail: wahl(p.perfDetail, ['aus', 'kompakt', 'voll'] as const, s.perfDetail),
+      drawCallsAn: bool(p.drawCallsAn, s.drawCallsAn),
+      schadenszahlenAn: bool(p.schadenszahlenAn, s.schadenszahlenAn),
+      tageslaenge: zahl(p.tageslaenge, s.tageslaenge, 5, 60),
+      wetterAuto: zahl(p.wetterAuto, s.wetterAuto, 0, 30),
     };
   } catch {
-    return { ...EINSTELLUNGEN_STANDARD };
+    return { ...s };
   }
 }
 
@@ -93,7 +196,7 @@ const LADE_TIPPS = [
   'Tipp: Shift macht dich schneller, die Leertaste lässt dich springen.',
   'Tipp: Im Eichenwald streifen Wölfe umher. Bleib wachsam!',
   'Tipp: Mit J siehst du dein Questlog, mit I dein Inventar.',
-  'Tipp: ESC öffnet Pause und Einstellungen (Ton, Maus, Schatten).',
+  'Tipp: ESC öffnet Pause und Einstellungen (Grafik, Audio, Steuerung, Tuning).',
 ];
 
 // Karten-Geografie (grob, aus welt.json: Wege/Fluss/Orte). Nord = oben (-Z).
@@ -166,10 +269,22 @@ export class Hud {
   private karteCanvas!: HTMLCanvasElement; private karteInfo!: HTMLElement;
   private zeitButtons: { preset: ZeitPreset; btn: HTMLButtonElement }[] = [];
   private wetterButtons: { wetter: WetterArt; btn: HTMLButtonElement }[] = [];
-  private regler: Record<'musik' | 'effekte' | 'maus', { input: HTMLInputElement; wert: HTMLElement }> =
-    {} as Record<'musik' | 'effekte' | 'maus', { input: HTMLInputElement; wert: HTMLElement }>;
-  private schattenBtn!: HTMLButtonElement;
-  private stummBtn!: HTMLButtonElement;
+  // Einstellungsmenü: generische Regler-/Auswahl-/Schalter-Register,
+  // damit Anzeige + Speichern für alle Optionen gleich laufen.
+  private regler = new Map<keyof Einstellungen,
+    { input: HTMLInputElement; wert: HTMLElement; format: (v: number) => string }>();
+  private auswahlButtons: { key: keyof Einstellungen; wert: string | number; btn: HTMLButtonElement }[] = [];
+  private schalterButtons: { key: keyof Einstellungen; btn: HTMLButtonElement;
+    labelAn: string; labelAus: string }[] = [];
+  private einstellungenBox!: HTMLElement;
+  private einstellungenHerkunft: 'menu' | 'esc' = 'menu';
+  einstellungenOpen = false;
+  private gradingOverlay!: HTMLElement;
+  private schadensBox!: HTMLElement;
+  private hudBox!: HTMLElement;
+  private kompassBox!: HTMLElement;
+  private rightStack!: HTMLElement;
+  private crosshairBox!: HTMLElement;
   private loadingBox!: HTMLElement; private loadBar!: HTMLElement; private loadText!: HTMLElement;
   private loadProzent!: HTMLElement; private loadTipp!: HTMLElement;
   private tippTimer: number | null = null; private tippIndex = 0;
@@ -211,6 +326,7 @@ export class Hud {
     this.root = root;
     this.cb = cb;
     this.build();
+    this.anzeigeAnwenden();
     onLog((line) => {
       const div = document.createElement('div');
       div.className = `log-${line.level}`;
@@ -252,14 +368,18 @@ export class Hud {
   }
 
   private einstellungenSpeichern(): void {
+    // Schatten-Bool immer aus der Qualität ableiten (Benchmark-Log u. a.).
+    this.einstellungen.schatten = this.einstellungen.schattenQualitaet !== 'aus';
     try {
       localStorage.setItem(EINSTELLUNGEN_KEY, JSON.stringify(this.einstellungen));
     } catch { /* Speicher blockiert: gilt nur für diese Sitzung */ }
+    this.anzeigeAnwenden();
     this.cb.onEinstellungen({ ...this.einstellungen });
   }
 
-  private reglerZeile(parent: HTMLElement, key: 'musik' | 'effekte' | 'maus',
-                      label: string, min: number, max: number, schritt: number): void {
+  private reglerZeile(parent: HTMLElement, key: keyof Einstellungen,
+                      label: string, min: number, max: number, schritt: number,
+                      format: (v: number) => string = (v) => `${Math.round(v * 100)} %`): void {
     const zeile = el('div', 'regler-zeile', parent);
     el('span', 'regler-label', zeile, label);
     const input = document.createElement('input');
@@ -269,26 +389,318 @@ export class Hud {
     input.setAttribute('aria-label', label);
     zeile.appendChild(input);
     const wert = el('span', 'regler-wert', zeile, '');
-    this.regler[key] = { input, wert };
+    this.regler.set(key, { input, wert, format });
     input.oninput = () => {
-      this.einstellungen[key] = Number(input.value);
-      this.reglerAnzeige();
+      (this.einstellungen[key] as number) = Number(input.value);
+      this.einstellungenAnzeige();
       this.einstellungenSpeichern();
     };
   }
 
-  private reglerAnzeige(): void {
+  /** Auswahl-Knöpfe (z. B. Schattenqualität) – aktive Stufe markiert. */
+  private auswahlZeile(parent: HTMLElement, key: keyof Einstellungen, label: string,
+                       optionen: [string | number, string][]): void {
+    el('div', 'admin-label', parent, label);
+    const reihe = el('div', 'option-row', parent);
+    for (const [wert, text] of optionen) {
+      const btn = el('button', 'btn small option', reihe, text) as HTMLButtonElement;
+      btn.onclick = () => {
+        (this.einstellungen[key] as string | number) = wert;
+        this.einstellungenAnzeige();
+        this.einstellungenSpeichern();
+      };
+      this.auswahlButtons.push({ key, wert, btn });
+    }
+  }
+
+  private schalterZeile(parent: HTMLElement, key: keyof Einstellungen,
+                        labelAn: string, labelAus: string): void {
+    const reihe = el('div', 'option-row schalter-reihe', parent);
+    const btn = el('button', 'btn small option', reihe, labelAn) as HTMLButtonElement;
+    btn.onclick = () => {
+      (this.einstellungen[key] as boolean) = !(this.einstellungen[key] as boolean);
+      this.einstellungenAnzeige();
+      this.einstellungenSpeichern();
+    };
+    this.schalterButtons.push({ key, btn, labelAn, labelAus });
+  }
+
+  private hinweis(parent: HTMLElement, text: string): void {
+    el('div', 'einstellungen-hinweis', parent, text);
+  }
+
+  /** Alle Bedienelemente auf den aktuellen Stand bringen. */
+  private einstellungenAnzeige(): void {
     const e = this.einstellungen;
-    this.regler.musik.input.value = String(e.musik);
-    this.regler.musik.wert.textContent = `${Math.round(e.musik * 100)} %`;
-    this.regler.effekte.input.value = String(e.effekte);
-    this.regler.effekte.wert.textContent = `${Math.round(e.effekte * 100)} %`;
-    this.regler.maus.input.value = String(e.maus);
-    this.regler.maus.wert.textContent = `${Math.round(e.maus * 100)} %`;
-    this.schattenBtn.textContent = e.schatten ? '🌤 Schatten: an' : '🌑 Schatten: aus';
-    this.schattenBtn.classList.toggle('active', e.schatten);
-    this.stummBtn.textContent = e.stumm ? '🔇 Ton: stumm' : '🔊 Ton: an';
-    this.stummBtn.classList.toggle('active', e.stumm);
+    for (const [key, r] of this.regler) {
+      const v = e[key] as number;
+      r.input.value = String(v);
+      r.wert.textContent = r.format(v);
+    }
+    for (const a of this.auswahlButtons) {
+      a.btn.classList.toggle('active', e[a.key] === a.wert);
+    }
+    for (const s of this.schalterButtons) {
+      const an = e[s.key] as boolean;
+      s.btn.textContent = an ? s.labelAn : s.labelAus;
+      s.btn.classList.toggle('active', an);
+    }
+  }
+
+  /** Grafik-Presets (manuell, keine Auto-Qualität) + Zurücksetzen. */
+  private presetAnwenden(name: 'max' | 'ausgewogen' | 'performance' | 'standard'): void {
+    if (name === 'standard') {
+      Object.assign(this.einstellungen, { ...EINSTELLUNGEN_STANDARD });
+      this.toast('⚙ Alle Einstellungen auf Standard zurückgesetzt');
+    } else {
+      const presets: Record<string, Partial<Einstellungen>> = {
+        max: {
+          pixelRatio: 0, texturPaket: 'realismus', schattenQualitaet: 'ultra',
+          schattenWeich: true, schattenReichweite: 60, sichtweite: 260,
+          floraDichte: 1.25, partikelDichte: 1.25, wasserQualitaet: 'hoch',
+          nebelDichte: 1, fpsLimit: 0,
+        },
+        ausgewogen: {
+          pixelRatio: 0, texturPaket: 'standard', schattenQualitaet: 'hoch',
+          schattenWeich: false, schattenReichweite: 46, sichtweite: 205,
+          floraDichte: 1, partikelDichte: 1, wasserQualitaet: 'hoch',
+          nebelDichte: 1, fpsLimit: 0,
+        },
+        performance: {
+          pixelRatio: 1, texturPaket: 'leistung', schattenQualitaet: 'mittel',
+          schattenWeich: false, schattenReichweite: 32, sichtweite: 150,
+          floraDichte: 0.5, partikelDichte: 0.5, wasserQualitaet: 'niedrig',
+          nebelDichte: 1.3, fpsLimit: 60,
+        },
+      };
+      Object.assign(this.einstellungen, presets[name]);
+      this.toast(name === 'max' ? '✨ Preset: Schärfe/Max'
+        : name === 'ausgewogen' ? '⚖ Preset: Ausgewogen' : '🚀 Preset: Performance');
+    }
+    this.einstellungenAnzeige();
+    this.einstellungenSpeichern();
+  }
+
+  /** HUD-Elemente + Farbgrading-Overlay nach Einstellungen zeigen. */
+  private anzeigeAnwenden(): void {
+    const e = this.einstellungen;
+    if (!this.hudBox) return;
+    this.root.style.setProperty('--hud-scale', String(e.hudSkalierung));
+    this.hudBox.style.display = e.hudAn ? '' : 'none';
+    this.kompassBox.style.display = e.hudAn && e.kompassAn ? '' : 'none';
+    this.crosshairBox.style.display = e.hudAn ? '' : 'none';
+    this.minimap.style.display = e.hudAn && e.minimapAn ? '' : 'none';
+    this.perfBox.style.display = e.hudAn && e.perfDetail !== 'aus' ? '' : 'none';
+    this.questBox.style.display = e.hudAn && e.questtrackerAn && this.questText.textContent
+      ? '' : 'none';
+    this.gradingOverlay.className = `grading-overlay stil-${e.stilPaket}`;
+  }
+
+  showEinstellungen(herkunft: 'menu' | 'esc'): void {
+    this.einstellungenHerkunft = herkunft;
+    this.einstellungenOpen = true;
+    this.einstellungenAnzeige();
+    this.einstellungenBox.classList.remove('hidden');
+  }
+
+  hideEinstellungen(): void {
+    this.einstellungenOpen = false;
+    this.einstellungenBox.classList.add('hidden');
+    if (this.einstellungenHerkunft === 'esc') this.showEsc(true);
+  }
+
+  /** Kleine Schadenszahl über dem Gegner (Bildschirmkoordinaten). */
+  schadenszahl(text: string, x: number, y: number): void {
+    if (!this.einstellungen.schadenszahlenAn) return;
+    while (this.schadensBox.children.length >= 12) this.schadensBox.firstChild?.remove();
+    const d = el('div', 'schadenszahl', this.schadensBox, text);
+    d.style.left = `${x + (Math.random() * 36 - 18)}px`;
+    d.style.top = `${y}px`;
+    window.setTimeout(() => d.remove(), 950);
+  }
+
+  /** Einstellungsmenü mit Tabs – ein Overlay für Hauptmenü und ESC. */
+  private buildEinstellungen(r: HTMLElement): void {
+    const prozent = (v: number) => `${Math.round(v * 100)} %`;
+    const meter = (v: number) => `${Math.round(v)} m`;
+    this.einstellungenBox = el('div', 'einstellungen-overlay hidden', r);
+    const panel = el('div', 'einstellungen-panel', this.einstellungenBox);
+    const kopf = el('div', 'panel-kopf', panel);
+    el('div', 'panel-title einstellungen-kopf', kopf, '⚙ Einstellungen');
+    const schliessen = el('button', 'btn small einstellungen-schliessen', kopf,
+      '✕ Schließen (ESC)') as HTMLButtonElement;
+    schliessen.onclick = () => this.hideEinstellungen();
+
+    const tabs: [string, string][] = [
+      ['grafik', '🖥 Grafik'], ['audio', '🔊 Audio'], ['steuerung', '🖱 Steuerung'],
+      ['hud', '🧭 HUD'], ['tuning', '📊 Tuning'], ['spiel', '🎮 Spiel'],
+    ];
+    const tabReihe = el('div', 'einstellungen-tabs', panel);
+    const seiten = new Map<string, HTMLElement>();
+    const tabButtons = new Map<string, HTMLButtonElement>();
+    for (const [id, label] of tabs) {
+      const btn = el('button', 'btn small option einstellungen-tab', tabReihe, label) as HTMLButtonElement;
+      tabButtons.set(id, btn);
+      btn.onclick = () => {
+        for (const [sid, seite] of seiten) seite.classList.toggle('hidden', sid !== id);
+        for (const [sid, b] of tabButtons) b.classList.toggle('active', sid === id);
+      };
+    }
+    const inhalt = el('div', 'einstellungen-inhalt', panel);
+    const seite = (id: string): HTMLElement => {
+      const s = el('div', `einstellungen-seite${id === 'grafik' ? '' : ' hidden'}`, inhalt);
+      seiten.set(id, s);
+      return s;
+    };
+    tabButtons.get('grafik')!.classList.add('active');
+
+    // ----- Grafik / Video -----
+    const grafik = seite('grafik');
+    el('div', 'admin-label', grafik, 'Presets (manuell – keine Auto-Qualität):');
+    const presetReihe = el('div', 'option-row', grafik);
+    const presetBtn = (label: string, name: 'max' | 'ausgewogen' | 'performance' | 'standard') => {
+      const b = el('button', 'btn small option', presetReihe, label) as HTMLButtonElement;
+      b.onclick = () => this.presetAnwenden(name);
+    };
+    presetBtn('✨ Schärfe/Max', 'max');
+    presetBtn('⚖ Ausgewogen', 'ausgewogen');
+    presetBtn('🚀 Performance', 'performance');
+    presetBtn('↩ Standard', 'standard');
+    this.auswahlZeile(grafik, 'pixelRatio', 'Auflösung / PixelRatio (Standard: volle Schärfe):', [
+      [0, 'Volle Schärfe (Gerät)'], [2, '2,0'], [1.5, '1,5'], [1.25, '1,25'],
+      [1, '1,0'], [0.75, '0,75'], [0.5, '0,5'],
+    ]);
+    this.hinweis(grafik, 'Kleinere PixelRatio = weniger Pixel zu rechnen (mehr FPS), aber weicheres Bild. ' +
+      'Nur deine Wahl – das Spiel senkt die Schärfe nie von selbst.');
+    this.auswahlZeile(grafik, 'texturPaket', 'Texturpaket:', [
+      ['standard', 'Standard 1024'], ['hoch', 'Hoch 1024+'],
+      ['realismus', 'Realismus'], ['leistung', 'Leistung 512'],
+    ]);
+    this.hinweis(grafik, 'Standard: 1024, volle Schärfe (≈1,4 MB VRAM je Textur). Hoch: stärkere Normalen + ' +
+      'Anisotropie max (Mip-Bias gibt WebGL nicht her). Realismus: zusätzlich prozedural generierte ' +
+      'Detail-Textur (Download 0, +≈1,4 MB VRAM, etwas mehr Shader-Last). Leistung: 512 auf der ' +
+      'Grafikkarte (größte Stufe weggelassen, VRAM ≈¼, Download bleibt gleich, sichtbar weicher). ' +
+      'Wirkt sofort, kein Neustart nötig.');
+    this.auswahlZeile(grafik, 'stilPaket', 'Shader-Paket / Stil:', [
+      ['realistisch', 'Standard'], ['kino', '🎬 Kino'],
+      ['fantasy', '✨ Fantasy'], ['duester', '🌑 Düster'],
+    ]);
+    this.hinweis(grafik, 'Kino: Farbgrading + Vignette + Filmgrain (CSS-Overlay statt Post-Processing, ' +
+      'FPS-Wirkung klein). Fantasy: satt + warmes Leuchten (Emissive-Boost statt echtem Bloom – ' +
+      'echtes Bloom wäre teurer). Düster: dunkler, entsättigt, kühle Vignette. Standard: neutral.');
+    this.auswahlZeile(grafik, 'schattenQualitaet', 'Schatten:', [
+      ['aus', 'Aus'], ['niedrig', 'Niedrig 512'], ['mittel', 'Mittel 1024'],
+      ['hoch', 'Hoch 2048'], ['ultra', 'Ultra 4096'],
+    ]);
+    this.schalterZeile(grafik, 'schattenWeich',
+      '🌫 Weiche Schattenkanten: an', '🌫 Weiche Schattenkanten: aus');
+    this.reglerZeile(grafik, 'schattenReichweite', '🌤 Schattenreichweite', 24, 90, 2, meter);
+    this.hinweis(grafik, 'Größere Reichweite = Schatten weiter weg, aber gröber (dieselbe Schattenkarte ' +
+      'verteilt sich auf mehr Meter) und etwas mehr Last.');
+    this.reglerZeile(grafik, 'sichtweite', '👁 Sichtweite (Objekte/NPCs)', 90, 320, 5, meter);
+    this.auswahlZeile(grafik, 'floraDichte', '🌿 Flora-Dichte (Gras/Büsche/Blumen):', [
+      [0, 'Aus'], [0.25, '25 %'], [0.5, '50 %'], [0.75, '75 %'],
+      [1, '100 %'], [1.25, '125 %'], [1.5, '150 %'],
+    ]);
+    this.hinweis(grafik, 'Nur Anzeige-Streuung, die Map-Daten bleiben unverändert. Beim Ändern streut ' +
+      'die Welt kurz neu (kleiner Ruckler möglich).');
+    this.reglerZeile(grafik, 'partikelDichte', '✨ Partikel-Dichte', 0, 1.5, 0.05, prozent);
+    this.auswahlZeile(grafik, 'wasserQualitaet', '🌊 Wasser-Qualität:', [
+      ['aus', 'Aus (stehend)'], ['niedrig', 'Niedrig'], ['hoch', 'Hoch (Glitzern+Schaum)'],
+    ]);
+    this.reglerZeile(grafik, 'nebelDichte', '🌫 Nebel-Dichte', 0.4, 1.8, 0.05, prozent);
+    this.reglerZeile(grafik, 'fov', '🎥 Sichtfeld (FOV)', 50, 80, 1,
+      (v) => `${Math.round(v)}°`);
+
+    // ----- Audio -----
+    const audio = seite('audio');
+    this.reglerZeile(audio, 'master', '🔊 Master (gesamt)', 0, 1, 0.01, prozent);
+    this.reglerZeile(audio, 'musik', '🎵 Musik', 0, 1, 0.01, prozent);
+    this.reglerZeile(audio, 'effekte', '⚔ Effekte (Kampf/Schritte)', 0, 1, 0.01, prozent);
+    this.reglerZeile(audio, 'ambiente', '🌿 Ambiente (Wind/Vögel/Wellen)', 0, 1, 0.01, prozent);
+    this.reglerZeile(audio, 'ui', '🖱 UI (Klicks/Menüs)', 0, 1, 0.01, prozent);
+    this.schalterZeile(audio, 'stumm', '🔇 Ton: stumm', '🔊 Ton: an');
+    this.hinweis(audio, 'Alle Kanäle getrennt regelbar, Master liegt darüber. Sound gibt es nur im ' +
+      'Spiel, der Editor bleibt stumm.');
+
+    // ----- Steuerung -----
+    const steuerung = seite('steuerung');
+    this.reglerZeile(steuerung, 'maus', '🖱 Maus-Empfindlichkeit X', 0.4, 2, 0.05, prozent);
+    this.reglerZeile(steuerung, 'mausY', '🖱 Maus-Empfindlichkeit Y', 0.4, 2, 0.05, prozent);
+    this.schalterZeile(steuerung, 'mausYInvertiert',
+      '🔃 Maus Y invertiert: an', '🔃 Maus Y invertiert: aus');
+    this.reglerZeile(steuerung, 'laufTempo', '🚶 Lauf-Tempo', 0.6, 1.6, 0.05, prozent);
+    this.reglerZeile(steuerung, 'sprintTempo', '🏃 Sprint-Tempo (Shift)', 0.6, 1.6, 0.05, prozent);
+    this.reglerZeile(steuerung, 'kameraDistanz', '🎥 Kamera-Distanz (Standard)', 5, 16, 0.5,
+      (v) => `${v.toFixed(1).replace('.', ',')} m`);
+    this.reglerZeile(steuerung, 'kameraMax', '🎥 Kamera-Zoom maximal', 8, 30, 1, meter);
+    this.hinweis(steuerung, 'F7 gibt die Maus frei oder fängt sie wieder ein – praktisch, wenn du ' +
+      'zwischendurch etwas anderes am PC machen willst, ohne das Spiel zu pausieren. ' +
+      'Ein Klick ins Spielfenster fängt die Maus auch wieder.');
+    el('div', 'controls einstellungen-tasten', steuerung, `
+      <div class="controls-titel">Tastenübersicht</div>
+      <div class="controls-grid">
+        <span><kbd>W A S D</kbd> Laufen</span><span><kbd>Maus</kbd> Kamera (Klick fängt)</span>
+        <span><kbd>F7</kbd> Maus frei/fangen</span><span><kbd>Shift</kbd> Sprint · <kbd>Leertaste</kbd> Springen</span>
+        <span><kbd>Linksklick</kbd> Schwertschlag</span><span><kbd>E</kbd> Sprechen / Portal</span>
+        <span><kbd>Q</kbd> Heiltrank</span><span><kbd>M</kbd> Karte · <kbd>J</kbd> Questlog · <kbd>I</kbd> Inventar</span>
+        <span><kbd>ESC</kbd> Pause &amp; Einstellungen</span><span><kbd>Rad</kbd> Zoom · <kbd>N</kbd> Zeit · <kbd>L</kbd> Log</span>
+      </div>`);
+
+    // ----- HUD -----
+    const hudSeite = seite('hud');
+    this.schalterZeile(hudSeite, 'hudAn', '🧭 HUD gesamt: an', '🧭 HUD gesamt: aus');
+    this.reglerZeile(hudSeite, 'hudSkalierung', '🔎 HUD-Skalierung', 0.8, 1.3, 0.05, prozent);
+    this.schalterZeile(hudSeite, 'kompassAn', '🧭 Kompass: an', '🧭 Kompass: aus');
+    this.schalterZeile(hudSeite, 'questtrackerAn',
+      '📜 Questtracker: an', '📜 Questtracker: aus');
+    this.schalterZeile(hudSeite, 'minimapAn', '🗺 Minimap: an', '🗺 Minimap: aus');
+    this.auswahlZeile(hudSeite, 'perfDetail', '📊 PERF-Overlay (rechts unter der Minimap):', [
+      ['aus', 'Aus'], ['kompakt', 'Kompakt'], ['voll', 'Voll'],
+    ]);
+
+    // ----- Tuning / Performance -----
+    const tuning = seite('tuning');
+    this.auswahlZeile(tuning, 'perfDetail', '📊 PERF-Overlay:', [
+      ['aus', 'Aus'], ['kompakt', 'Kompakt'], ['voll', 'Voll'],
+    ]);
+    this.schalterZeile(tuning, 'drawCallsAn',
+      '🧮 Draw-Call-Anzeige: an', '🧮 Draw-Call-Anzeige: aus');
+    this.auswahlZeile(tuning, 'fpsLimit', '🎞 FPS-Limit:', [
+      [0, 'Aus'], [30, '30'], [60, '60'], [90, '90'], [120, '120'], [144, '144'],
+    ]);
+    this.hinweis(tuning, 'FPS-Limit deckelt die Bildrate im Spiel-Loop (spart Strom/Wärme). ' +
+      'VSync kann eine Webseite nicht selbst schalten – der Browser synchronisiert von sich aus ' +
+      'mit deinem Monitor; mehr Bilder als die Monitor-Herzrate zeigt er nicht an.');
+    const benchBtn = el('button', 'btn big einstellungen-benchmark', tuning,
+      '📊 Benchmark starten') as HTMLButtonElement;
+    benchBtn.title = 'Automatische Kamerafahrt durch 8 Messpunkte (ca. 40 Sekunden) mit deinen aktiven Einstellungen';
+    benchBtn.onclick = () => {
+      this.einstellungenOpen = false;
+      this.einstellungenBox.classList.add('hidden');
+      this.cb.onBenchmark();
+    };
+    this.hinweis(tuning, 'Der Benchmark misst mit deinen gerade aktiven Einstellungen und schreibt ' +
+      'sie in den Log – so kannst du Presets ehrlich vergleichen.');
+
+    // ----- Spiel -----
+    const spiel = seite('spiel');
+    el('div', 'admin-label', spiel, 'Sprache: Deutsch (fest)');
+    this.schalterZeile(spiel, 'schadenszahlenAn',
+      '💥 Schadenszahlen: an', '💥 Schadenszahlen: aus');
+    this.reglerZeile(spiel, 'tageslaenge', '🕐 Tageslänge', 5, 60, 1,
+      (v) => `${Math.round(v)} Min/Tag`);
+    this.auswahlZeile(spiel, 'wetterAuto', '🌦 Auto-Wetterwechsel:', [
+      [0, 'Aus'], [10, 'Selten (~10 Min)'], [5, 'Normal (~5 Min)'], [2, 'Oft (~2 Min)'],
+    ]);
+    this.hinweis(spiel, 'Auto-Wetter läuft nur bei Tageszeit-Automatik. Von Hand gewähltes Wetter ' +
+      'unten bleibt, bis der nächste Wechsel fällig ist.');
+    this.zeitReihe(spiel);
+    this.wetterReihe(spiel);
+    this.hinweis(spiel, 'Alle Einstellungen werden auf diesem Gerät gespeichert und wirken sofort – ' +
+      'kein Neustart nötig.');
+
+    this.einstellungenAnzeige();
   }
 
   private partikel(parent: HTMLElement, anzahl: number): void {
@@ -309,8 +721,14 @@ export class Hud {
   private build(): void {
     const r = this.root;
 
+    // Farbgrading-Overlay der Shader-Pakete (Vignette/Filmgrain/Glow,
+    // ehrlich CSS statt Post-Processing) + Schadenszahlen-Ebene.
+    this.gradingOverlay = el('div', 'grading-overlay stil-realistisch', r);
+    this.schadensBox = el('div', 'schadenszahlen', r);
+
     // Kompass oben Mitte
     const kompass = el('div', 'kompass', r);
+    this.kompassBox = kompass;
     const fenster = el('div', 'kompass-fenster', kompass);
     this.kompassBand = el('div', 'kompass-band', fenster);
     const richtungen = ['N', 'NO', 'O', 'SO', 'S', 'SW', 'W', 'NW'];
@@ -327,6 +745,7 @@ export class Hud {
 
     // HUD links oben: Stufe, Leben, Erfahrung, Gold
     const hud = el('div', 'hud', r);
+    this.hudBox = hud;
     const kopf = el('div', 'hud-kopf', hud);
     this.levelBadge = el('div', 'level-badge', kopf, '1');
     const bars = el('div', 'bars', kopf);
@@ -353,6 +772,7 @@ export class Hud {
 
     // Minimap rechts oben + Perf darunter
     const right = el('div', 'right-stack', r);
+    this.rightStack = right;
     this.minimap = document.createElement('canvas');
     this.minimap.width = 148; this.minimap.height = 148;
     this.minimap.className = 'minimap';
@@ -362,7 +782,7 @@ export class Hud {
     this.perfBox = el('div', 'perf', right, 'PERF …');
 
     this.promptBox = el('div', 'prompt hidden', r);
-    el('div', 'crosshair', r, '·');
+    this.crosshairBox = el('div', 'crosshair', r, '·');
 
     // Debug-Log
     this.logBox = el('div', 'log-panel hidden', r);
@@ -421,6 +841,9 @@ export class Hud {
     benchmarkMenu.title = 'Automatische Kamerafahrt durch 8 Messpunkte (ca. 40 Sekunden), ' +
       'danach detaillierter Log zum Kopieren';
     benchmarkMenu.onclick = () => this.cb.onBenchmark();
+    const einstellungenMenu = el('button', 'btn big', menuInhalt, '⚙ Einstellungen') as HTMLButtonElement;
+    einstellungenMenu.title = 'Grafik, Audio, Steuerung, HUD, Tuning und Spiel – alles sofort wirksam';
+    einstellungenMenu.onclick = () => this.showEinstellungen('menu');
     const editor = el('a', 'btn big link', menuInhalt, '🛠 Editor öffnen') as HTMLAnchorElement;
     editor.href = 'editor.html';
     this.menuLoginSlot = el('div', 'menu-login-slot', menuInhalt);
@@ -447,34 +870,14 @@ export class Hud {
     const questEsc = el('button', 'btn big', escInhalt, '📜 Questlog (J)') as HTMLButtonElement;
     questEsc.onclick = () => { this.showEsc(false); this.showQuestlog(true); };
 
-    const einstellungen = el('div', 'esc-optionen', escInhalt);
-    el('div', 'einstellungen-titel', einstellungen, '⚙ Einstellungen');
-    this.reglerZeile(einstellungen, 'musik', '🎵 Musik', 0, 1, 0.01);
-    this.reglerZeile(einstellungen, 'effekte', '🔔 Effekte & Umgebung', 0, 1, 0.01);
-    this.reglerZeile(einstellungen, 'maus', '🖱 Maus-Empfindlichkeit', 0.4, 2, 0.05);
-    const schalterReihe = el('div', 'option-row schalter-reihe', einstellungen);
-    this.schattenBtn = el('button', 'btn small option', schalterReihe, '🌤 Schatten: an') as HTMLButtonElement;
-    this.schattenBtn.onclick = () => {
-      this.einstellungen.schatten = !this.einstellungen.schatten;
-      this.reglerAnzeige();
-      this.einstellungenSpeichern();
-      this.toast(this.einstellungen.schatten ? '🌤 Schatten an' : '🌑 Schatten aus');
-    };
-    this.stummBtn = el('button', 'btn small option', schalterReihe, '🔊 Ton: an') as HTMLButtonElement;
-    this.stummBtn.onclick = () => {
-      this.einstellungen.stumm = !this.einstellungen.stumm;
-      this.reglerAnzeige();
-      this.einstellungenSpeichern();
-      this.toast(this.einstellungen.stumm ? '🔇 Ton stumm' : '🔊 Ton an');
-    };
-    el('div', 'einstellungen-hinweis', einstellungen,
-      'Einstellungen werden auf diesem Gerät gespeichert.');
-    this.zeitReihe(einstellungen);
-    this.wetterReihe(einstellungen);
-    this.reglerAnzeige();
+    const einstellungenEsc = el('button', 'btn big', escInhalt, '⚙ Einstellungen') as HTMLButtonElement;
+    einstellungenEsc.title = 'Grafik, Audio, Steuerung, HUD, Tuning und Spiel – alles sofort wirksam';
+    einstellungenEsc.onclick = () => { this.showEsc(false); this.showEinstellungen('esc'); };
 
     const toMenu = el('button', 'btn big', escInhalt, 'Hauptmenü') as HTMLButtonElement;
     toMenu.onclick = () => this.cb.onMainMenu();
+
+    this.buildEinstellungen(r);
 
     // Karte (M): Canvas + Reisepunkte-Liste
     this.gebieteBox = el('div', 'panel gebiete hidden', r);
@@ -642,7 +1045,8 @@ export class Hud {
   setQuest(title: string, text: string): void {
     this.questTitle.textContent = title ? `📜 ${title.replace(/^Quest:\s*/, '')}` : 'Quest';
     this.questText.textContent = text;
-    this.questBox.style.display = text ? '' : 'none';
+    this.questBox.style.display = text && this.einstellungen.hudAn
+      && this.einstellungen.questtrackerAn ? '' : 'none';
     const treffer = text.match(/\((\d+)\/(\d+)\)/);
     if (treffer) {
       this.questFortschritt.classList.remove('hidden');
@@ -1106,7 +1510,7 @@ export class Hud {
     const sys = bericht.system;
     this.benchSystem.textContent =
       `GPU: ${sys.gpu} · Fenster ${sys.fenster}, echte Pixel ${sys.zeichenflaeche} ` +
-      `(PixelRatio ${z1(sys.pixelRatio)}, volle Schärfe) · ` +
+      `(PixelRatio ${z1(sys.pixelRatio)}) · ` +
       `CPU-Kerne: ${sys.cpuKerne ?? 'unbekannt'} · ` +
       `RAM: ${sys.ramGB !== null ? `ca. ${sys.ramGB} GB` : 'nicht verfügbar'} · ` +
       `Version ${bericht.version} · ${bericht.datum}`;

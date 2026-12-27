@@ -368,3 +368,29 @@ input[type="range"] { accent-color: var(--accent); width: 100%; cursor: pointer;
 .catalog-item .ci-fav { flex: none; font-size: 16px; color: var(--faint); padding: 2px; }
 .catalog-item .ci-fav.on { color: #f2c14e; }
 .tabs button { flex: 1; padding: 7px 2px; font-size: 12.5px; white-space: nowrap; }
+
+/* ---------- Editor-Einstellungen (Overlay mit Tabs) ---------- */
+#settings-overlay {
+  position: absolute; inset: 0; z-index: 55; background: rgba(5,8,12,.66);
+  display: grid; place-items: center; backdrop-filter: blur(3px);
+}
+#settings-overlay[hidden] { display: none; }
+.settings-card {
+  position: relative; width: min(620px, 94vw); max-height: 88vh; overflow-y: auto;
+  background: var(--panel-solid); border: 1px solid var(--border);
+  border-radius: 16px; padding: 24px 28px;
+}
+.settings-card h2 { margin: 0 0 14px; font-size: 20px; }
+.settings-close { position: absolute; top: 14px; right: 14px; }
+.settings-tabs { margin-bottom: 14px; }
+.settings-page[hidden] { display: none; }
+.settings-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 18px;
+  padding: 8px 0; border-bottom: 1px solid var(--border-soft);
+  font-size: 14px; cursor: pointer;
+}
+.settings-row > span { flex: 1; }
+.settings-row select { min-width: 210px; }
+.settings-row input[type="range"] { width: 210px; flex: none; }
+.settings-row input[type="checkbox"] { width: 19px; height: 19px; accent-color: var(--accent); }
+.settings-card .hint { margin-top: 12px; }

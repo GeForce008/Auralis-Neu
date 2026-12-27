@@ -64,6 +64,12 @@ export class ChunkManager {
   objectCount = 0;
   mergedMeshCount = 0;
   floraCount = 0;
+  /** Sichtweite in Metern (Einstellungen, Standard VIEW_DISTANCE). */
+  viewDistance = VIEW_DISTANCE;
+  /** Flora-Anzeige-Dichte (Einstellungen, 1 = Standard). */
+  floraDichte = 1;
+  /** Schattenwurf nur bis hierher (folgt der Schattenreichweite). */
+  schattenWeite = 66;
   private extraMeshes: THREE.Mesh[] = [];
 
   constructor(loader: ResourceLoader) {
@@ -103,7 +109,7 @@ export class ChunkManager {
       gras: 'gras-bueschel', busch: 'busch', blumen: 'blumenwiese',
       farn: 'farn', schilf: 'schilf', pilze: 'pilze',
     };
-    const spots = floraSpots(map, terrain);
+    const spots = floraSpots(map, terrain, this.floraDichte);
     const floraJeZelle = new Map<string, typeof spots>();
     for (const spot of spots) {
       const key = zellKey(spot.x, spot.z);
@@ -277,12 +283,12 @@ export class ChunkManager {
       const dx = Math.max(Math.abs(playerPos.x - cell.center.x) - halb, 0);
       const dz = Math.max(Math.abs(playerPos.z - cell.center.z) - halb, 0);
       const d = Math.hypot(dx, dz); // 0 = Spieler steht in der Zelle
-      const vis = d <= VIEW_DISTANCE;
+      const vis = d <= this.viewDistance;
       if (vis !== cell.visible) {
         cell.visible = vis;
         for (const mesh of cell.meshes) mesh.visible = vis;
       }
-      const schatten = vis && d <= 66; // Schattenkamera ±46 m, Diagonale ~65 m
+      const schatten = vis && d <= this.schattenWeite; // Schattenkamera ±46 m, Diagonale ~65 m
       for (const mesh of cell.meshes) {
         const soll = schatten && mesh.userData.schatten === true;
         if (mesh.castShadow !== soll) mesh.castShadow = soll;

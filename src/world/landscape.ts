@@ -193,9 +193,13 @@ export interface FloraSpot {
  * in der Stadt, Schilf am Flussufer, nichts auf Wegen/im Wasser/in
  * Gebäuden (Objekt-Fußabdrücke werden ausgespart).
  */
-export function floraSpots(map: GameMap, terrain: Terrain): FloraSpot[] {
+/**
+ * @param dichteFaktor Anzeige-Dichte aus den Einstellungen (1 = wie in
+ * der Map vorgesehen). Ändert nur die Streuung, nie die Map-Daten.
+ */
+export function floraSpots(map: GameMap, terrain: Terrain, dichteFaktor = 1): FloraSpot[] {
   const flora = map.flora;
-  if (!flora || flora.density <= 0) return [];
+  if (!flora || flora.density <= 0 || dichteFaktor <= 0) return [];
   const rand = rng(flora.seed);
   const spots: FloraSpot[] = [];
   const half = map.size / 2 - 14;
@@ -252,7 +256,7 @@ export function floraSpots(map: GameMap, terrain: Terrain): FloraSpot[] {
       }
       if (riverDist < -0.4) continue; // im Wasser
       let chance = inCity ? 0.1 : inForest ? 0.9 : inHarbor ? 0.42 : 0.62;
-      chance *= flora.density;
+      chance *= flora.density * dichteFaktor;
       // Feuchte Senken / Waldnähe dichter (Noise-Fleckigkeit)
       chance *= 0.45 + hash2(Math.floor(x / 55), Math.floor(z / 55), flora.seed) * 1.1;
       // Ufer + Wegrand: dichter bewachsen, kaschiert die Kanten

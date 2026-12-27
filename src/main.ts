@@ -117,7 +117,7 @@ const effekte = new EffektSystem(scene);
 const loader = new ResourceLoader(renderer);
 const chunks = new ChunkManager(loader);
 scene.add(chunks.group);
-// Leben x4 (v0.9.0): Herden/Vögel/Fische/Falter/Wimpel/Meer/Boote als
+// Leben x4 (v0.9.1): Herden/Vögel/Fische/Falter/Wimpel/Meer/Boote als
 // InstancedMesh-Pools (engine/leben.ts), ersetzt die alte Einzel-Fauna.
 const leben = new LebenSystem(scene, (key) => loader.material(key));
 
@@ -194,30 +194,129 @@ let benchmarkAbbruch = false;
 let benchmarkPunktName: string | null = null;
 let benchmarkLetzterBericht: BenchmarkBericht | null = null;
 
-// Einstellungen (ESC-Menü, v0.7.0): Maus-Faktor + Schatten hier,
-// Ton über die Sound-Schnittstelle (Effekte = Master, Musik optional,
-// falls das Sound-System einen eigenen Musik-Regler bekommt).
-let mausFaktor = 1;
+// Einstellungen (Einstellungsmenü mit Tabs): alles sofort wirksam,
+// keine Auto-Qualität – Standard bleibt volle Schärfe.
+let mausFaktorX = 1;
+let mausFaktorY = 1;
+let mausYInvertiert = false;
+let laufFaktor = 1;
+let sprintFaktor = 1;
+let kameraMax = 18;
+let kameraStandard = 9.5;
+let camDist = 9.5;
+let fpsLimit = 0;
+let sichtweite = 205;
+let letzteSchattenSignatur = '';
+let floraNeuaufbauLaeuft = false;
+
+const SCHATTEN_GROESSEN: Record<Einstellungen['schattenQualitaet'], number> = {
+  aus: 0, niedrig: 512, mittel: 1024, hoch: 2048, ultra: 4096,
+};
+
+function pixelRatioWert(e: Einstellungen): number {
+  return e.pixelRatio > 0 ? e.pixelRatio : window.devicePixelRatio;
+}
+
 function einstellungenAnwenden(e: Einstellungen): void {
-  mausFaktor = e.maus;
-  const soundErweitert = sound as typeof sound & {
-    setMusikLautstaerke?: (wert: number) => void;
-    setEffektLautstaerke?: (wert: number) => void;
-  };
-  if (soundErweitert.setEffektLautstaerke) soundErweitert.setEffektLautstaerke(e.effekte);
-  else sound.setLautstaerke(e.effekte);
-  soundErweitert.setMusikLautstaerke?.(e.musik);
+  mausFaktorX = e.maus;
+  mausFaktorY = e.mausY;
+  mausYInvertiert = e.mausYInvertiert;
+  laufFaktor = e.laufTempo;
+  sprintFaktor = e.sprintTempo;
+  kameraMax = Math.max(e.kameraMax, e.kameraDistanz);
+  kameraStandard = e.kameraDistanz;
+  fpsLimit = e.fpsLimit;
+  sichtweite = e.sichtweite;
+  camDist = Math.min(camDist, kameraMax);
+
+  // Audio: Master + Musik/Effekte/Ambiente/UI getrennt.
+  sound.setLautstaerke(e.master);
+  sound.setMusikLautstaerke(e.musik);
+  sound.setEffektLautstaerke(e.effekte);
+  sound.setAmbienteLautstaerke(e.ambiente);
+  sound.setUiLautstaerke(e.ui);
   sound.setStumm(e.stumm);
-  if (renderer.shadowMap.enabled !== e.schatten) {
-    renderer.shadowMap.enabled = e.schatten;
-    sun.castShadow = e.schatten;
-    scene.traverse((o) => {
-      const mesh = o as THREE.Mesh;
-      const mat = mesh.material as THREE.Material | THREE.Material[] | undefined;
-      if (Array.isArray(mat)) mat.forEach((m) => { m.needsUpdate = true; });
-      else if (mat) mat.needsUpdate = true;
-    });
-    log.info(`Schatten ${e.schatten ? 'an' : 'aus'} (Einstellung)`);
+
+  // Grafik: PixelRatio/FOV live, Textur-/Stil-Paket, Wasser, Partikel.
+  const pr = pixelRatioWert(e);
+  if (Math.abs(renderer.getPixelRatio() - pr) > 0.001) {
+    renderer.setPixelRatio(pr);
+    renderer.setSize(window.innerWidth, window.innerHeight);
+  }
+  if (camera.fov !== e.fov) {
+    camera.fov = e.fov;
+    camera.updateProjectionMatrix();
+  }
+  loader.setTexturPaket(e.texturPaket);
+  loader.setStilPaket(e.stilPaket);
+  loader.setWasserQualitaet(e.wasserQualitaet);
+  effekte.setDichte(e.partikelDichte);
+  // Shader-Paket: Exposure + Farbgrading-Filter + Himmel-Glut.
+  // (Vignette/Filmgrain/Glow macht das CSS-Overlay im HUD.)
+  const stilWerte = {
+    realistisch: { exposure: 1.14, filter: '', glow: 1 },
+    kino: { exposure: 1.08, filter: 'saturate(0.92) contrast(1.14)', glow: 1.25 },
+    fantasy: { exposure: 1.22, filter: 'saturate(1.38) contrast(1.06)', glow: 1.6 },
+    duester: { exposure: 0.94, filter: 'saturate(0.62) brightness(0.92) contrast(1.08)', glow: 0.55 },
+  }[e.stilPaket];
+  renderer.toneMappingExposure = stilWerte.exposure;
+  renderer.domElement.style.filter = stilWerte.filter;
+  wetter.setHimmelGlow(stilWerte.glow);
+
+  // Schatten: an/aus, Karten-Größe, Reichweite, weiche Kanten – live.
+  const schattenSignatur = `${e.schattenQualitaet}|${e.schattenWeich}`;
+  if (schattenSignatur !== letzteSchattenSignatur) {
+    const erste = letzteSchattenSignatur === '';
+    letzteSchattenSignatur = schattenSignatur;
+    const groesse = SCHATTEN_GROESSEN[e.schattenQualitaet];
+    renderer.shadowMap.enabled = groesse > 0;
+    sun.castShadow = groesse > 0;
+    if (groesse > 0 && sun.shadow.mapSize.x !== groesse) {
+      sun.shadow.mapSize.set(groesse, groesse);
+      if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
+    }
+    sun.shadow.radius = e.schattenWeich ? 7 : 4;
+    if (!erste) {
+      scene.traverse((o) => {
+        const mesh = o as THREE.Mesh;
+        const mat = mesh.material as THREE.Material | THREE.Material[] | undefined;
+        if (Array.isArray(mat)) mat.forEach((m) => { m.needsUpdate = true; });
+        else if (mat) mat.needsUpdate = true;
+      });
+      log.info(`Schatten: ${e.schattenQualitaet}${e.schattenWeich ? ', weiche Kanten' : ''} (Einstellung)`);
+    }
+  }
+  const rw = e.schattenReichweite;
+  const sc = sun.shadow.camera;
+  if (sc.right !== rw) {
+    sc.left = -rw; sc.right = rw; sc.top = rw; sc.bottom = -rw;
+    sc.far = Math.max(190, rw * 3.2);
+    sc.updateProjectionMatrix();
+  }
+  chunks.schattenWeite = rw * 1.43;
+
+  // Sichtweite + Nebel + Zeit/Wetter.
+  chunks.viewDistance = e.sichtweite;
+  if (ready) chunks.updateVisibility(player.pos);
+  wetter.setNebelDichte(e.nebelDichte);
+  wetter.setTageslaenge(e.tageslaenge);
+  wetter.setWetterAuto(e.wetterAuto);
+
+  // Flora-Dichte: Anzeige-Streuung neu aufbauen (Map-Daten unverändert).
+  if (Math.abs(chunks.floraDichte - e.floraDichte) > 0.001) {
+    chunks.floraDichte = e.floraDichte;
+    if (ready && map && terrain && !floraNeuaufbauLaeuft) {
+      floraNeuaufbauLaeuft = true;
+      const m = map, t = terrain;
+      window.setTimeout(() => {
+        floraNeuaufbauLaeuft = false;
+        if (map !== m || !terrain) return;
+        chunks.build(m, t);
+        chunks.updateVisibility(player.pos);
+        log.info(`Flora neu gestreut: Dichte ${Math.round(e.floraDichte * 100)} %, ${chunks.floraCount} Büschel`);
+        hud.toast(`🌿 Flora-Dichte ${Math.round(e.floraDichte * 100)} % (${chunks.floraCount} Büschel)`);
+      }, 40);
+    }
   }
 }
 
@@ -240,6 +339,11 @@ const hud = new Hud(document.getElementById('ui')!, {
 hud.setGebiete(GEBIETE, null);
 hud.setWetterState(wetter.automatik, wetter.wetter);
 einstellungenAnwenden(hud.einstellungen);
+wetter.onWetterWechsel = (art) => {
+  hud.setWetterState(wetter.automatik, wetter.wetter);
+  hud.toast(`🌦 Wetter wechselt: ${WETTER_LABEL[art]}`);
+  log.info(`Auto-Wetterwechsel: ${art}`);
+};
 
 const WETTER_LABEL: Record<WetterArt, string> = {
   klar: '☀ Klar', bewoelkt: '☁ Bewölkt', regen: '🌧 Regen', nebel: '🌫 Nebel',
@@ -466,7 +570,7 @@ function npcStyle(def: MapNpc): FigureStyle {
   if (def.kind === 'wache') return { ...base, shirt: 0x5a6470, pants: 0x3a4048, cloak: 0x2e4a7a, weapon: true, hood: false };
   if (def.name.includes('Schmied')) return { ...base, shirt: 0x6e4a33, pants: 0x453729, cloak: 0x3d332a, hair: 0x1f1a16 };
   if (def.name.includes('Wirtin')) return { ...base, shirt: 0x8e3b3b, pants: 0x5c4038, cloak: 0xa6533a, hair: 0x7a4a26 };
-  // v0.9.0: Hafen-/Arbeitskleidung nach Rolle
+  // v0.9.1: Hafen-/Arbeitskleidung nach Rolle
   if (def.name.includes('Kapitän')) return { ...base, shirt: 0x2e4a7a, pants: 0x2b3442, cloak: 0x8e2f35, hair: 0x8a8a8a };
   if (def.name.includes('Hafenarbeiter') || def.name.includes('Träger'))
     return { ...base, shirt: 0x9c7c4c, pants: 0x5c4a33, cloak: 0x6e5a44, hair: 0x2b2118 };
@@ -702,7 +806,7 @@ async function loadMap(id: string, arrivalPortalId?: string): Promise<void> {
       mapLights.push(light);
     }
   }
-  camDist = dark ? 6.5 : 9.5;
+  camDist = dark ? Math.min(6.5, kameraStandard) : kameraStandard;
   lastTravelAt = performance.now();
 
   // Spieler platzieren: exakt am Zielportal (2,6 m davor) oder am Spawn
@@ -1030,6 +1134,13 @@ function attack(): void {
     const dmg = Math.round(14 + Math.random() * 8 + player.level * 2);
     getroffen = true;
     n.hp -= dmg;
+    // Kleine Schadenszahl über dem Gegner (Einstellung Spiel-Tab).
+    const proj = n.pos.clone().add(new THREE.Vector3(0, 2.1, 0)).project(camera);
+    if (proj.z < 1) {
+      hud.schadenszahl(`−${dmg}`,
+        (proj.x * 0.5 + 0.5) * window.innerWidth,
+        (-proj.y * 0.5 + 0.5) * window.innerHeight);
+    }
     n.hpBar.set(Math.max(0, n.hp / n.maxHp));
     // Rückstoß
     if (d > 0.01) { n.pos.x += (dx / d) * 0.55; n.pos.z += (dz / d) * 0.55; }
@@ -1097,7 +1208,7 @@ function usePotion(): void {
 const keys = new Set<string>();
 let camYaw = Math.PI;
 let camPitch = 0.38;
-let camDist = 9.5;
+// camDist steht oben bei den Einstellungen (wird dort schon gebraucht).
 let dragging = false;
 let dragMoved = 0;
 let downTime = 0;
@@ -1105,7 +1216,8 @@ let lastMouse = { x: 0, y: 0 };
 let mausGefangen = false;
 
 function mausFangen(): void {
-  if (!started || paused || hud.dialogOpen || hud.inventoryOpen || hud.gebieteOpen || hud.questlogOpen) return;
+  if (!started || paused || hud.dialogOpen || hud.inventoryOpen || hud.gebieteOpen
+    || hud.questlogOpen || hud.einstellungenOpen) return;
   if (document.pointerLockElement === renderer.domElement) return;
   try {
     const p = renderer.domElement.requestPointerLock() as unknown as Promise<void> | undefined;
@@ -1124,6 +1236,11 @@ document.addEventListener('pointerlockchange', () => {
 });
 
 window.addEventListener('keydown', (ev) => {
+  if (hud.einstellungenOpen && ev.code === 'Escape') {
+    ev.preventDefault();
+    hud.hideEinstellungen();
+    return;
+  }
   if ((ev.target as HTMLElement | null)?.closest('input, textarea, select')) return;
   if (benchmarkLaeuft) {
     if (ev.code === 'Escape') benchmarkAbbrechen();
@@ -1210,10 +1327,12 @@ renderer.domElement.addEventListener('pointerdown', (ev) => {
   }
 });
 window.addEventListener('pointermove', (ev) => {
+  const yRichtung = mausYInvertiert ? -1 : 1;
   if (mausGefangen) {
     if (started && !paused) {
-      camYaw -= ev.movementX * 0.0026 * mausFaktor;
-      camPitch = THREE.MathUtils.clamp(camPitch + ev.movementY * 0.0022 * mausFaktor, -0.08, 1.3);
+      camYaw -= ev.movementX * 0.0026 * mausFaktorX;
+      camPitch = THREE.MathUtils.clamp(
+        camPitch + ev.movementY * 0.0022 * mausFaktorY * yRichtung, -0.08, 1.3);
     }
     return;
   }
@@ -1222,8 +1341,9 @@ window.addEventListener('pointermove', (ev) => {
   lastMouse = { x: ev.clientX, y: ev.clientY };
   dragMoved += Math.abs(dx) + Math.abs(dy);
   if (started && !paused) {
-    camYaw -= dx * 0.0052 * mausFaktor;
-    camPitch = THREE.MathUtils.clamp(camPitch + dy * 0.0042 * mausFaktor, -0.08, 1.3);
+    camYaw -= dx * 0.0052 * mausFaktorX;
+    camPitch = THREE.MathUtils.clamp(
+      camPitch + dy * 0.0042 * mausFaktorY * yRichtung, -0.08, 1.3);
   }
 });
 window.addEventListener('pointerup', (ev) => {
@@ -1233,14 +1353,15 @@ window.addEventListener('pointerup', (ev) => {
     && (ev.target === renderer.domElement || mausGefangen)) attack();
 });
 window.addEventListener('wheel', (ev) => {
-  if (!started) return;
-  camDist = THREE.MathUtils.clamp(camDist + Math.sign(ev.deltaY) * 1.1, 4, 18);
+  if (!started || hud.einstellungenOpen) return;
+  camDist = THREE.MathUtils.clamp(camDist + Math.sign(ev.deltaY) * 1.1, 4, kameraMax);
 }, { passive: true });
 window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
+  // Gewählte PixelRatio bleibt (0 = volle Schärfe des Geräts).
+  renderer.setPixelRatio(pixelRatioWert(hud.einstellungen));
   renderer.setSize(window.innerWidth, window.innerHeight);
-  renderer.setPixelRatio(window.devicePixelRatio);
 });
 
 function adminInfo(): string {
@@ -1284,7 +1405,7 @@ function logicStep(dt: number): void {
   }
 
   const sprint = keys.has('ShiftLeft') || keys.has('ShiftRight');
-  const speed = player.fly ? 15 : sprint ? 8.6 : 5.2;
+  const speed = player.fly ? 15 : sprint ? 8.6 * sprintFaktor : 5.2 * laufFaktor;
   if (wish.lengthSq() > 0) {
     wish.normalize();
     player.pos.addScaledVector(wish, speed * dt);
@@ -1456,7 +1577,7 @@ function logicStep(dt: number): void {
   }
 }
 
-// ---------- Ambient-Leben (v0.9.0, engine/leben.ts) ----------
+// ---------- Ambient-Leben (v0.9.1, engine/leben.ts) ----------
 // Herden, Vogelschwärme/Möwen, Fische, Falter/Libellen, Wimpel im Wind,
 // Salzbucht-Meer, schaukelnde Boote, Leuchtturm-Strahl: InstancedMesh-
 // Pools mit Distanz-Gating statt Einzelwesen (Draw-Call-Budget).
@@ -1490,9 +1611,13 @@ let fpsEma = 60;
 let uiTimer = 0;
 let visTimer = 0;
 
-function frame(now: number, prev: number): void {
-  requestAnimationFrame((t) => frame(t, now));
-  const rohDtMs = now - prev;
+let letzterFrame = 0;
+function frame(now: number): void {
+  requestAnimationFrame(frame);
+  // FPS-Limit (Einstellungen): Frames überspringen, Zeit läuft weiter.
+  if (fpsLimit > 0 && letzterFrame > 0 && now - letzterFrame < 1000 / fpsLimit - 1) return;
+  const rohDtMs = letzterFrame > 0 ? now - letzterFrame : 16.7;
+  letzterFrame = now;
   const dt = Math.min(0.1, rohDtMs / 1000 || 0.016);
   if (dt > 0) fpsEma = fpsEma * 0.94 + (1 / dt) * 0.06;
 
@@ -1523,13 +1648,17 @@ function frame(now: number, prev: number): void {
   if (visTimer <= 0) {
     visTimer = 0.3;
     chunks.updateVisibility(player.pos);
-    // NPCs/Portale nur in der Nähe rendern (Draw Calls!)
-    // 42 m Sichtweite (v0.9.0: viel mehr NPCs, Draw-Call-Budget <150)
+    // NPCs/Portale nur in der Nähe rendern (Draw Calls!). Basis 42 m
+    // (v0.9.1), skaliert mit der Sichtweite-Einstellung (205 m = 1×).
+    const sichtFaktor = sichtweite / 205;
     npcDistanzGating(npcs.map((n) => ({
       group: n.group, pos: n.pos, alive: n.alive, hpSichtbar: n.hp < n.maxHp,
-    })), player.pos, { sichtWeite: 42, schildWeite: 24 });
+    })), player.pos, {
+      sichtWeite: Math.min(80, Math.max(24, 42 * sichtFaktor)),
+      schildWeite: Math.min(40, Math.max(16, 24 * sichtFaktor)),
+    });
     for (const pv of portalVisuals) {
-      pv.group.visible = pv.group.position.distanceTo(player.pos) < 125;
+      pv.group.visible = pv.group.position.distanceTo(player.pos) < 125 * sichtFaktor;
     }
   }
   loader.timeUniform.value = t;
@@ -1578,11 +1707,18 @@ function frame(now: number, prev: number): void {
     uiTimer = 0.15;
     const cs = chunks.stats();
     const rs = loader.stats();
-    hud.setPerf(
-      `<b>${lastPerf.fps} FPS</b> · ${lastPerf.drawCalls} Draw Calls<br>` +
-      `${(lastPerf.triangles / 1000).toFixed(0)}k Dreiecke · Zellen ${cs.activeCells}/${cs.cells}<br>` +
-      `Texturen ${rs.textures} · VRAM ≈ ${rs.vramEstimateMB} MB<br>` +
-      `Objekte ${cs.objects} → ${cs.mergedMeshes} Meshes`);
+    const perfE = hud.einstellungen;
+    if (perfE.perfDetail === 'kompakt') {
+      hud.setPerf(`<b>${lastPerf.fps} FPS</b>` +
+        (perfE.drawCallsAn ? ` · ${lastPerf.drawCalls} Draw Calls` : ''));
+    } else if (perfE.perfDetail === 'voll') {
+      hud.setPerf(
+        `<b>${lastPerf.fps} FPS</b>` +
+        (perfE.drawCallsAn ? ` · ${lastPerf.drawCalls} Draw Calls` : '') + '<br>' +
+        `${(lastPerf.triangles / 1000).toFixed(0)}k Dreiecke · Zellen ${cs.activeCells}/${cs.cells}<br>` +
+        `Texturen ${rs.textures} (${rs.texturPaket}) · VRAM ≈ ${rs.vramEstimateMB} MB<br>` +
+        `Objekte ${cs.objects} → ${cs.mergedMeshes} Meshes`);
+    }
     hud.setCoords(player.pos.x, player.pos.y, player.pos.z,
       map.id === 'keller' ? map.name : gebietName(aktuelleRegion()));
     hud.setKompass(THREE.MathUtils.radToDeg(Math.atan2(Math.sin(camYaw), -Math.cos(camYaw))));
@@ -1640,7 +1776,7 @@ window.addEventListener('error', (ev) => showFatal(ev.error ?? ev.message));
 window.addEventListener('unhandledrejection', (ev) => showFatal(ev.reason));
 
 
-// ---------- Benchmark (Hauptmenü, v0.9.0) ----------
+// ---------- Benchmark (Hauptmenü, v0.9.1) ----------
 // Automatische Kamerafahrt: Teleport zu 8 Messpunkten, je Punkt
 // Aufwärmen + Messung mit langsamem Kamera-Schwenk. Greift nicht ins
 // Spielgeschehen ein: gestartet=false (keine Gegner-Aggro, keine
@@ -1790,7 +1926,7 @@ async function benchmarkStarten(): Promise<void> {
       player.vy = 0;
       player.fly = false;
       camPitch = punkt.pitch;
-      camDist = 9.5;
+      camDist = kameraStandard;
       chunks.updateVisibility(player.pos);
       // Aufwärmen: Chunks einblenden, Texturen/Schatten bereit, Schwenk beginnt.
       benchSampler = { phase: 'aufwaermen', frameMs: [], drawCalls: [], dreiecke: [] };
@@ -1879,16 +2015,27 @@ async function benchmarkStarten(): Promise<void> {
     dauerS: (performance.now() - laufStart) / 1000,
     system: benchmarkSysteminfo(renderer.getContext(), renderer.domElement,
       renderer.getPixelRatio()),
-    einstellungen: `Schatten ${hud.einstellungen.schatten ? 'an' : 'aus'}, ` +
-      `Kantenglättung an, PixelRatio ${renderer.getPixelRatio().toFixed(2)} (volle Schärfe), ` +
-      `Schattenkarte ${sun.shadow.mapSize.x}×${sun.shadow.mapSize.y}, ` +
-      `Ton ${hud.einstellungen.stumm ? 'stumm' : 'an'} (Benchmark ohne eigenen Sound)` +
-      (fehler ? ` · FEHLER im Lauf: ${fehler}` : ''),
+    einstellungen: (() => {
+      const e = hud.einstellungen;
+      return `PixelRatio ${renderer.getPixelRatio().toFixed(2)}` +
+        `${e.pixelRatio === 0 ? ' (volle Schärfe)' : ' (manuell)'}, ` +
+        `Texturpaket ${e.texturPaket}, Shader-Paket ${e.stilPaket}, ` +
+        `Schatten ${e.schattenQualitaet}${e.schattenWeich ? ' weich' : ''} ` +
+        `(${sun.shadow.mapSize.x}×${sun.shadow.mapSize.y}, Reichweite ${e.schattenReichweite} m), ` +
+        `Sichtweite ${e.sichtweite} m, Flora ${Math.round(e.floraDichte * 100)} %, ` +
+        `Partikel ${Math.round(e.partikelDichte * 100)} %, Wasser ${e.wasserQualitaet}, ` +
+        `Nebel ${Math.round(e.nebelDichte * 100)} %, FOV ${e.fov}°, ` +
+        `FPS-Limit ${e.fpsLimit > 0 ? e.fpsLimit : 'aus'}, Kantenglättung an, ` +
+        `Ton ${e.stumm ? 'stumm' : 'an'} (Benchmark ohne eigenen Sound)` +
+        (fehler ? ` · FEHLER im Lauf: ${fehler}` : '');
+    })(),
     ergebnisse,
   };
   const bericht: BenchmarkBericht = { ...ohneLog, log: benchmarkLogErstellen(ohneLog) };
   benchmarkLetzterBericht = bericht;
   hud.showMenu(!vorher.started);
+  // Aus ESC/Einstellungen gestartet: Pause-Menü liegt wieder darunter.
+  hud.showEsc(vorher.started && vorher.paused);
   hud.showBenchmarkResult(bericht);
   hud.toast(bericht.abgebrochen
     ? '📊 Benchmark abgebrochen – Teilergebnis mit Log ist da.'
@@ -1920,6 +2067,8 @@ interface AuralisHooks {
   benchmarkState: () => { laeuft: boolean; punkt: string | null; ergebnisse: number };
   benchmarkLog: () => string | null;
   startBenchmark: () => Promise<void>;
+  einstellungen: () => Einstellungen;
+  einstellungenOffen: () => boolean;
 }
 const hooks: AuralisHooks = {
   get ready() { return ready; },
@@ -1964,13 +2113,15 @@ const hooks: AuralisHooks = {
   }),
   benchmarkLog: () => benchmarkLetzterBericht?.log ?? null,
   startBenchmark: () => benchmarkStarten(),
+  einstellungen: () => ({ ...hud.einstellungen }),
+  einstellungenOffen: () => hud.einstellungenOpen,
 };
 (window as unknown as { __auralis: AuralisHooks }).__auralis = hooks;
 
 // ---------- Boot ----------
 async function boot(): Promise<void> {
   const cat = catalogStats();
-  log.info(`Auralis Neu v0.9.0 startet · Katalog: ${cat.types} Typen · Eine Welt (1792 m): ${GEBIETE.map((g) => g.name).join(', ')}`);
+  log.info(`Auralis Neu v0.9.1 startet · Katalog: ${cat.types} Typen · Eine Welt (1792 m): ${GEBIETE.map((g) => g.name).join(', ')}`);
   // Editor-Testmap: ?testmap=1 liest den Entwurf aus localStorage (Editor-Knopf „Im Spiel testen“)
   const bootParams = new URLSearchParams(window.location.search);
   let startMap = WELT_ID;
@@ -2038,4 +2189,4 @@ async function boot(): Promise<void> {
   log.info('Bereit. Hauptmenü sichtbar – „Spielen“ startet.');
 }
 boot().catch(showFatal);
-requestAnimationFrame((t) => frame(t, t));
+requestAnimationFrame(frame);

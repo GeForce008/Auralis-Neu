@@ -26,6 +26,47 @@ import { loginBox } from '../ui/login';
 import { GEBIETE as REGISTRY_GEBIETE, MAP_IDS, WELT_ID } from '../maps/registry';
 
 const DRAFT_PREFIX = 'auralis-neu-editor-entwurf:';
+const EDITOR_EINSTELLUNGEN_KEY = 'auralis-neu-editor-einstellungen-v1';
+
+/** Editor-Einstellungen (eigenes Menü, localStorage, sofort wirksam). */
+interface EditorEinstellungen {
+  pixelRatio: number; // 0 = volle Schärfe (Gerät)
+  schatten: boolean;
+  schattenQualitaet: number; // Schattenkarten-Größe
+  schattenWeich: boolean;
+  sichtFaktor: number; // Nebel-/Sichtweite-Faktor
+  stil: 'realistisch' | 'kino' | 'fantasy' | 'duester';
+  kameraTempo: number;
+  mausTempo: number;
+}
+const EDITOR_STANDARD: EditorEinstellungen = {
+  pixelRatio: 0, schatten: true, schattenQualitaet: 2048, schattenWeich: false,
+  sichtFaktor: 1, stil: 'realistisch', kameraTempo: 1, mausTempo: 1,
+};
+function editorEinstellungenLaden(): EditorEinstellungen {
+  try {
+    const raw = localStorage.getItem(EDITOR_EINSTELLUNGEN_KEY);
+    if (!raw) return { ...EDITOR_STANDARD };
+    const p = JSON.parse(raw) as Partial<EditorEinstellungen>;
+    const zahl = (v: unknown, standard: number, min: number, max: number): number =>
+      typeof v === 'number' && Number.isFinite(v)
+        ? Math.min(max, Math.max(min, v)) : standard;
+    return {
+      pixelRatio: zahl(p.pixelRatio, 0, 0, 3),
+      schatten: typeof p.schatten === 'boolean' ? p.schatten : true,
+      schattenQualitaet: [512, 1024, 2048, 4096].includes(p.schattenQualitaet ?? 0)
+        ? p.schattenQualitaet! : 2048,
+      schattenWeich: p.schattenWeich === true,
+      sichtFaktor: zahl(p.sichtFaktor, 1, 0.4, 2.5),
+      stil: ['realistisch', 'kino', 'fantasy', 'duester'].includes(p.stil ?? '')
+        ? p.stil! : 'realistisch',
+      kameraTempo: zahl(p.kameraTempo, 1, 0.4, 2.5),
+      mausTempo: zahl(p.mausTempo, 1, 0.4, 2.5),
+    };
+  } catch {
+    return { ...EDITOR_STANDARD };
+  }
+}
 const LAST_MAP_KEY = 'auralis-neu-editor-letzte-map';
 const TESTMAP_KEY = 'auralis-neu-testmap';
 const CLIPBOARD_KEY = 'auralis-neu-editor-zwischenablage';
@@ -244,6 +285,7 @@ export class Editor implements EditorHost {
   private camPhi = 0.95;
   private flyAnim: { t: number; fromT: THREE.Vector3; toT: THREE.Vector3; fromR: number; toR: number } | null = null;
   private keys = new Set<string>();
+  private einstellungen = editorEinstellungenLaden();
   private lastPointerNdc: THREE.Vector2 | null = null;
   private mouseGround: THREE.Vector3 | null = null;
   private fps = 0;
@@ -274,6 +316,7 @@ export class Editor implements EditorHost {
     this.measureCatalog();
     this.panels = new Panels(this);
     this.bindInput();
+    this.setupEinstellungen();
     this.scene.add(this.entityGroup, this.lineGroup, this.selectionVisualGroup, this.ghostRing, this.sculptRing);
 
     // Start-Map: Entwurf wiederherstellen (Regel gegen Datenverlust),
@@ -370,9 +413,11 @@ export class Editor implements EditorHost {
     const container = document.getElementById('viewport');
     if (!container) throw new Error('#viewport fehlt');
     this.renderer = new THREE.WebGLRenderer({ antialias: true });
-    this.renderer.setPixelRatio(window.devicePixelRatio); // volle Schärfe
+    // Standard: volle Schärfe; Absenkung nur per Editor-Einstellung.
+    this.renderer.setPixelRatio(this.einstellungen.pixelRatio > 0
+      ? this.einstellungen.pixelRatio : window.devicePixelRatio);
     this.renderer.setSize(window.innerWidth, window.innerHeight);
-    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.enabled = this.einstellungen.schatten;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.05;
@@ -404,8 +449,10 @@ export class Editor implements EditorHost {
     this.hemi = new THREE.HemisphereLight(0xcfe4ff, 0x5c6650, 0.85);
     this.scene.add(this.hemi);
     this.sun = new THREE.DirectionalLight(0xfff1d6, 2.4);
-    this.sun.castShadow = true;
-    this.sun.shadow.mapSize.set(2048, 2048);
+    this.sun.castShadow = this.einstellungen.schatten;
+    this.sun.shadow.mapSize.set(
+      this.einstellungen.schattenQualitaet, this.einstellungen.schattenQualitaet);
+    this.sun.shadow.radius = this.einstellungen.schattenWeich ? 7 : 4;
     const sc = this.sun.shadow.camera;
     sc.left = -95; sc.right = 95; sc.top = 95; sc.bottom = -95; sc.near = 10; sc.far = 420;
     this.sun.shadow.bias = -0.0006;
@@ -415,7 +462,229 @@ export class Editor implements EditorHost {
     window.addEventListener('resize', () => {
       this.camera.aspect = window.innerWidth / window.innerHeight;
       this.camera.updateProjectionMatrix();
+      this.renderer.setPixelRatio(this.einstellungen.pixelRatio > 0
+        ? this.einstellungen.pixelRatio : window.devicePixelRatio);
       this.renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+    this.stilAnwenden();
+  }
+
+  /** Stil-Paket im Editor: Exposure + Farbgrading-Filter wie im Spiel. */
+  private stilAnwenden(): void {
+    const werte = {
+      realistisch: { exposure: 1.05, filter: '' },
+      kino: { exposure: 1.0, filter: 'saturate(0.92) contrast(1.14)' },
+      fantasy: { exposure: 1.13, filter: 'saturate(1.38) contrast(1.06)' },
+      duester: { exposure: 0.88, filter: 'saturate(0.62) brightness(0.92) contrast(1.08)' },
+    }[this.einstellungen.stil];
+    this.renderer.toneMappingExposure = werte.exposure;
+    this.renderer.domElement.style.filter = werte.filter;
+  }
+
+  /** Editor-Einstellungen speichern + sofort anwenden. */
+  private einstellungenAnwenden(): void {
+    const e = this.einstellungen;
+    try {
+      localStorage.setItem(EDITOR_EINSTELLUNGEN_KEY, JSON.stringify(e));
+    } catch { /* Speicher blockiert: gilt nur für diese Sitzung */ }
+    this.renderer.setPixelRatio(e.pixelRatio > 0 ? e.pixelRatio : window.devicePixelRatio);
+    this.renderer.setSize(window.innerWidth, window.innerHeight);
+    const schattenGeaendert = this.renderer.shadowMap.enabled !== e.schatten
+      || this.sun.shadow.mapSize.x !== e.schattenQualitaet;
+    this.renderer.shadowMap.enabled = e.schatten;
+    this.sun.castShadow = e.schatten;
+    if (this.sun.shadow.mapSize.x !== e.schattenQualitaet) {
+      this.sun.shadow.mapSize.set(e.schattenQualitaet, e.schattenQualitaet);
+      if (this.sun.shadow.map) { this.sun.shadow.map.dispose(); this.sun.shadow.map = null; }
+    }
+    this.sun.shadow.radius = e.schattenWeich ? 7 : 4;
+    if (schattenGeaendert) {
+      this.scene.traverse((o) => {
+        const mesh = o as THREE.Mesh;
+        const mat = mesh.material as THREE.Material | THREE.Material[] | undefined;
+        if (Array.isArray(mat)) mat.forEach((m) => { m.needsUpdate = true; });
+        else if (mat) mat.needsUpdate = true;
+      });
+    }
+    const fog = this.scene.fog as THREE.Fog | null;
+    if (fog) {
+      fog.near = this.map.size * 1.1 * e.sichtFaktor;
+      fog.far = this.map.size * 3.4 * e.sichtFaktor;
+    }
+    this.stilAnwenden();
+    const toggle = document.getElementById('toggle-shadow') as HTMLInputElement | null;
+    if (toggle) toggle.checked = e.schatten;
+  }
+
+  /**
+   * Einstellungsmenü des Editors (Knopf oben rechts, Tabs Grafik /
+   * Audio / Steuerung / Anzeige). Audio ist nur Anzeige: Der Editor
+   * bleibt stumm, Sound-Einstellungen gelten im Spiel.
+   */
+  private setupEinstellungen(): void {
+    const topbar = document.getElementById('topbar');
+    const hilfe = document.getElementById('btn-help');
+    if (!topbar || !hilfe) return;
+    const knopf = document.createElement('button');
+    knopf.id = 'btn-settings';
+    knopf.className = 'btn btn-icon';
+    knopf.textContent = '⚙';
+    knopf.title = 'Einstellungen (Grafik, Steuerung, Anzeige)';
+    topbar.insertBefore(knopf, hilfe);
+
+    const overlay = document.createElement('div');
+    overlay.id = 'settings-overlay';
+    overlay.hidden = true;
+    overlay.innerHTML = `
+      <div class="settings-card">
+        <button class="btn btn-icon settings-close" title="Schließen">✕</button>
+        <h2>⚙ Editor-Einstellungen</h2>
+        <nav class="tabs settings-tabs">
+          <button data-tab="grafik" class="active">🖥 Grafik</button>
+          <button data-tab="audio">🔊 Audio</button>
+          <button data-tab="steuerung">🖱 Steuerung</button>
+          <button data-tab="anzeige">🧭 Anzeige</button>
+        </nav>
+        <div class="settings-page" data-page="grafik">
+          <label class="settings-row"><span>Auflösung / PixelRatio</span>
+            <select id="set-pixel">
+              <option value="0">Volle Schärfe (Gerät)</option>
+              <option value="2">2,0</option><option value="1.5">1,5</option>
+              <option value="1.25">1,25</option><option value="1">1,0</option>
+              <option value="0.75">0,75</option><option value="0.5">0,5</option>
+            </select></label>
+          <label class="settings-row"><span>Schatten</span>
+            <input type="checkbox" id="set-shadow" /></label>
+          <label class="settings-row"><span>Schattenqualität</span>
+            <select id="set-shadow-quality">
+              <option value="512">Niedrig 512</option>
+              <option value="1024">Mittel 1024</option>
+              <option value="2048">Hoch 2048</option>
+              <option value="4096">Ultra 4096</option>
+            </select></label>
+          <label class="settings-row"><span>Weiche Schattenkanten</span>
+            <input type="checkbox" id="set-shadow-soft" /></label>
+          <label class="settings-row"><span>Sichtweite / Nebel <b id="set-sicht-wert"></b></span>
+            <input type="range" id="set-sicht" min="0.4" max="2.5" step="0.05" /></label>
+          <label class="settings-row"><span>Shader-Paket / Stil</span>
+            <select id="set-stil">
+              <option value="realistisch">Standard</option>
+              <option value="kino">🎬 Kino</option>
+              <option value="fantasy">✨ Fantasy</option>
+              <option value="duester">🌑 Düster</option>
+            </select></label>
+          <p class="hint">Texturpakete (Standard/Hoch/Realismus/Leistung) stellt das Spiel in
+          seinen Einstellungen ein; der Editor zeigt immer die 1024-Texturen in voller Schärfe,
+          solange du die PixelRatio hier nicht selbst senkst. Keine Auto-Qualität.</p>
+        </div>
+        <div class="settings-page" data-page="audio" hidden>
+          <p class="hint">Der Editor ist bewusst <b>stumm</b> – Musik, Effekte, Ambiente und
+          UI-Lautstärke stellst du im Spiel unter <b>⚙ Einstellungen → Audio</b> ein.
+          Dort gibt es getrennte Regler für Master, Musik, Effekte, Ambiente und UI.</p>
+        </div>
+        <div class="settings-page" data-page="steuerung" hidden>
+          <label class="settings-row"><span>Kamera-Flugtempo <b id="set-kamera-wert"></b></span>
+            <input type="range" id="set-kamera" min="0.4" max="2.5" step="0.05" /></label>
+          <label class="settings-row"><span>Maus-Empfindlichkeit <b id="set-maus-wert"></b></span>
+            <input type="range" id="set-maus" min="0.4" max="2.5" step="0.05" /></label>
+          <p class="hint"><b>Ziehen</b> drehen · <b>Mausrad</b> zoomen · <b>rechte/mittlere Taste</b>
+          schwenken · <b>W A S D</b> fliegen, <b>Q/E</b> runter/rauf, <b>Shift</b> schneller ·
+          <b>F</b> zur Auswahl · <b>G</b> Snap · <b>?</b> alle Shortcuts.</p>
+        </div>
+        <div class="settings-page" data-page="anzeige" hidden>
+          <label class="settings-row"><span>Raster anzeigen</span>
+            <input type="checkbox" id="set-grid" /></label>
+          <label class="settings-row"><span>Labels anzeigen</span>
+            <input type="checkbox" id="set-labels" /></label>
+          <p class="hint" id="set-perf">FPS / Draw Calls: –</p>
+          <p class="hint">FPS stehen auch laufend in der Statusleiste unten.
+          Alle Einstellungen werden auf diesem Gerät gespeichert und wirken sofort.</p>
+        </div>
+      </div>`;
+    document.body.appendChild(overlay);
+
+    const $ = <T extends HTMLElement>(id: string): T =>
+      overlay.querySelector(`#${id}`) as T;
+    const pixel = $<HTMLSelectElement>('set-pixel');
+    const schatten = $<HTMLInputElement>('set-shadow');
+    const qualitaet = $<HTMLSelectElement>('set-shadow-quality');
+    const weich = $<HTMLInputElement>('set-shadow-soft');
+    const sicht = $<HTMLInputElement>('set-sicht');
+    const stil = $<HTMLSelectElement>('set-stil');
+    const kamera = $<HTMLInputElement>('set-kamera');
+    const maus = $<HTMLInputElement>('set-maus');
+    const raster = $<HTMLInputElement>('set-grid');
+    const labels = $<HTMLInputElement>('set-labels');
+    const prozent = (v: number) => `${Math.round(v * 100)} %`;
+
+    const anzeige = (): void => {
+      const e = this.einstellungen;
+      pixel.value = String(e.pixelRatio);
+      schatten.checked = this.renderer.shadowMap.enabled;
+      qualitaet.value = String(e.schattenQualitaet);
+      weich.checked = e.schattenWeich;
+      sicht.value = String(e.sichtFaktor);
+      $('set-sicht-wert').textContent = prozent(e.sichtFaktor);
+      stil.value = e.stil;
+      kamera.value = String(e.kameraTempo);
+      $('set-kamera-wert').textContent = prozent(e.kameraTempo);
+      maus.value = String(e.mausTempo);
+      $('set-maus-wert').textContent = prozent(e.mausTempo);
+      raster.checked = this.gridVisible;
+      labels.checked = this.labelsVisible;
+      $('set-perf').textContent =
+        `FPS / Draw Calls: ${this.fps} FPS · ${this.renderer.info.render.calls} Draw Calls · ` +
+        `PixelRatio ${this.renderer.getPixelRatio().toFixed(2)}`;
+    };
+    const aendern = (): void => {
+      const e = this.einstellungen;
+      e.pixelRatio = Number(pixel.value);
+      e.schatten = schatten.checked;
+      e.schattenQualitaet = Number(qualitaet.value);
+      e.schattenWeich = weich.checked;
+      e.sichtFaktor = Number(sicht.value);
+      e.stil = stil.value as EditorEinstellungen['stil'];
+      e.kameraTempo = Number(kamera.value);
+      e.mausTempo = Number(maus.value);
+      this.einstellungenAnwenden();
+      anzeige();
+    };
+    for (const feld of [pixel, schatten, qualitaet, weich, sicht, stil, kamera, maus]) {
+      feld.addEventListener('input', aendern);
+      feld.addEventListener('change', aendern);
+    }
+    raster.addEventListener('change', () => {
+      this.gridVisible = raster.checked;
+      if (this.grid) this.grid.visible = raster.checked;
+      if (this.gridFine) this.gridFine.visible = raster.checked;
+      const toggle = document.getElementById('toggle-grid') as HTMLInputElement | null;
+      if (toggle) toggle.checked = raster.checked;
+    });
+    labels.addEventListener('change', () => {
+      this.labelsVisible = labels.checked;
+      for (const sprite of this.labelSprites) sprite.visible = labels.checked;
+      const toggle = document.getElementById('toggle-labels') as HTMLInputElement | null;
+      if (toggle) toggle.checked = labels.checked;
+    });
+    overlay.querySelectorAll<HTMLButtonElement>('.settings-tabs button').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        overlay.querySelectorAll('.settings-tabs button')
+          .forEach((b) => b.classList.toggle('active', b === btn));
+        overlay.querySelectorAll<HTMLElement>('.settings-page').forEach((seite) => {
+          seite.hidden = seite.dataset.page !== btn.dataset.tab;
+        });
+        anzeige();
+      });
+    });
+    knopf.addEventListener('click', () => {
+      overlay.hidden = !overlay.hidden;
+      if (!overlay.hidden) anzeige();
+    });
+    overlay.querySelector('.settings-close')?.addEventListener('click', () => {
+      overlay.hidden = true;
+    });
+    overlay.addEventListener('click', (ev) => {
+      if (ev.target === overlay) overlay.hidden = true;
     });
   }
 
@@ -648,8 +917,8 @@ export class Editor implements EditorHost {
     this.scene.add(this.northMarker);
 
     const fog = this.scene.fog as THREE.Fog;
-    fog.near = this.map.size * 1.1;
-    fog.far = this.map.size * 3.4;
+    fog.near = this.map.size * 1.1 * this.einstellungen.sichtFaktor;
+    fog.far = this.map.size * 3.4 * this.einstellungen.sichtFaktor;
   }
 
   /**
@@ -2598,10 +2867,10 @@ export class Editor implements EditorHost {
       }
     }
     if (this.pointerMode === 'rotate') {
-      this.camTheta -= dx * 0.0055;
-      this.camPhi = clamp(this.camPhi - dy * 0.0055, 0.1, 1.5);
+      this.camTheta -= dx * 0.0055 * this.einstellungen.mausTempo;
+      this.camPhi = clamp(this.camPhi - dy * 0.0055 * this.einstellungen.mausTempo, 0.1, 1.5);
     } else if (this.pointerMode === 'pan') {
-      const scale = this.camRadius / 620;
+      const scale = (this.camRadius / 620) * this.einstellungen.mausTempo;
       const forward = new THREE.Vector3();
       this.camera.getWorldDirection(forward);
       forward.y = 0;
@@ -2859,7 +3128,8 @@ export class Editor implements EditorHost {
     }
 
     if (this.keys.size > 0) {
-      const speed = this.camRadius * 0.85 * dt * (this.keys.has('shift') ? 3 : 1);
+      const speed = this.camRadius * 0.85 * dt
+        * (this.keys.has('shift') ? 3 : 1) * this.einstellungen.kameraTempo;
       const forward = new THREE.Vector3();
       this.camera.getWorldDirection(forward);
       forward.y = 0;
