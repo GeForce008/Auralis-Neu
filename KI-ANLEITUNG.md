@@ -32,6 +32,7 @@ Gefundene Fehler selbst bereinigen und danach erneut prüfen – betroffene Stel
 - **Große Umbauten erst als Testkopie**, Live-Upload erst nach Ronnys PC-Test **und** ausdrücklichem Ja. Ordnet Ronny dagegen ausdrücklich „online“ an, keine Download-Runde erzwingen: gebündelt live bringen und prominent melden.
 - Bei laufender Bauarbeit sichtbare Zwischenstände/Screenshots zeigen statt Ronny im Dunkeln warten zu lassen; Status und „ist live“ kurz, prominent, eigenständig melden.
 - Fehler offen zugeben, Ursache und Prävention nennen, schnell reparieren. Nie eine schwächere Ersatzleistung als fertig verkaufen oder Grenzen erst nach der Produktion einräumen.
+- **Live über GitHub Pages** (Ronnys Entscheidung 2026-12-27): Spiel https://geforce008.github.io/Auralis-Neu/ , Editor https://geforce008.github.io/Auralis-Neu/editor.html . Jeder Push auf `main` deployt automatisch (`.github/workflows/pages.yml`, Vite-Base `/Auralis-Neu/` in Actions, lokal `./`). Asset-Pfade nie absolut hartcodieren – immer `import.meta.env.BASE_URL` bzw. relativ, sonst brechen Texturen/Basis auf Pages. Vor Push lokal Pages-Build simulieren (`GITHUB_ACTIONS=true npm run build`, dist unter `/Auralis-Neu/` servieren, Spiel + Editor ohne 404).
 
 ## 5. Performance und Bildqualität (nicht verhandelbar)
 
@@ -60,19 +61,27 @@ Gefundene Fehler selbst bereinigen und danach erneut prüfen – betroffene Stel
 - Map-Format ist ein Vertrag (`src/world/mapformat.ts`): Änderungen nur mit Versionserhöhung + Migration, siehe [MAP-FORMAT.md](MAP-FORMAT.md). Stabile IDs nie wiederverwenden.
 - Kollision wird aus dem Katalog-Fußabdruck generiert – keine handgepflegten Kollisionslisten, keine Phantom-Kollisionen.
 
-## 9. Ehrlichkeit im Spiel
+## 9. Firebase / Cloud
+
+- Projekt „Auralis Neu“ (`auralis-neu`), Anleitung [FIREBASE.md](FIREBASE.md). Config nur in `src/net/firebase-config.ts` (öffentliche Web-Konfiguration). **Nie** Passwörter, Service-Account-Schlüssel oder Tokens in den Code.
+- Veröffentlichte Map (`welt/live`) ist Quelle der Wahrheit; Repo-Maps sind Startwert/Offline-Ersatz. Welt ändern = aus dem Editor veröffentlichen, nicht nur Repo editieren.
+- Schreiben nur Allowlist-UIDs in `firestore.rules`; Spielerdaten nur das eigene Konto. Regeln im Repo und in der Console gleich halten.
+- Ohne Config/Netz muss Spiel und Editor lokal weiterlaufen (Fallback + Log-Hinweis, kein Absturz). Charakterstand nie speichern, bevor der gespeicherte Stand geladen wurde (sonst Überschreiben).
+- Cloud-Logik ändern = `npm run test:cloud` grün + Playwright Spiel/Editor.
+
+## 10. Ehrlichkeit im Spiel
 
 - **Kein Fake-Multiplayer.** Kein Bot wird als Spieler verkauft, keine gefälschten Spielernamen, keine simulierte „Online“-Anzeige. Stufe 1 ist lokaler Modus und heißt auch so. Multiplayer erst mit echtem, server-autoritativem Server (Roadmap Stufe 4).
 - Keine erfundenen Features als fertig verkaufen. Stufe ehrlich benennen (Stufe 1 = Vertical Slice, kein fertiges MMORPG).
 - Dungeons sind eigene Instanz-Maps ohne Oberwelt; Verlassen führt exakt ans Einstiegsportal zurück.
 
-## 10. Sprache und Oberfläche
+## 11. Sprache und Oberfläche
 
 - **Deutsch** in UI und Doku. Englische Fachbegriffe nur, wo sie Standard sind (Draw Calls, Chunk) und dann kurz erklärt.
 - Texte für Sanny wirklich leicht lesbar und ohne Technik-Wörter.
 - Meldungen im Spiel klein am Rand, Übersicht und kurze Wege vor Dekoration.
 
-## 11. Was nie passieren darf
+## 12. Was nie passieren darf
 
 - Welt oder Map zurückspulen / fremde Arbeit überschreiben.
 - Editor-Entwurf oder Spielstand verlieren.

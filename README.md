@@ -2,19 +2,27 @@
 
 Kompletter Neustart von Ronnys Browser-MMORPG **Auralis** – sauber modular gebaut statt als eine riesige Datei. Ziel ist ein 3D-MMORPG im Browser, das auch in einer dichten Stadt flüssig läuft.
 
-> **Ehrlicher Stand: Stufe 1, Vertical Slice (v0.1.0).** Das ist ein spielbares Fundament zum Prüfen von Welt, Editor und Performance – **kein fertiges MMORPG**. Es gibt noch keinen Server, kein echtes Multiplayer, keine fertige Quest-Kampagne und kein Live-Spiel. Was Stufe 1 beweisen muss, steht in [ROADMAP.md](ROADMAP.md).
+> **Ehrlicher Stand: Stufe 1, Vertical Slice (v0.2.0).** Das ist ein spielbares Fundament zum Prüfen von Welt, Editor und Performance – **kein fertiges MMORPG**. Es gibt noch keinen Server, kein echtes Multiplayer, keine fertige Quest-Kampagne und kein Live-Spiel. Was Stufe 1 beweisen muss, steht in [ROADMAP.md](ROADMAP.md).
 
 ## Was Stufe 1 enthält
 
 - Spiel (`index.html`) und Editor (`editor.html`) als getrennte Einstiege, die dieselben Map-Dateien und denselben Objekt-Katalog nutzen.
 - Eine Oberwelt-Map und mindestens eine Dungeon-Map als eigene Instanz-Map (Ausstieg exakt am Einstiegsportal).
 - Laufen, Kamera, Kollision, einfache NPCs/Gegner, Kampf-, Quest- und Inventar-Grundgerüste im lokalen Modus (kein Fake-Multiplayer, keine Bots als „Spieler“).
+- Firebase (v0.2.0): Konto (E-Mail/Passwort), Map aus dem Editor online veröffentlichen, Spiel lädt die neuere Welt ohne Charakterverlust, Charakterstand pro Konto. Anleitung: [FIREBASE.md](FIREBASE.md). Ohne Netz/Config läuft alles lokal weiter.
 - Performance-Architektur von Anfang an: 96-m-Chunk-Zellen, Merging/Instancing, KTX2-Texturen in 1024, echtes Ausladen weit entfernter Zellen, PERF-Overlay zum Messen. Details: [PERFORMANCE.md](PERFORMANCE.md).
 - Eigene, prozedural erzeugte PBR-Textur-Sets (grass, dirt, cobble, stone, brick, plaster, planks, roof) – keine fremden Assets mit unklarer Lizenz. Details: [LIZENZEN.md](LIZENZEN.md).
 
 ## Starten
 
-**Für Ronny (Windows):** ZIP entpacken, `START.bat` doppelklicken, dann im Browser Spiel oder Editor öffnen. Schritt für Schritt und ohne Technik-Wörter: [ANLEITUNG.txt](ANLEITUNG.txt).
+**Im Browser (GitHub Pages, immer aktuell):**
+
+- Spiel: https://geforce008.github.io/Auralis-Neu/
+- Editor: https://geforce008.github.io/Auralis-Neu/editor.html
+
+Jeder Push auf `main` baut und veröffentlicht automatisch neu (GitHub Actions, `.github/workflows/pages.yml`) – nichts herunterladen, einfach Seite neu laden.
+
+**Für Ronny (Windows, offline/Testpaket):** ZIP entpacken, `START.bat` doppelklicken, dann im Browser Spiel oder Editor öffnen. Schritt für Schritt und ohne Technik-Wörter: [ANLEITUNG.txt](ANLEITUNG.txt).
 
 **Für Entwickler / KI:**
 
@@ -25,7 +33,7 @@ npm run build    # TypeScript-Prüfung (tsc --noEmit) + Produktions-Build
 npm run preview  # gebauten Stand lokal ansehen
 ```
 
-Voraussetzung: Node.js (aktuelle LTS). Es wird kein API-Key und kein Konto gebraucht.
+Voraussetzung: Node.js (aktuelle LTS). Ein Konto ist optional (nur für Online-Welt/Charakterstand, siehe [FIREBASE.md](FIREBASE.md)).
 
 ## Technik
 
@@ -77,6 +85,6 @@ auralis-neu/
 
 ## Status und Grenzen
 
-- Lokal in `~/workspace/auralis-neu/`; ein GitHub-Repo gibt es erst, wenn Ronny es entscheidet.
+- Repo: https://github.com/GeForce008/Auralis-Neu (seit 2026-12-27 auf Ronnys Entscheidung), Live über GitHub Pages: https://geforce008.github.io/Auralis-Neu/ – Auto-Deploy bei jedem Push auf `main`.
 - Das alte Auralis bleibt unverändert live, bis Ronny einen Umzug ausdrücklich entscheidet (Roadmap Stufe 5).
 - Performance-Zahlen gelten erst als bewiesen, wenn sie auf Ronnys PC gemessen wurden (FPS + PERF-Zeile). Alles andere ist ein Modell, kein Beweis.

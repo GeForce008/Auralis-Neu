@@ -256,3 +256,17 @@ body.right-collapsed .collapse-right { right: 0; }
   .toggles { display: none; }
   :root { --left-w: 256px; --right-w: 280px; }
 }
+
+/* Login-Box + Veröffentlichen (Editor) */
+.login-box { position: fixed; top: 56px; right: 12px; width: 300px; z-index: 60;
+  background: rgba(13,17,24,.97); border: 1px solid var(--border); border-radius: 10px;
+  padding: 12px 14px; box-shadow: 0 12px 44px rgba(0,0,0,.6); }
+.login-title { font-weight: 800; color: var(--accent-2); margin-bottom: 6px; }
+.login-status { font-size: 13px; color: var(--muted); line-height: 1.45; margin-bottom: 8px; }
+.login-form { display: flex; flex-direction: column; gap: 7px; }
+.login-form input { background: #0e141f; color: var(--text); border: 1px solid var(--border);
+  border-radius: 7px; padding: 8px 10px; font-size: 13.5px; }
+.login-form button, .login-logout { cursor: pointer; background: var(--panel-2); color: var(--text);
+  border: 1px solid var(--border); border-radius: 7px; padding: 8px 12px; font-weight: 700; font-size: 13.5px; }
+.login-form button:disabled, .login-logout:disabled { opacity: .5; cursor: default; }
+.login-meldung { font-size: 13px; color: var(--accent-2); margin-top: 8px; line-height: 1.4; }

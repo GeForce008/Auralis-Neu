@@ -41,6 +41,8 @@ export class Hud {
   private loadingBox!: HTMLElement; private loadBar!: HTMLElement; private loadText!: HTMLElement;
   private errorBox!: HTMLElement;
   private minimap!: HTMLCanvasElement;
+  /** Platz für die Login-Box im Hauptmenü (wird von main.ts gefüllt). */
+  menuLoginSlot!: HTMLElement;
   dialogOpen = false;
   inventoryOpen = false;
   adminOpen = false;
@@ -140,6 +142,7 @@ export class Hud {
     play.onclick = () => this.cb.onPlay();
     const editor = el('a', 'btn big link', this.menuBox, '🛠 Editor öffnen') as HTMLAnchorElement;
     editor.href = 'editor.html';
+    this.menuLoginSlot = el('div', 'menu-login-slot', this.menuBox);
     el('div', 'controls', this.menuBox, `
       <b>Steuerung</b><br>
       WASD laufen · Maus ziehen Kamera · Rad Zoom<br>

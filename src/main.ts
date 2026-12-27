@@ -19,6 +19,9 @@ import {
 import { Hud } from './ui/hud';
 import { log } from './engine/log';
 import { LocalTransport, type Transport } from './net/transport';
+import { cloud, type GeladeneMap } from './net/firebase';
+import type { CharakterStand } from './net/welt-paket';
+import { loginBox } from './ui/login';
 import grauwachtText from './maps/grauwacht.json?raw';
 import kellerText from './maps/keller.json?raw';
 
@@ -116,10 +119,179 @@ let ready = false;
 const hud = new Hud(document.getElementById('ui')!, {
   onPlay: () => { started = true; paused = false; hud.showMenu(false); log.info('Spiel gestartet'); },
   onResume: () => { paused = false; hud.showEsc(false); },
-  onMainMenu: () => { paused = true; hud.showEsc(false); hud.showMenu(true); started = false; },
+  onMainMenu: () => { charakterSpeichernBald(); paused = true; hud.showEsc(false); hud.showMenu(true); started = false; },
   onDialogClose: () => hud.hideDialog(),
   onTeleport: (label, x, z) => { teleport(x, z); hud.toast(`Teleport: ${label}`); log.info(`Admin-Teleport nach ${label} (${x}, ${z})`); },
   onToggleFly: () => toggleFly(),
+});
+
+// ---------- Cloud: Welt + Charakterstand (Firebase, siehe FIREBASE.md) ----------
+// Ohne Config bleibt alles lokal. Mit Config gilt: veröffentlichte Map ist
+// die Quelle der Wahrheit, Repo-Maps sind Startwert/Offline-Ersatz.
+const WELT_CACHE_PREFIX = 'auralis-neu-welt:';
+const bekannteWeltVersionen = new Map<string, number | null>();
+
+function weltCacheLaden(): void {
+  for (const id of Object.keys(MAP_TEXTS)) {
+    try {
+      const raw = localStorage.getItem(WELT_CACHE_PREFIX + id);
+      if (!raw) { bekannteWeltVersionen.set(id, null); continue; }
+      const parsed = JSON.parse(raw) as { version?: unknown; json?: unknown };
+      if (typeof parsed.version === 'number' && typeof parsed.json === 'string'
+        && validateMap(JSON.parse(parsed.json)).ok) {
+        MAP_TEXTS[id] = parsed.json;
+        bekannteWeltVersionen.set(id, parsed.version);
+        log.info(`Cloud-Cache: Map „${id}“ Version ${parsed.version} von diesem Gerät`);
+      } else {
+        bekannteWeltVersionen.set(id, null);
+      }
+    } catch {
+      bekannteWeltVersionen.set(id, null);
+    }
+  }
+}
+
+function weltCacheSpeichern(id: string, geladen: GeladeneMap): void {
+  bekannteWeltVersionen.set(id, geladen.eintrag.version);
+  try {
+    localStorage.setItem(WELT_CACHE_PREFIX + id,
+      JSON.stringify({ version: geladen.eintrag.version, json: geladen.json }));
+  } catch {
+    log.warn(`Cloud-Cache für „${id}“ konnte nicht gespeichert werden (Speicher voll?) – Map gilt für diese Sitzung.`);
+  }
+}
+
+/** Neuere Cloud-Maps übernehmen, ohne Charakter/Quest/Inventar zu verlieren. */
+async function cloudMapsAnwenden(neuere: Map<string, GeladeneMap>): Promise<void> {
+  if (!neuere.size) return;
+  for (const [id, geladen] of neuere) {
+    MAP_TEXTS[id] = geladen.json;
+    weltCacheSpeichern(id, geladen);
+  }
+  const aktuelle = map ? neuere.get(map.id) : undefined;
+  if (aktuelle && ready && !traveling) {
+    const pos = player.pos.clone();
+    const yaw = player.yaw;
+    traveling = true;
+    try {
+      await loadMap(aktuelle.map.id);
+      player.pos.copy(pos);
+      player.pos.y = terrain ? terrain.heightAt(pos.x, pos.z) : pos.y;
+      player.yaw = yaw;
+      chunks.updateVisibility(player.pos);
+      hud.toast(`☁ Welt aktualisiert: „${aktuelle.map.name}“ Version ${aktuelle.eintrag.version}`);
+      log.info(`Cloud: laufende Map ohne Charakterverlust aktualisiert (Version ${aktuelle.eintrag.version})`);
+    } catch (err) {
+      showFatal(err);
+    } finally {
+      traveling = false;
+    }
+  } else {
+    for (const geladen of neuere.values()) {
+      hud.toast(`☁ Neue Welt-Version: „${geladen.map.name}“ v${geladen.eintrag.version}`);
+    }
+  }
+}
+
+async function cloudWeltPruefen(): Promise<void> {
+  if (!cloud.konfiguriert || traveling) return;
+  const neuere = await cloud.neuereMaps(bekannteWeltVersionen);
+  await cloudMapsAnwenden(neuere);
+}
+
+// Charakterstand: laden nach Login, speichern automatisch (nie vor dem Laden,
+// sonst würde ein frischer Charakter den gespeicherten überschreiben).
+let profilUid: string | null = null;
+let profilBereit = false;
+let speichernTimer: number | null = null;
+
+function charakterSnapshot(): CharakterStand {
+  return {
+    level: player.level, xp: player.xp, hp: Math.ceil(player.hp), maxHp: player.maxHp,
+    gold: player.gold, mapId: map?.id ?? 'grauwacht',
+    x: player.pos.x, z: player.pos.z, yaw: player.yaw,
+    quest: { state: quest.state, kills: quest.kills },
+    items: player.items.map((i) => ({ id: i.id, count: i.count })),
+  };
+}
+
+async function charakterAnwenden(stand: CharakterStand): Promise<void> {
+  player.level = stand.level;
+  player.xp = stand.xp;
+  player.maxHp = stand.maxHp;
+  player.hp = Math.min(stand.hp, stand.maxHp);
+  player.gold = stand.gold;
+  for (const gespeichert of stand.items) {
+    const item = player.items.find((i) => i.id === gespeichert.id);
+    if (item) item.count = gespeichert.count;
+  }
+  quest.state = stand.quest.state;
+  quest.kills = stand.quest.kills;
+  if (stand.mapId !== map?.id && MAP_TEXTS[stand.mapId]) {
+    traveling = true;
+    try {
+      await loadMap(stand.mapId);
+    } finally {
+      traveling = false;
+    }
+  }
+  player.pos.x = stand.x;
+  player.pos.z = stand.z;
+  player.pos.y = terrain ? terrain.heightAt(stand.x, stand.z) : 0;
+  player.yaw = stand.yaw;
+  camYaw = stand.yaw;
+  chunks.updateVisibility(player.pos);
+  updateStatsHud();
+  updateQuestHud();
+}
+
+function charakterSpeichernBald(): void {
+  if (!cloud.user || !profilBereit) return;
+  if (speichernTimer !== null) window.clearTimeout(speichernTimer);
+  speichernTimer = window.setTimeout(() => {
+    speichernTimer = null;
+    void cloud.charakterSpeichern(charakterSnapshot())
+      .then(() => log.info('Cloud: Charakterstand gespeichert'))
+      .catch((err: unknown) => log.warn(`Cloud: Charakterstand nicht gespeichert: ${String(err)}`));
+  }, 2500);
+}
+
+const login = loginBox((user) => {
+  if (!user) {
+    profilUid = null;
+    profilBereit = false;
+    return;
+  }
+  if (profilUid === user.uid) return;
+  profilUid = user.uid;
+  profilBereit = false;
+  void (async () => {
+    const stand = await cloud.charakterLaden();
+    if (profilUid !== user.uid) return;
+    if (stand && ready) {
+      await charakterAnwenden(stand);
+      hud.toast(`☁ Charakterstand geladen: Stufe ${stand.level}, ${stand.gold} Gold`);
+      log.info(`Cloud: Charakterstand angewendet (Stufe ${stand.level}, Map ${stand.mapId})`);
+    } else if (stand) {
+      // Welt lädt noch: Stand merken, nach dem Boot anwenden und erst dann
+      // speichern erlauben – sonst überschreibt der frische Charakter ihn.
+      pendingCharakter = stand;
+      return;
+    } else {
+      hud.toast('☁ Neues Konto: Charakterstand wird ab jetzt online gespeichert.');
+      log.info('Cloud: kein gespeicherter Charakterstand, neuer wird angelegt');
+    }
+    profilBereit = true;
+    charakterSpeichernBald();
+  })();
+});
+hud.menuLoginSlot.appendChild(login.element);
+let pendingCharakter: CharakterStand | null = null;
+
+window.setInterval(() => { void cloudWeltPruefen(); }, 60_000);
+window.setInterval(() => { if (started) charakterSpeichernBald(); }, 30_000);
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') charakterSpeichernBald();
 });
 
 function toggleFly(): void {
@@ -337,6 +509,7 @@ function gainXp(amount: number): void {
     player.hp = player.maxHp;
     hud.toast(`⭐ Stufe ${player.level} erreicht! HP aufgefüllt.`);
     log.info(`Stufenaufstieg: Stufe ${player.level}`);
+    charakterSpeichernBald();
   }
   updateStatsHud();
 }
@@ -378,6 +551,7 @@ function talkTo(n: RuntimeNpc): void {
         'Hier sind 50 Gold und ein Heiltrank. Grauwacht dankt Euch!';
       hud.toast('✅ Quest abgeschlossen: +50 Gold, +60 XP, +1 Heiltrank');
       transport.send({ type: 'quest-complete', payload: { quest: 'ratten' } });
+      charakterSpeichernBald();
       updateStatsHud();
     } else {
       text = 'Grauwacht ist Euch dankbar. Genießt den Markttag!';
@@ -490,6 +664,7 @@ function usePotion(): void {
   p.count--;
   player.hp = Math.min(player.maxHp, player.hp + 45);
   hud.toast(`🧪 Heiltrank benutzt (+45 HP, noch ${p.count})`);
+  charakterSpeichernBald();
   updateStatsHud();
 }
 
@@ -504,6 +679,8 @@ let downTime = 0;
 let lastMouse = { x: 0, y: 0 };
 
 window.addEventListener('keydown', (ev) => {
+  // In Login-/Textfeldern tippen darf keine Spieltasten auslösen.
+  if ((ev.target as HTMLElement | null)?.closest('input, textarea, select')) return;
   if (ev.code === 'F1') { ev.preventDefault(); hud.toggleAdmin(adminInfo()); return; }
   if (ev.code === 'Space') ev.preventDefault();
   if (ev.repeat) return;
@@ -848,9 +1025,34 @@ async function boot(): Promise<void> {
       log.error(`Testmap konnte nicht gelesen werden, lade Grauwacht: ${String(err)}`);
     }
   }
+  // Cloud-Welt: Cache zuerst, dann neuere veröffentlichte Maps (mit Zeitlimit,
+  // damit ein hängendes Netz den Start nicht blockiert). Testmap bleibt lokal.
+  if (bootParams.get('testmap') !== '1') {
+    weltCacheLaden();
+    if (cloud.konfiguriert) {
+      hud.showLoading('Cloud-Welt wird geprüft …', 0.02);
+      const neuere = await Promise.race([
+        cloud.neuereMaps(bekannteWeltVersionen),
+        new Promise<Map<string, GeladeneMap>>((resolve) =>
+          window.setTimeout(() => resolve(new Map()), 6000)),
+      ]);
+      for (const [id, geladen] of neuere) {
+        MAP_TEXTS[id] = geladen.json;
+        weltCacheSpeichern(id, geladen);
+      }
+      if (neuere.size) log.info(`Cloud: ${neuere.size} neuere Map(s) übernommen`);
+    }
+  }
   hud.showLoading('Welt wird geladen …', 0.02);
   await loadMap(startMap);
   ready = true;
+  if (pendingCharakter) {
+    const stand = pendingCharakter;
+    pendingCharakter = null;
+    await charakterAnwenden(stand);
+    profilBereit = true;
+    hud.toast(`☁ Charakterstand geladen: Stufe ${stand.level}, ${stand.gold} Gold`);
+  }
   updateQuestHud();
   updateStatsHud();
   const params = new URLSearchParams(window.location.search);

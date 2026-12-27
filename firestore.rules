@@ -1,0 +1,51 @@
+rules_version = '2';
+
+// Auralis Neu – Firestore-Regeln (siehe FIREBASE.md).
+//
+// - Welt lesen: jeder (auch ohne Anmeldung), damit das Spiel die
+//   veröffentlichte Map laden kann.
+// - Welt schreiben/veröffentlichen: nur freigegebene Konten (Allowlist unten).
+// - Spielerdaten: nur der Spieler selbst, niemand sonst.
+// - Alles andere: verboten.
+//
+// So freigeben: Ronny registriert sich im Spiel/Editor, kopiert seine UID
+// aus der Firebase-Console (Authentication → Nutzer) und trägt sie unten
+// statt des Platzhalters ein. Weitere Herausgeber (z. B. Rainer) kommen
+// als weitere UIDs in dieselbe Liste.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function angemeldet() {
+      return request.auth != null;
+    }
+
+    function istHerausgeber() {
+      return angemeldet() && request.auth.uid in [
+        'HIER-RONNYS-UID-EINTRAGEN'
+        // , 'HIER-WEITERE-UID-EINTRAGEN'
+      ];
+    }
+
+    // Veröffentlichte Welt: Index-Dokument + Map-Chunks darunter.
+    match /welt/{dokument} {
+      allow read: if true;
+      allow write: if istHerausgeber();
+
+      match /chunks/{chunk} {
+        allow read: if true;
+        allow write: if istHerausgeber();
+      }
+    }
+
+    // Charakterstand: nur das eigene Konto.
+    match /spieler/{uid} {
+      allow read, write: if angemeldet() && request.auth.uid == uid;
+    }
+
+    // Alles andere ist zu.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

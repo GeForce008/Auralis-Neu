@@ -1,0 +1,198 @@
+// Auralis Neu – Reine Logik für Cloud-Welt + Spielerdaten (ohne Firebase).
+//
+// Bewusst frei von Firebase-Imports, damit die Logik mit einem Mock
+// testbar ist (tools/test-cloud.mjs). src/net/firebase.ts nutzt sie.
+//
+// Firestore-Aufbau:
+//   welt/live                      Index-Dokument (Version je Map)
+//   welt/live/chunks/<mapId>_<i>   Map-JSON in Stücken (Firestore-Limit 1 MB/Dokument)
+//   spieler/<uid>                  Charakterstand, nur der Spieler selbst
+//
+// Eine veröffentlichte Map ist die Quelle der Wahrheit: Die Maps im Repo
+// (src/maps/*.json) sind Startwert und Offline-Ersatz. Wer die Welt ändern
+// will, veröffentlicht aus dem Editor – nicht per Repo-Edit.
+
+import { validateMap, type GameMap } from '../world/mapformat';
+
+/** Zeichen pro Chunk – deutlich unter dem 1-MB-Limit eines Firestore-Dokuments. */
+export const CHUNK_ZEICHEN = 700_000;
+
+export interface WeltMapEintrag {
+  /** Steigt bei jedem Veröffentlichen um 1. */
+  version: number;
+  /** Zeitpunkt der Veröffentlichung (Millisekunden seit 1970). */
+  updatedAtMs: number;
+  /** UID des Herausgebers. */
+  authorUid: string;
+  /** Anzeigename der Map. */
+  name: string;
+  /** Anzahl der Chunks unter welt/live/chunks/<mapId>_<i>. */
+  chunks: number;
+  /** Länge des Map-JSON in Zeichen. */
+  zeichen: number;
+}
+
+export interface WeltIndex {
+  format: 1;
+  maps: Record<string, WeltMapEintrag>;
+}
+
+export function leererWeltIndex(): WeltIndex {
+  return { format: 1, maps: {} };
+}
+
+/** Map-JSON in Chunks schneiden (Reihenfolge = Index im Array). */
+export function mapInChunks(mapJson: string, chunkZeichen = CHUNK_ZEICHEN): string[] {
+  if (chunkZeichen < 1) throw new Error('Chunk-Größe ungültig');
+  const teile: string[] = [];
+  for (let i = 0; i < mapJson.length; i += chunkZeichen) {
+    teile.push(mapJson.slice(i, i + chunkZeichen));
+  }
+  return teile.length ? teile : [''];
+}
+
+/** Chunks wieder zusammensetzen und als Map-Format v1 prüfen. */
+export function mapAusChunks(
+  teile: (string | undefined)[],
+  erwartet: number,
+): { ok: true; map: GameMap; json: string } | { ok: false; errors: string[] } {
+  if (teile.length !== erwartet || teile.some((t) => typeof t !== 'string')) {
+    return { ok: false, errors: [`Chunks unvollständig: ${teile.filter((t) => typeof t === 'string').length}/${erwartet}`] };
+  }
+  const json = (teile as string[]).join('');
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(json);
+  } catch {
+    return { ok: false, errors: ['Map-JSON aus der Cloud ist kein gültiges JSON'] };
+  }
+  const check = validateMap(parsed);
+  if (!check.ok) return { ok: false, errors: check.errors };
+  return { ok: true, map: check.map, json };
+}
+
+/** Map vor dem Veröffentlichen prüfen (gleiche Validierung wie beim Laden). */
+export function mapZumVeroeffentlichen(
+  map: GameMap,
+): { ok: true; json: string; chunks: string[] } | { ok: false; errors: string[] } {
+  const check = validateMap(structuredClone(map));
+  if (!check.ok) return { ok: false, errors: check.errors };
+  const json = JSON.stringify(check.map);
+  return { ok: true, json, chunks: mapInChunks(json) };
+}
+
+/** Neuer Index-Eintrag für eine Veröffentlichung (Version steigt um 1). */
+export function neuerEintrag(
+  alt: WeltMapEintrag | undefined,
+  map: GameMap,
+  jsonZeichen: number,
+  chunkAnzahl: number,
+  authorUid: string,
+  jetztMs: number,
+): WeltMapEintrag {
+  return {
+    version: (alt?.version ?? 0) + 1,
+    updatedAtMs: jetztMs,
+    authorUid,
+    name: map.name,
+    chunks: chunkAnzahl,
+    zeichen: jsonZeichen,
+  };
+}
+
+/**
+ * Ist der Cloud-Stand neuer als der, den dieses Gerät schon kennt?
+ * Unbekannt (noch nie geladen) zählt als älter – dann gilt die Cloud.
+ */
+export function istNeuer(remote: WeltMapEintrag, bekannteVersion: number | null): boolean {
+  return bekannteVersion === null || remote.version > bekannteVersion;
+}
+
+/** Fremden Index defensiv lesen (Firestore-Daten sind nie vertrauenswürdig). */
+export function weltIndexLesen(raw: unknown): WeltIndex {
+  const index = leererWeltIndex();
+  if (!raw || typeof raw !== 'object') return index;
+  const maps = (raw as { maps?: unknown }).maps;
+  if (!maps || typeof maps !== 'object') return index;
+  for (const [id, wert] of Object.entries(maps as Record<string, unknown>)) {
+    const e = wert as Partial<WeltMapEintrag> | null;
+    if (!e || typeof e !== 'object') continue;
+    if (typeof e.version !== 'number' || typeof e.chunks !== 'number' || e.chunks < 1) continue;
+    index.maps[id] = {
+      version: e.version,
+      updatedAtMs: typeof e.updatedAtMs === 'number' ? e.updatedAtMs : 0,
+      authorUid: typeof e.authorUid === 'string' ? e.authorUid : '',
+      name: typeof e.name === 'string' ? e.name : id,
+      chunks: e.chunks,
+      zeichen: typeof e.zeichen === 'number' ? e.zeichen : 0,
+    };
+  }
+  return index;
+}
+
+// ---------- Spielerdaten (Charakterstand pro Konto) ----------
+
+export type QuestStand = 'sprich' | 'ratten' | 'abgabe' | 'fertig';
+
+export interface CharakterStand {
+  level: number;
+  xp: number;
+  hp: number;
+  maxHp: number;
+  gold: number;
+  mapId: string;
+  x: number;
+  z: number;
+  yaw: number;
+  quest: { state: QuestStand; kills: number };
+  /** Nur ID + Anzahl; Namen/Hinweise kommen aus dem Spiel. */
+  items: { id: string; count: number }[];
+}
+
+export interface SpielerDokument {
+  format: 1;
+  updatedAtMs: number;
+  charakter: CharakterStand;
+}
+
+const QUEST_STAENDE: QuestStand[] = ['sprich', 'ratten', 'abgabe', 'fertig'];
+
+function zahl(wert: unknown, ersatz: number, min: number, max: number): number {
+  return typeof wert === 'number' && Number.isFinite(wert)
+    ? Math.min(max, Math.max(min, wert))
+    : ersatz;
+}
+
+/** Fremden Charakterstand defensiv lesen; null = kein brauchbarer Stand. */
+export function charakterLesen(raw: unknown): CharakterStand | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const dok = raw as Partial<SpielerDokument>;
+  const c = dok.charakter as Partial<CharakterStand> | undefined;
+  if (!c || typeof c !== 'object') return null;
+  const maxHp = zahl(c.maxHp, 100, 1, 100_000);
+  const questState = QUEST_STAENDE.includes(c.quest?.state as QuestStand)
+    ? (c.quest!.state as QuestStand)
+    : 'sprich';
+  const items: { id: string; count: number }[] = [];
+  if (Array.isArray(c.items)) {
+    for (const item of c.items) {
+      const i = item as { id?: unknown; count?: unknown };
+      if (typeof i?.id === 'string' && typeof i.count === 'number' && i.count >= 0) {
+        items.push({ id: i.id, count: Math.floor(i.count) });
+      }
+    }
+  }
+  return {
+    level: Math.floor(zahl(c.level, 1, 1, 999)),
+    xp: zahl(c.xp, 0, 0, 1_000_000),
+    hp: zahl(c.hp, maxHp, 1, maxHp),
+    maxHp,
+    gold: Math.floor(zahl(c.gold, 0, 0, 1_000_000_000)),
+    mapId: typeof c.mapId === 'string' && c.mapId ? c.mapId : 'grauwacht',
+    x: zahl(c.x, 0, -4096, 4096),
+    z: zahl(c.z, 0, -4096, 4096),
+    yaw: zahl(c.yaw, Math.PI, -Math.PI * 4, Math.PI * 4),
+    quest: { state: questState, kills: Math.floor(zahl(c.quest?.kills, 0, 0, 999)) },
+    items,
+  };
+}

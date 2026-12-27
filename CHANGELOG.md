@@ -2,6 +2,44 @@
 
 Alle nennenswerten Änderungen, neueste zuerst. Format: Version – Datum – Stufe. Jeder Eintrag sagt ehrlich, was drin ist und was noch offen ist. Einzelne Bugfixes stehen zusätzlich in [HOTFIXES.md](HOTFIXES.md).
 
+## Unveröffentlicht – GitHub Pages (2026-12-27)
+
+- Spiel und Editor im Browser über GitHub Pages startbar (Ronnys Wunsch, wie beim alten Auralis): Spiel https://geforce008.github.io/Auralis-Neu/ , Editor https://geforce008.github.io/Auralis-Neu/editor.html . GitHub-Actions-Workflow `.github/workflows/pages.yml` baut und deployt bei jedem Push auf `main` automatisch; Vite-Base `/Auralis-Neu/` nur in Actions, lokal unverändert `./` (Dev/Testpaket laufen weiter). Aktivierung einmalig: Repo Settings → Pages → Source: GitHub Actions.
+
+## v0.2.0 – Firebase: Welt + Charakterstand online (2026-12-27)
+
+Ronnys Auftrag: Firebase zum Speichern (Map etc.). Projekt „Auralis Neu“
+(`auralis-neu`, Spark kostenlos, Firestore europe-west3), Web-Config in
+`src/net/firebase-config.ts` eingetragen. Details und Console-Schritte:
+[FIREBASE.md](FIREBASE.md).
+
+### Hinzugefügt
+
+- Konto (E-Mail/Passwort über Firebase Auth) im Spiel-Menü und im Editor.
+  Passwörter fasst nur Firebase an, nie eigener Code.
+- Editor „☁ Online veröffentlichen“: Map geprüft (Map-Format v1) als JSON
+  nach Firestore `welt/live` (+ Chunks ab 700.000 Zeichen), Version steigt
+  je Veröffentlichung. Nur freigegebene Konten dürfen schreiben
+  (Allowlist in `firestore.rules`).
+- Spiel lädt beim Start die neuere veröffentlichte Map (Zeitlimit +
+  Geräte-Cache + Repo-Map als Ersatz), prüft alle 60 Sekunden erneut und
+  übernimmt neue Versionen ohne Charakterverlust. Meldungen klein links.
+- Charakterstand pro Konto (`spieler/<uid>`, nur selbst les-/schreibbar):
+  Stufe, XP, HP, Gold, Map/Position, Quest, Inventar. Automatisches
+  Speichern, Laden nach Anmeldung.
+- Ohne Config/Netz läuft alles lokal weiter (Hinweis im Debug-Log).
+- Mock-Test der Cloud-Logik: `npm run test:cloud` (Chunking, Validierung,
+  Versionen, Charakterstand) – alle Tests OK. Playwright: Spiel + Editor
+  mit Login-Box, Fallback bei nicht erreichbarer Cloud.
+
+### Offen
+
+- Console einmalig: Auth E-Mail/Passwort aktivieren, `firestore.rules`
+  einsetzen, Ronnys UID freigeben (siehe FIREBASE.md). Erst danach geht
+  Registrieren/Veröffentlichen live durch.
+- Kein Server/Multiplayer: Charakterstand meldet der Client selbst,
+  Cheat-Schutz erst mit echtem Server (Roadmap Stufe 4).
+
 ## v0.1.0 – Stufe 1: Fundament (Vertical Slice)
 
 Erster Stand des kompletten Neustarts. Repository: https://github.com/GeForce008/Auralis-Neu (seit 2026-12-27, auf Ronnys Entscheidung). **Kein fertiges MMORPG, kein Server, kein Multiplayer.**

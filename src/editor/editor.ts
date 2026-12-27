@@ -14,6 +14,8 @@ import { FALLBACK_CATALOG, unknownTypeEntry } from './fallback-catalog';
 import { MaterialFactory } from './materials';
 import { TerrainModel, buildTerrainMesh } from './terrain';
 import { Panels, type EditorHost, type EditorStats, type PortalTargetInfo } from './panels';
+import { cloud } from '../net/firebase';
+import { loginBox } from '../ui/login';
 
 const DRAFT_PREFIX = 'auralis-neu-editor-entwurf:';
 const LAST_MAP_KEY = 'auralis-neu-editor-letzte-map';
@@ -234,8 +236,77 @@ export class Editor implements EditorHost {
         this.panels.toast('Platzhalter-Map geladen – src/maps/grauwacht.json vom Spiel-Strang fehlt noch.');
       }
     }
+    this.setupCloud(!!restored);
     this.installHooks();
     this.animate();
+  }
+
+  /** Konto + „Online veröffentlichen“ (Firebase, siehe FIREBASE.md). */
+  private setupCloud(entwurfWiederhergestellt: boolean): void {
+    const btnPublish = document.getElementById('btn-publish') as HTMLButtonElement | null;
+    const btnLogin = document.getElementById('btn-login') as HTMLButtonElement | null;
+    const login = loginBox((user) => {
+      if (btnLogin) btnLogin.textContent = user ? `☁ ${user.email}` : 'Konto';
+      if (btnPublish) {
+        btnPublish.disabled = !cloud.konfiguriert;
+        btnPublish.title = !cloud.konfiguriert
+          ? 'Firebase ist noch nicht eingerichtet (Config fehlt, siehe FIREBASE.md)'
+          : user
+            ? 'Aktuelle Map online veröffentlichen (nur freigegebene Konten, siehe FIREBASE.md)'
+            : 'Erst über „Konto“ anmelden, dann veröffentlichen';
+      }
+    });
+    login.element.style.display = 'none';
+    document.body.appendChild(login.element);
+    btnLogin?.addEventListener('click', () => {
+      login.element.style.display = login.element.style.display === 'none' ? '' : 'none';
+    });
+    btnPublish?.addEventListener('click', () => {
+      if (!cloud.user) {
+        login.element.style.display = '';
+        this.panels.toast('Bitte erst anmelden, dann veröffentlichen.');
+        return;
+      }
+      btnPublish.disabled = true;
+      btnPublish.textContent = '☁ Veröffentlichen läuft …';
+      this.autosave();
+      void cloud.mapVeroeffentlichen(structuredClone(this.map))
+        .then((eintrag) => {
+          this.panels.toast(`☁ „${this.map.name}“ online veröffentlicht (Version ${eintrag.version}). Spieler bekommen sie beim nächsten Start.`);
+        })
+        .catch((err: unknown) => {
+          const text = err instanceof Error ? err.message : String(err);
+          this.panels.toast(`Veröffentlichen fehlgeschlagen: ${text}`);
+          console.warn('[Editor] Veröffentlichen fehlgeschlagen:', err);
+        })
+        .finally(() => {
+          btnPublish.disabled = !cloud.konfiguriert;
+          btnPublish.textContent = '☁ Online veröffentlichen';
+        });
+    });
+
+    if (!cloud.konfiguriert) {
+      console.info('[Editor] Firebase ohne Config – Editor läuft lokal, Veröffentlichen ist aus. Anleitung: FIREBASE.md');
+      return;
+    }
+    // Veröffentlichter Stand ist die Ausgangsbasis, aber ein lokaler Entwurf
+    // wird nie überschrieben (Datenverlust-Regel).
+    void cloud.neuereMaps(new Map([['grauwacht', null], ['keller', null]]))
+      .then((neuere) => {
+        for (const [id, geladen] of neuere) {
+          this.builtinMaps[id] = geladen.map;
+          this.builtinAvailable[id] = true;
+        }
+        const aktuelle = neuere.get(this.map.id);
+        if (!aktuelle) return;
+        if (entwurfWiederhergestellt) {
+          this.panels.toast(`☁ Online gibt es „${aktuelle.map.name}“ Version ${aktuelle.eintrag.version} – dein lokaler Entwurf bleibt geladen und wird nicht überschrieben.`);
+        } else {
+          this.loadMap(aktuelle.map, { frameCamera: true, silent: true });
+          this.panels.toast(`☁ Online-Stand geladen: „${aktuelle.map.name}“ Version ${aktuelle.eintrag.version}.`);
+        }
+      })
+      .catch((err: unknown) => console.warn('[Editor] Cloud-Maps nicht ladbar, lokale Maps gelten:', err));
   }
 
   private setupRenderer(): void {

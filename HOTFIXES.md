@@ -16,4 +16,4 @@
 
 ## Einträge
 
-Noch keine Hotfixes. Stufe 1 (v0.1.0) ist der Ausgangsstand; der erste Fix bekommt die Nummer HF-1.
+Noch keine Hotfixes. Stufe 1 (v0.1.0) ist der Ausgangsstand, v0.2.0 (Firebase) brachte keine Fixes; der erste Fix bekommt die Nummer HF-1.

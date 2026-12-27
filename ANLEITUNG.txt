@@ -10,6 +10,14 @@ weisst, was du vor dir hast.
 1) STARTEN
 ----------
 
+AM EINFACHSTEN IM BROWSER (immer der neueste Stand):
+- Spiel:  https://geforce008.github.io/Auralis-Neu/
+- Editor: https://geforce008.github.io/Auralis-Neu/editor.html
+Einfach Adresse öffnen, nichts herunterladen. Bei jedem
+Update wird die Seite automatisch neu gebaut – Seite neu
+laden reicht.
+
+ODER ALS TESTPAKET AUF DEM PC:
 1. ZIP-Datei entpacken (Rechtsklick -> "Alle extrahieren").
    Wichtig: nicht direkt aus der ZIP heraus starten.
 2. In den entpackten Ordner gehen.
@@ -41,6 +49,13 @@ Editor: die Editor-Seite (editor.html) – Adresse steht
                      stehen dort sichtbar – nichts wird
                      heimlich versteckt
 
+- Konto: Im Hauptmenue kannst du dich mit E-Mail und
+  Passwort registrieren/anmelden. Dann wird dein
+  Charakter (Stufe, Gold, Quest, Position) online
+  gespeichert und ist beim naechsten Mal wieder da.
+  Ohne Konto geht auch, dann ist der Charakter nur
+  fuer diese Runde da.
+
 Die genaue Tastenbelegung steht auch im Spiel selbst.
 Wenn eine Taste anders ist als hier: Das Spiel hat recht,
 und sag Bescheid, dann wird diese Anleitung korrigiert.
@@ -59,6 +74,11 @@ und sag Bescheid, dann wird diese Anleitung korrigiert.
   anklicken – deine Arbeit ist noch da.
 - "Im Spiel testen" zeigt genau deinen Stand im Spiel.
 - Erst "Speichern" macht den Stand fest.
+- Online stellen: Oben auf "Konto" anmelden, dann
+  "Online veroeffentlichen". Dann bekommen alle Spieler
+  deine neue Map beim naechsten Start automatisch.
+  (Geht erst, wenn die Firebase-Einrichtung fertig ist,
+  siehe FIREBASE.md.)
 
 Ausfuehrlich steht alles in EDITOR.md.
 
