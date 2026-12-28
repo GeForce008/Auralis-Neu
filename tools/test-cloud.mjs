@@ -18,7 +18,7 @@ execFileSync(join(wurzel, 'node_modules/.bin/esbuild'), [
 const {
   mapInChunks, mapAusChunks, mapZumVeroeffentlichen, neuerEintrag,
   istNeuer, weltIndexLesen, charakterLesen, CHUNK_ZEICHEN,
-  editorEntwurfPaket, editorEntwurfIndexLesen,
+  editorEntwurfPaket, editorEntwurfIndexLesen, charakterSlotsLesen, leereCharakterSlots, CHARAKTER_SLOTS_MAX,
 } = await import(pathToFileURL(ziel).href);
 
 let fehler = 0;
@@ -95,6 +95,46 @@ pruefe('Charakter aus Müll = null', charakterLesen(null) === null && charakterL
 pruefe('Quest-Stand durchgereicht (QuestSystem validiert/migriert)',
   charakterLesen({ charakter: { quest: { state: 'hack' } } })?.quest.state === 'hack'
   && charakterLesen({ charakter: {} })?.quest.state === 'sprich');
+
+
+// Charakter-Slots v1.6.1: Altstand migriert, exakt 5, kaputte Slots leer
+const altSlots = charakterSlotsLesen({
+  format: 1, charakter: {
+    level: 7, xp: 12, hp: 90, maxHp: 160, gold: 321, mapId: 'welt',
+    x: 1, z: 2, yaw: 0, quest: {}, items: [],
+    v160: { name: 'RonnyAlt', erstellungFertig: true },
+  },
+});
+pruefe('Altstand migriert in Slot 1, 4 Slots frei',
+  altSlots?.slots.length === CHARAKTER_SLOTS_MAX
+  && altSlots.slots[0]?.name === 'RonnyAlt'
+  && altSlots.slots[0]?.stand.level === 7
+  && altSlots.slots.slice(1).every((slot) => slot === null));
+const fuenf = charakterSlotsLesen({ charakterSlots: {
+  format: 2, aktivIndex: 4,
+  slots: [
+    null,
+    { id: 'b', name: 'Berta', stand: { level: 3, gold: 9, quest: {}, items: [] } },
+    { id: 'kaputt', name: 'Kaputt', stand: null },
+    null,
+    { id: 'e', name: 'Emil', stand: { level: 9, gold: 99, quest: {}, items: [] } },
+    { id: 'sechster', name: 'Zu viel', stand: { level: 1, quest: {}, items: [] } },
+  ],
+} });
+pruefe('Slots defensiv: exakt 5, kaputter leer, 6. verworfen, aktiv bleibt',
+  fuenf?.slots.length === 5 && fuenf.aktivIndex === 4
+  && fuenf.slots[1]?.name === 'Berta' && fuenf.slots[2] === null
+  && fuenf.slots[4]?.name === 'Emil');
+pruefe('Leere Slots = 5 leere Plätze',
+  leereCharakterSlots().slots.length === 5
+  && leereCharakterSlots().slots.every((slot) => slot === null));
+pruefe('Slot-Müll = null', charakterSlotsLesen(null) === null
+  && charakterSlotsLesen({ charakterSlots: { slots: 'x' } }) === null);
+pruefe('Lokaler Slot-Stand ohne Cloud-Hülle lesbar',
+  charakterSlotsLesen({ format: 2, aktivIndex: 0, slots: [
+    { id: 'a', name: 'Lokal', stand: { level: 2, quest: {}, items: [] } },
+    null, null, null, null,
+  ] })?.slots[0]?.name === 'Lokal');
 
 // Editor-Cloud-Entwurf (v1.1.5): Paket + Index, nie Live-Map
 const weltMap = JSON.parse(readFileSync(join(wurzel, 'src/maps/welt.json'), 'utf8'));

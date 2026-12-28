@@ -16,9 +16,9 @@ import type { Auth, User } from 'firebase/auth';
 import type { Firestore } from 'firebase/firestore';
 import { FIREBASE_CONFIG, firebaseKonfiguriert } from './firebase-config';
 import {
-  charakterLesen, editorEntwurfIndexLesen, editorEntwurfPaket, istNeuer,
+  charakterLesen, charakterSlotsLesen, editorEntwurfIndexLesen, editorEntwurfPaket, istNeuer,
   mapAusChunks, mapZumVeroeffentlichen, neuerEintrag,
-  weltIndexLesen, type CharakterStand, type EditorEntwurfEintrag,
+  weltIndexLesen, type CharakterSlotsStand, type CharakterStand, type EditorEntwurfEintrag,
   type WeltIndex, type WeltMapEintrag,
 } from './welt-paket';
 import type { GameMap } from '../world/mapformat';
@@ -238,6 +238,38 @@ export class Cloud {
     const { doc, setDoc } = await import('firebase/firestore');
     await setDoc(doc(db, 'spieler', this.user.uid), {
       format: 1, updatedAtMs: Date.now(), charakter,
+    });
+  }
+
+  /** Alle 5 Charakter-Slots des Kontos laden (Altstand migriert in Slot 1). */
+  async charakterSlotsLaden(): Promise<CharakterSlotsStand | null> {
+    if (!this.user) return null;
+    const { db } = await this.bereit();
+    const { doc, getDoc } = await import('firebase/firestore');
+    try {
+      const snap = await getDoc(doc(db, 'spieler', this.user.uid));
+      if (!snap.exists()) return null;
+      return charakterSlotsLesen(snap.data());
+    } catch (err) {
+      log.warn(`Firebase: Charakter-Slots nicht ladbar: ${fehlerDeutsch(err)}`);
+      return null;
+    }
+  }
+
+  /**
+   * Alle Slots in einem Dokument sichern. `charakter` bleibt als
+   * aktiver Stand daneben stehen, damit ältere Spielversionen den
+   * zuletzt gespielten Charakter weiter laden können.
+   */
+  async charakterSlotsSpeichern(slots: CharakterSlotsStand): Promise<void> {
+    if (!this.user) return;
+    const { db } = await this.bereit();
+    const { doc, setDoc } = await import('firebase/firestore');
+    const aktiv = slots.slots[slots.aktivIndex]?.stand
+      ?? slots.slots.find((slot) => slot !== null)?.stand;
+    await setDoc(doc(db, 'spieler', this.user.uid), {
+      format: 2, updatedAtMs: Date.now(), charakterSlots: slots,
+      ...(aktiv ? { charakter: aktiv } : {}),
     });
   }
   /**

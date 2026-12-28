@@ -16,6 +16,14 @@
 
 ## Einträge
 
+### HF-9: Wasser-Endlossprung, Hofhund als Schaf, Sonne durch Wände (v1.6.1, 2026-12-28)
+
+- **Symptom:** Space im Wasser gehalten = endlos hochspringen; Hofhund sah aus wie ein Schaf und stand im Gesicht; Sonne/Sonnenfleck glitchte durch Wände.
+- **Ursache:** Schwimmzustand wurde schon bei `vy <= 1.5` am Sprungscheitel wieder aktiv und Space löste sofort erneut aus (`src/main.ts`); Hofhund hatte kein eigenes Modell (skalierter Wolf, Fallback Schaf) und Tiere ohne Mindestabstand; Schatten-Radius 7 weichzeichnete Licht um Kanten durch Wände, Sonnen-Glow ohne expliziten Tiefentest.
+- **Fix:** Frischer Tastendruck pro Wasserhüpfer + Schwimmen erst nahe Oberfläche; `makeDog()` in `src/entities/figures.ts`, Schaf nur noch bei „Schaf“, 1,7-m-Abstand für Tier-NPCs und Herden; `depthTest` an Sonne/Glow/Kuppel/Wolken, Schatten-Radius max. 3.
+- **Beweis:** `test:nachtraege` (inkl. 20-s-Simulation Space gehalten: max. Höhe unter Wasserlinie), `test:cloud`, tsc/Build, Playwright Hauptmenü.
+- **Offen:** Look/Gefühl auf Ronnys RTX 3060.
+
 ### HF-8: Steinbrücke nicht begehbar, Holzbrücken-Deck schief/grob (v1.1.6, 2026-12-28)
 
 - **Symptom:** Steinbrücke aus dem Katalog war im Spiel kein Boden (Durchfallen), Holzbrücke nur 7 grobe Decksegmente mit falscher Neigungsrichtung (Sägezahn statt Bogen), kein Uferanschluss, Geländer ohne Kollision (seitlich runterfallen), Pfeiler ohne Kollision.

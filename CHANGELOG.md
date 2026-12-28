@@ -2,6 +2,28 @@
 
 Alle nennenswerten Änderungen, neueste zuerst. Format: Version – Datum – Stufe. Jeder Eintrag sagt ehrlich, was drin ist und was noch offen ist. Einzelne Bugfixes stehen zusätzlich in [HOTFIXES.md](HOTFIXES.md).
 
+## v1.6.1 – Nachträge: Slots, Hofhund, Wasser, Sonne (2026-12-28)
+- **5 Charakter-Slots pro Konto** im Hauptmenü: Charakter wählen,
+  in leerem Slot neuen erstellen, Charakter mit Rückfrage löschen.
+  Ohne Konto liegen die 5 Slots lokal im Browser, mit Konto online
+  in `spieler/<uid>`; alte Einzelstände migrieren in Slot 1, andere
+  Slots bleiben beim Löschen/Wechseln erhalten (Inventar, Quests,
+  Lager, Basis, Aussehen je Charakter getrennt).
+- **Wasser-Bug:** Space im Wasser gehalten ließ endlos hochspringen.
+  Jetzt ein Hüpfer pro frischem Tastendruck und Schwimmen erst wieder
+  nahe der Oberfläche statt Snap am Scheitelpunkt.
+- **Hofhund:** eigenes Hundemodell (Schlappohren, Halsband, Zunge,
+  Flecken) statt Schaf/Wolf-Fallback; Tiere und Herden halten
+  mindestens 1,7 m Abstand und stehen nicht mehr im Gesicht.
+- **Sonne durch Wände:** Sonnenscheibe/Glow/Himmel mit explizitem
+  Tiefentest und kleinerem Schatten-Weichzeichner-Radius (3 statt 7),
+  damit kein Sonnenfleck mehr durch Wände/Dächer leckt.
+- Geprüft: tsc/Build, `test:cloud` inkl. Slot-Migration,
+  neues `test:nachtraege` inkl. Wasser-Simulation, Playwright
+  Hauptmenü-Slots (siehe Release-Bericht).
+- Ehrlich offen: Slot-Wechsel/Löschen mit echtem Konto und
+  Sonnen-/Hundelook auf Ronnys RTX 3060 prüfen.
+
 ## v1.6.0 – Welt lebt: Ereignisse, Gasthaus/Gilde, KI, Stimmen, Cutscenes (2026-12-28)
 - **Dynamische Welt-Ereignisse (Strang A):** Markttag, Salzfest,
   Wolfsrudel, Karawane, Ascheregen, Erntefest, Sternschnuppen,

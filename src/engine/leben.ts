@@ -897,6 +897,16 @@ export class LebenSystem {
             speed = herde.speed;
           }
         }
+        if (dSpieler < 1.7) {
+          // Harter Mindestabstand auch für Herden: nie im Gesicht stehen,
+          // selbst wenn das Herdengrenz-/Warteziel den Spieler kreuzt.
+          const weg = Math.max(dSpieler, 0.001);
+          tier.x = px + (dx / weg) * 1.7;
+          tier.z = pz + (dz / weg) * 1.7;
+          tier.yaw = Math.atan2(dx, dz);
+          tier.wait = Math.max(tier.wait, 0.8);
+          speed = Math.max(speed, herde.speed * 2.2);
+        }
         if (speed > 0) {
           tier.x += Math.sin(tier.yaw) * speed * dt;
           tier.z += Math.cos(tier.yaw) * speed * dt;

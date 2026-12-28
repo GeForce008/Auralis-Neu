@@ -19,7 +19,7 @@ import { CollisionWorld } from './world/collision';
 import {
   makeFigure, animateFigure, makeRat, makeWolf, makeSheep, makeChicken,
   makeDeer, makeRabbit, makeBird,
-  makeBoar, makeSpider, makeSkeleton, makeBandit, makeHorse, makeCart,
+  makeBoar, makeSpider, makeSkeleton, makeBandit, makeHorse, makeCart, makeDog,
   makeKultist, makeGeist, makeElementar, makeBestie,
   animateCart, makeFox, makeCat, makeGoat, type Cart,
   animateCreature, makeNameSprite, HpBar, disposeFigure, npcAussehen,
@@ -40,7 +40,7 @@ import { LebenSystem, MEER_Y } from './engine/leben';
 import { AktionsSpieler, AKTIONS_DAUER } from './game/aktionen';
 import { LocalTransport, type Transport } from './net/transport';
 import { cloud, type GeladeneMap } from './net/firebase';
-import type { CharakterStand } from './net/welt-paket';
+import { charakterSlotsLesen, leereCharakterSlots, type CharakterSlot, type CharakterSlotsStand, type CharakterStand } from './net/welt-paket';
 import { loginBox } from './ui/login';
 import weltText from './maps/welt.json?raw';
 import kellerText from './maps/keller.json?raw';
@@ -147,12 +147,12 @@ scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xfff0d2, 2.6);
 sun.castShadow = true;
 sun.shadow.mapSize.set(4096, 4096);
-sun.shadow.radius = 4;
-sun.shadow.normalBias = 0.02;
+sun.shadow.radius = 2; // kleiner Radius = kein Licht-Leck durch Wände/Dächer
+sun.shadow.normalBias = 0.035;
 sun.shadow.camera.left = -46; sun.shadow.camera.right = 46;
 sun.shadow.camera.top = 46; sun.shadow.camera.bottom = -46;
 sun.shadow.camera.near = 5; sun.shadow.camera.far = 190;
-sun.shadow.bias = -0.0006;
+sun.shadow.bias = -0.0002;
 scene.add(sun); scene.add(sun.target);
 
 // Tag/Nacht + Wetter (nur Darstellung) und Sound (nur Spiel, nie Editor).
@@ -302,6 +302,7 @@ let trefferMarkeT = 0;
 let schwimmt = false;
 let schwimmPhase = 0;
 let schwimmKlangT = 0;
+let schwimmSprungSperre = false; // Space muss losgelassen werden (kein Endlos-Hüpfen)
 let warInLuft = false;
 let fallTempo = 0;
 const spielerAktion = new AktionsSpieler();
@@ -458,7 +459,7 @@ function einstellungenAnwenden(e: Einstellungen): void {
       sun.shadow.mapSize.set(groesse, groesse);
       if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
     }
-    sun.shadow.radius = e.schattenWeich ? 7 : 4;
+    sun.shadow.radius = e.schattenWeich ? 3 : 2; // 7 leckte als Sonnenfleck durch Wände
     if (!erste) {
       scene.traverse((o) => {
         const mesh = o as THREE.Mesh;
@@ -525,7 +526,7 @@ const hud = new Hud(document.getElementById('ui')!, {
   },
   onDienstWeg: (ort) => log.info(`Weg zeigen: ${ort.name}`),
   onResume: () => { paused = false; hud.showEsc(false); mausFangen(); },
-  onMainMenu: () => { charakterSpeichernBald(); paused = true; hud.showEsc(false); hud.showMenu(true); started = false; mausFreigeben(); },
+  onMainMenu: () => { charakterSpeichernBald(); charakterSlotsAnzeigen(); paused = true; hud.showEsc(false); hud.showMenu(true); started = false; mausFreigeben(); },
   onDialogClose: () => { hud.hideDialog(); mausFangen(); },
   onTeleport: (label, x, z) => {
     if (benchmarkLaeuft) return;
@@ -550,6 +551,8 @@ const hud = new Hud(document.getElementById('ui')!, {
   onBenchmark: () => { void benchmarkStarten(); },
   onBenchmarkCancel: () => benchmarkAbbrechen(),
   onQuestWaehlen: (questId) => questVerfolgen(questId),
+  onCharakterSlotWaehlen: (index) => { void charakterSlotWaehlen(index); },
+  onCharakterSlotLoeschen: (index) => { void charakterSlotLoeschen(index); },
 });
 hud.setGebiete(GEBIETE, null);
 hud.setInventarCallbacks({
@@ -1058,11 +1061,26 @@ async function cloudWeltPruefen(): Promise<void> {
   await cloudMapsAnwenden(neuere);
 }
 
-// Charakterstand: laden nach Login, speichern automatisch (nie vor dem Laden,
-// sonst würde ein frischer Charakter den gespeicherten überschreiben).
+// Charakter-Slots (v1.6.1): 5 Charaktere pro Konto im Hauptmenü.
+// Ohne Konto liegen dieselben 5 Slots lokal im Browser; mit Konto in
+// Firestore spieler/<uid>. Altstände (nur ein Charakter) migrieren in
+// Slot 1. Speichern nie vor dem Laden, sonst überschreibt ein frischer
+// Charakter den gespeicherten.
 let profilUid: string | null = null;
 let profilBereit = false;
 let speichernTimer: number | null = null;
+const CHARAKTER_SLOTS_KEY = 'auralis-neu-charakter-slots-v1';
+let charakterSlots: CharakterSlotsStand = (() => {
+  try {
+    const roh = localStorage.getItem(CHARAKTER_SLOTS_KEY);
+    return (roh ? charakterSlotsLesen(JSON.parse(roh)) : null) ?? leereCharakterSlots();
+  } catch { return leereCharakterSlots(); }
+})();
+let lokaleSlotsSicherung: CharakterSlotsStand | null = null;
+let slotsQuelle: 'lokal' | 'cloud' = 'lokal';
+let slotsInitialisiert = false;
+let slotWechselLaeuft = false;
+let pendingSlots: CharakterSlotsStand | null = null;
 
 function charakterSnapshot(): CharakterStand {
   return {
@@ -1074,6 +1092,69 @@ function charakterSnapshot(): CharakterStand {
     lager: lager.serialisieren(),
     basis: bauen.serialisieren(), anpassung, v160: standV160Snapshot(),
   };
+}
+
+function frischerCharakterStand(): CharakterStand {
+  const frischeQuests = new QuestSystem(ALLE_QUESTS, ALLE_LORE);
+  const frischesLager = new LagerSystem();
+  frischesLager.registriereHaus(BASIS_ID);
+  return {
+    level: 1, xp: 0, hp: 100, maxHp: 100, gold: 25,
+    mapId: WELT_ID, x: 0, z: 42, yaw: Math.PI,
+    quest: frischeQuests.serialize(),
+    items: startInventar().serialisieren(),
+    lager: frischesLager.serialisieren(),
+    basis: {
+      version: 1,
+      grundstueck: { id: BASIS_ID, x: 86, z: 86, breite: 28, tiefe: 28, yaw: 0, hoehe: 0 },
+      teile: [], naechsteId: 1,
+    },
+    anpassung: structuredClone(STANDARD_ANPASSUNG),
+    v160: {
+      name: 'Reisender', erstellungFertig: false, berufe: {},
+      buffs: null, gilde: null, spielTag: 1, kapitelGesehen: [],
+    },
+  };
+}
+
+function charakterSlotsAnzeigen(): void {
+  hud.setCharakterSlots(
+    charakterSlots.slots.map((slot) => slot ? {
+      name: slot.name, level: slot.stand.level, gold: slot.stand.gold,
+    } : { name: null }),
+    charakterSlots.aktivIndex,
+    slotsQuelle === 'cloud' ? '☁ Konto · online gespeichert' : '💾 Dieses Gerät',
+  );
+}
+
+/** Laufenden Charakter in den aktiven Slot übernehmen (ohne Persistenz). */
+function aktivenSlotSynchronisieren(): void {
+  if (!slotsInitialisiert || benchmarkLaeuft) return;
+  const i = charakterSlots.aktivIndex;
+  const alt = charakterSlots.slots[i];
+  // Leerer Slot bleibt leer, bis die Erstellung wirklich abgeschlossen
+  // ist – bloßes Anklicken erzeugt noch keinen Charakter.
+  if (!alt && !erstellungFertig) return;
+  const jetzt = Date.now();
+  charakterSlots.slots[i] = {
+    id: alt?.id ?? `slot-${i + 1}-${jetzt.toString(36)}`,
+    name: spielerName,
+    erstelltAmMs: alt?.erstelltAmMs ?? jetzt,
+    zuletztGespieltMs: jetzt,
+    stand: charakterSnapshot(),
+  };
+}
+
+function charakterSlotsPersistieren(): void {
+  if (slotsQuelle === 'lokal') {
+    try { localStorage.setItem(CHARAKTER_SLOTS_KEY, JSON.stringify(charakterSlots)); }
+    catch (err) { log.warn(`Charakter-Slots lokal nicht gespeichert: ${String(err)}`); }
+    return;
+  }
+  if (!cloud.user || !profilBereit) return;
+  void cloud.charakterSlotsSpeichern(structuredClone(charakterSlots))
+    .then(() => log.info('Cloud: Charakter-Slots gespeichert'))
+    .catch((err: unknown) => log.warn(`Cloud: Charakter-Slots nicht gespeichert: ${String(err)}`));
 }
 
 async function charakterAnwenden(standRoh: CharakterStand): Promise<void> {
@@ -1092,14 +1173,25 @@ async function charakterAnwenden(standRoh: CharakterStand): Promise<void> {
   player.maxHp = stand.maxHp;
   player.hp = Math.min(stand.hp, stand.maxHp);
   player.gold = stand.gold;
+  player.vy = 0; player.fly = false; player.swingT = -1; player.swingCooldown = 0;
   inventar = Inventar.deserialisieren(stand.items);
-  if (stand.anpassung) anpassung = anpassungLesen(stand.anpassung);
-  if (stand.v160) { standV160Anwenden(stand.v160); standV160Speichern(); }
+  anpassung = stand.anpassung
+    ? anpassungLesen(stand.anpassung) : structuredClone(STANDARD_ANPASSUNG);
+  if (stand.v160) standV160Anwenden(stand.v160);
+  else {
+    spielerName = 'Reisender'; erstellungFertig = true;
+    berufeStand = {}; gasthausBuffs = new GasthausBuffs();
+    gildenStand = new GildenStand(); spielTag = 1; kapitelGesehen = new Set();
+    hud.setBerufe(berufeStand);
+  }
   spielerFigurNeu();
   for (const w of quests.laden(stand.quest)) log.warn(`Quest-Stand: ${w}`);
   quests.setLevel(player.level);
-  if (stand.lager) for (const f of lager.laden(stand.lager as never).fehler) log.warn(`Lager: ${f}`);
-  if (stand.basis) { const r = bauen.laden(stand.basis as never); for (const f of r.fehler) log.warn(`Basis: ${f}`); bauKollisionAktualisieren(); }
+  // Fehlendes Lager/Basis heißt leer (neuer Charakter), nicht „alt behalten“.
+  lager.laden(stand.lager ?? { version: 1, stadt: {}, haus: {} });
+  lager.registriereHaus(BASIS_ID);
+  bauen.laden(stand.basis ?? frischerCharakterStand().basis);
+  bauKollisionAktualisieren();
   if (stand.mapId !== map?.id && MAP_TEXTS[stand.mapId]) {
     traveling = true;
     try {
@@ -1116,52 +1208,131 @@ async function charakterAnwenden(standRoh: CharakterStand): Promise<void> {
   chunks.updateVisibility(player.pos);
   updateStatsHud();
   updateQuestHud();
+  charakterSlotsAnzeigen();
+}
+
+async function slotStandAnwenden(index: number): Promise<void> {
+  const slot = charakterSlots.slots[index];
+  slotWechselLaeuft = true;
+  try {
+    await charakterAnwenden(slot ? structuredClone(slot.stand) : frischerCharakterStand());
+    if (slot) spielerName = slot.name;
+  } finally {
+    slotWechselLaeuft = false;
+  }
+  charakterSlotsAnzeigen();
+}
+
+async function charakterSlotWaehlen(index: number): Promise<void> {
+  if (!ready || slotWechselLaeuft || index < 0 || index >= 5) return;
+  if (index === charakterSlots.aktivIndex && slotsInitialisiert) {
+    hud.toast(charakterSlots.slots[index]
+      ? `🧍 ${charakterSlots.slots[index]!.name} ist schon gewählt.`
+      : '🧍 Leerer Slot gewählt – „Spielen“ erstellt den Charakter.');
+    return;
+  }
+  aktivenSlotSynchronisieren();
+  charakterSlots.aktivIndex = index;
+  charakterSlotsPersistieren();
+  await slotStandAnwenden(index);
+  const slot = charakterSlots.slots[index];
+  hud.toast(slot
+    ? `🧍 Charakter gewählt: ${slot.name} (Stufe ${slot.stand.level})`
+    : `🧍 Slot ${index + 1} leer – „Spielen“ erstellt einen neuen Charakter.`);
+  log.info(`Charakter-Slot ${index + 1} gewählt (${slot?.name ?? 'leer'})`);
+}
+
+async function charakterSlotLoeschen(index: number): Promise<void> {
+  const slot = charakterSlots.slots[index];
+  if (!slot || slotWechselLaeuft) return;
+  if (!window.confirm(
+    `Charakter „${slot.name}“ (Stufe ${slot.stand.level}) wirklich endgültig löschen?\n\n`
+    + 'Inventar, Quests, Lager und Basis dieses Charakters sind dann weg. '
+    + 'Die anderen Slots bleiben erhalten.')) return;
+  const warAktiv = index === charakterSlots.aktivIndex;
+  charakterSlots.slots[index] = null;
+  if (warAktiv) {
+    const naechster = charakterSlots.slots.findIndex((s) => s !== null);
+    charakterSlots.aktivIndex = naechster >= 0 ? naechster : index;
+  }
+  charakterSlotsPersistieren();
+  if (warAktiv) await slotStandAnwenden(charakterSlots.aktivIndex);
+  charakterSlotsAnzeigen();
+  hud.toast(`🗑 Charakter „${slot.name}“ gelöscht. Slot ${index + 1} ist wieder frei.`);
+  log.info(`Charakter-Slot ${index + 1} gelöscht (${slot.name})`);
 }
 
 function charakterSpeichernBald(): void {
   // Benchmark verändert Position/Zeit nur zum Messen: nie speichern.
-  if (benchmarkLaeuft) return;
-  if (!cloud.user || !profilBereit) return;
+  if (benchmarkLaeuft || slotWechselLaeuft || !slotsInitialisiert) return;
+  if (slotsQuelle === 'cloud' && (!cloud.user || !profilBereit)) return;
   if (speichernTimer !== null) window.clearTimeout(speichernTimer);
   speichernTimer = window.setTimeout(() => {
     speichernTimer = null;
-    void cloud.charakterSpeichern(charakterSnapshot())
-      .then(() => log.info('Cloud: Charakterstand gespeichert'))
-      .catch((err: unknown) => log.warn(`Cloud: Charakterstand nicht gespeichert: ${String(err)}`));
+    aktivenSlotSynchronisieren();
+    charakterSlotsPersistieren();
+    charakterSlotsAnzeigen();
   }, 2500);
+}
+
+async function slotsUebernehmen(
+  slots: CharakterSlotsStand, quelle: 'lokal' | 'cloud',
+): Promise<void> {
+  charakterSlots = slots;
+  slotsQuelle = quelle;
+  slotsInitialisiert = true;
+  await slotStandAnwenden(charakterSlots.aktivIndex);
+  charakterSlotsPersistieren();
 }
 
 const login = loginBox((user) => {
   if (!user) {
+    const warCloud = slotsQuelle === 'cloud';
     profilUid = null;
     profilBereit = false;
+    pendingSlots = null;
+    if (warCloud && lokaleSlotsSicherung) {
+      const lokal = lokaleSlotsSicherung;
+      lokaleSlotsSicherung = null;
+      if (ready) void slotsUebernehmen(lokal, 'lokal');
+      else { charakterSlots = lokal; slotsQuelle = 'lokal'; charakterSlotsAnzeigen(); }
+    }
     return;
   }
   if (profilUid === user.uid) return;
   profilUid = user.uid;
   profilBereit = false;
   void (async () => {
-    const stand = await cloud.charakterLaden();
+    const cloudSlots = await cloud.charakterSlotsLaden();
     if (profilUid !== user.uid) return;
-    if (stand && ready) {
-      await charakterAnwenden(stand);
-      hud.toast(`☁ Charakterstand geladen: Stufe ${stand.level}, ${stand.gold} Gold`);
-      log.info(`Cloud: Charakterstand angewendet (Stufe ${stand.level}, Map ${stand.mapId})`);
-    } else if (stand) {
-      // Welt lädt noch: Stand merken, nach dem Boot anwenden und erst dann
-      // speichern erlauben – sonst überschreibt der frische Charakter ihn.
-      pendingCharakter = stand;
-      return;
-    } else {
-      hud.toast('☁ Neues Konto: Charakterstand wird ab jetzt online gespeichert.');
-      log.info('Cloud: kein gespeicherter Charakterstand, neuer wird angelegt');
+    // Lokale Slots sichern, damit Abmelden wieder zu ihnen zurückführt.
+    if (slotsQuelle === 'lokal') {
+      aktivenSlotSynchronisieren();
+      lokaleSlotsSicherung = structuredClone(charakterSlots);
     }
+    // Neues Konto: vorhandene lokale Charaktere ins Konto übernehmen,
+    // statt sie zu verstecken oder zu überschreiben.
+    const slots = cloudSlots ?? structuredClone(charakterSlots);
+    if (!ready) {
+      pendingSlots = slots;
+      charakterSlots = slots;
+      slotsQuelle = 'cloud';
+      charakterSlotsAnzeigen();
+      return;
+    }
+    await slotsUebernehmen(slots, 'cloud');
     profilBereit = true;
-    charakterSpeichernBald();
+    charakterSlotsPersistieren();
+    const aktiv = charakterSlots.slots[charakterSlots.aktivIndex];
+    hud.toast(cloudSlots
+      ? `☁ Konto-Charaktere geladen${aktiv ? `: ${aktiv.name}, Stufe ${aktiv.stand.level}` : ''}`
+      : '☁ Neues Konto: deine Charaktere werden ab jetzt online gespeichert.');
+    log.info(`Cloud: Charakter-Slots ${cloudSlots ? 'geladen' : 'neu angelegt'} `
+      + `(${charakterSlots.slots.filter(Boolean).length}/5 belegt)`);
   })();
 });
 hud.menuLoginSlot.appendChild(login.element);
-let pendingCharakter: CharakterStand | null = null;
+charakterSlotsAnzeigen();
 
 window.setInterval(() => { void cloudWeltPruefen(); }, 60_000);
 window.setInterval(() => { if (started) charakterSpeichernBald(); }, 30_000);
@@ -1204,8 +1375,9 @@ function tierFigur(name: string): Creature {
   if (name.includes('Pferd')) return makeHorse(0x7a5230, false);
   if (name.includes('Möwe')) return makeBird(0xd8dde2, 0xffffff);
   if (name.includes('Katze')) return makeCat();
-  if (name.includes('Hund')) { const c = makeWolf('braun'); c.group.scale.setScalar(0.72); return c; }
-  return makeSheep();
+  if (name.toLowerCase().includes('hund')) return makeDog();
+  if (name.includes('Schaf')) return makeSheep();
+  return makeDog(); // unbekanntes Hoftier nie wieder als Schaf tarnen
 }
 
 // Route des fahrenden Händlers: Salzbucht → Grauwacht → Eichenwald und zurück
@@ -2851,7 +3023,12 @@ function logicStep(dt: number): void {
         && groundY < MEER_Y - 0.55) wasserY = MEER_Y;
     }
     const warSchwimmen = schwimmt;
-    schwimmt = wasserY !== null && player.vy <= 1.5;
+    if (!keys.has('Space')) schwimmSprungSperre = false;
+    // Nur nahe der Oberfläche wieder ins Schwimmen fallen: Wer aus dem
+    // Wasser springt, wird nicht am Scheitelpunkt zurück ins Wasser
+    // gesnappt und kann sich so nicht endlos hochschaukeln.
+    schwimmt = wasserY !== null && player.vy <= 0.5
+      && player.pos.y <= wasserY - 0.35;
     if (schwimmt && wasserY !== null) {
       if (!warSchwimmen && started) {
         effekte.spritzer(new THREE.Vector3(player.pos.x, wasserY + 0.1, player.pos.z), 42);
@@ -2864,7 +3041,10 @@ function logicStep(dt: number): void {
       player.vy = 0;
       player.grounded = false;
       warInLuft = false;
-      if (keys.has('Space') && started) { player.vy = 6.4; schwimmt = false; }
+      if (keys.has('Space') && started && !schwimmSprungSperre) {
+        player.vy = 6.4; schwimmt = false; schwimmSprungSperre = true;
+        spielerAktion.trigger('sprung', 0.42, 2);
+      }
       schwimmKlangT -= dt;
       if (player.speedNow > 0.2 && schwimmKlangT <= 0) {
         schwimmKlangT = 0.85; sound.platschen(0.35);
@@ -2973,6 +3153,12 @@ function logicStep(dt: number): void {
           : /skelett|bandit|räuber/.test(n.def.name.toLowerCase()) ? 13
           : n.def.name.toLowerCase().includes('spinne') ? 9 : 6) + (n.def.level ?? 1) * 0.9), n.def.name);
       }
+    } else if (n.def.kind === 'tier' && distToPlayer < 1.7 && started) {
+      // Persönlicher Abstand: Tiere stehen dem Spieler nicht im Gesicht.
+      // Ruhig wegdrehen und ausweichen statt durch die Kamera zu laufen.
+      n.yaw = Math.atan2(n.pos.x - player.pos.x, n.pos.z - player.pos.z);
+      moveSpeed = npcBewegen(n, n.yaw, 2.4, dt);
+      n.waitT = Math.max(n.waitT, 0.8);
     } else if (n.def.kind === 'tier' && distToPlayer < 9 && started
       && (n.def.name.includes('Reh') || n.def.name.includes('Hase')
         || n.def.name.includes('Hirsch') || n.def.name.includes('Fuchs')
@@ -3931,12 +4117,23 @@ async function boot(): Promise<void> {
       .then(() => log.info(`Cloud-Check (Hintergrund, nicht blockierend): ${((performance.now() - tCloud) / 1000).toFixed(2).replace('.', ',')} s`))
       .catch((err: unknown) => log.warn(`Cloud-Check fehlgeschlagen, lokale Welt gilt: ${String(err)}`));
   }
-  if (pendingCharakter) {
-    const stand = pendingCharakter;
-    pendingCharakter = null;
-    await charakterAnwenden(stand);
+  if (pendingSlots) {
+    const slots = pendingSlots;
+    pendingSlots = null;
+    await slotsUebernehmen(slots, 'cloud');
     profilBereit = true;
-    hud.toast(`☁ Charakterstand geladen: Stufe ${stand.level}, ${stand.gold} Gold`);
+    charakterSlotsPersistieren();
+    const aktiv = charakterSlots.slots[charakterSlots.aktivIndex];
+    hud.toast(`☁ Konto-Charaktere geladen${aktiv ? `: ${aktiv.name}, Stufe ${aktiv.stand.level}` : ''}`);
+  } else if (charakterSlots.slots.some((slot) => slot !== null)) {
+    await slotsUebernehmen(charakterSlots, 'lokal');
+  } else {
+    // Erster Start / Altspieler ohne Slot-Datei: laufender Stand wird
+    // Slot 1, sobald ein Charakter existiert oder erstellt wurde.
+    slotsInitialisiert = true;
+    aktivenSlotSynchronisieren();
+    charakterSlotsPersistieren();
+    charakterSlotsAnzeigen();
   }
   updateQuestHud();
   updateStatsHud();

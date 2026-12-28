@@ -1,6 +1,6 @@
 # Firebase – Auralis Neu
 
-Cloud-Speicher für die veröffentlichte Welt (Maps) und den Charakterstand
+Cloud-Speicher für die veröffentlichte Welt (Maps) und die Charakter-Slots
 jedes Spielers. Wie im alten Auralis, aber sauber: Passwörter macht nur
 Firebase Auth, veröffentlicht wird aus dem Editor, das Spiel lädt beim
 Start den neueren Stand und übernimmt ihn ohne Charakterverlust.
@@ -98,13 +98,17 @@ Maps im Repo (`src/maps/*.json`) sind Startwert und Offline-Ersatz. Wer
 die Welt ändern will, veröffentlicht aus dem Editor – ein Repo-Edit allein
 ändert online nichts.
 
-### Charakterstand (Spiel)
+### Charakter-Slots (Spiel)
 
-Mit Konto wird gespeichert: Stufe, XP, HP, Gold, Map + Position,
-Quest-Stand und Inventar-Anzahlen. Gespeichert wird automatisch (alle
-30 Sekunden, bei Quest-Abschluss, Stufenaufstieg, Trank, Hauptmenü und
-beim Wegschalten des Tabs), geladen direkt nach der Anmeldung. Ohne Konto
-bleibt der Charakter nur für diese Sitzung – wie bisher Stufe 1.
+Im Hauptmenü gibt es 5 Charakter-Slots: wählen, in leerem Slot neu
+erstellen und mit Rückfrage löschen. Je Slot getrennt gespeichert:
+Stufe, XP, HP, Gold, Map + Position, Quests, Inventar, Lager, Basis,
+Aussehen, Berufe/Gilde. Mit Konto liegen alle 5 Slots online in
+`spieler/<uid>` (aktiver Stand zusätzlich als `charakter`, damit alte
+Spielversionen weiter laden; alte Einzelstände migrieren in Slot 1).
+Ohne Konto liegen dieselben 5 Slots lokal im Browser. Gespeichert wird
+automatisch (alle 30 Sekunden, bei Quest-Abschluss, Stufenaufstieg,
+Trank, Hauptmenü, Slot-Wechsel und beim Wegschalten des Tabs).
 
 Ehrliche Grenze: Das ist Speichern, kein Server und kein Multiplayer.
 Der Client meldet seinen Stand selbst; gegen Cheats hilft erst der echte
@@ -116,7 +120,7 @@ Server (Roadmap Stufe 4).
 | --- | --- |
 | `welt/live` | Index: je Map Version, Zeitpunkt, Autor-UID, Chunk-Anzahl |
 | `welt/live/chunks/<mapId>_<i>` | Map-JSON in Stücken à 700.000 Zeichen (Firestore-Limit: 1 MB pro Dokument) |
-| `spieler/<uid>` | Charakterstand, nur für dieses Konto les-/schreibbar |
+| `spieler/<uid>` | 5 Charakter-Slots (`charakterSlots`, aktiver Stand zusätzlich als `charakter` für alte Versionen), nur für dieses Konto les-/schreibbar |
 | `editor-drafts/<uid>` | Editor-Entwurfs-Index (je Map Zeit/Objekte/Chunks), nur eigenes Konto |
 | `editor-drafts/<uid>/chunks/<mapId>_<i>` | Entwurfs-Map-JSON in Stücken à 700.000 Zeichen |
 

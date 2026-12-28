@@ -217,6 +217,9 @@ export interface HudCallbacks {
   onBenchmarkCancel: () => void;
   /** Questlog-Klick: diese Quest verfolgen (Navi zeigt dorthin, v1.1.3). */
   onQuestWaehlen?: (questId: string) => void;
+  /** Hauptmenü: Charakter-Slot wählen / löschen (5 Slots pro Konto). */
+  onCharakterSlotWaehlen?: (index: number) => void;
+  onCharakterSlotLoeschen?: (index: number) => void;
   /**
    * Aktionsleiste unten (Strand B): Knöpfe, die main ausführen muss
    * (Inventar/Charakter/Bauen/Heiltrank). Karte/Questlog/Hilfe/Berufe
@@ -284,6 +287,11 @@ const KARTE = {
   ] as { id: string; name: string; icon: string; x: number; z: number; art: string }[],
 };
 
+export interface CharakterSlotInfo {
+  name: string | null;
+  level?: number;
+  gold?: number;
+}
 export interface MinimapDot { x: number; z: number; color: string; r?: number; clamp?: boolean; diamond?: boolean }
 export interface QuestlogEintrag {
   titel: string; text: string; status: 'aktiv' | 'erledigt' | 'offen';
@@ -398,6 +406,7 @@ export class Hud {
   benchmarkOpen = false;
   /** Platz für die Login-Box im Hauptmenü (wird von main.ts gefüllt). */
   menuLoginSlot!: HTMLElement;
+  private menuCharakterSlots!: HTMLElement;
   // Strand B: Hilfe/Berufe/Tutorial + Dienst-Schilder + Aktionsleiste.
   hilfePanel!: HilfePanel;
   berufePanel!: BerufePanel;
@@ -1062,6 +1071,7 @@ export class Hud {
     el('div', 'menu-title', menuInhalt, 'AURALIS');
     el('div', 'menu-sub', menuInhalt, 'Eine Welt: Grauwacht · Eichenwald · Salzbucht');
     el('div', 'menu-version', menuInhalt, `Version ${SPIEL_VERSION} · Lokaler Modus`);
+    this.menuCharakterSlots = el('div', 'charakter-slots', menuInhalt);
     const play = el('button', 'btn big btn-spielen', menuInhalt, '▶ Spielen') as HTMLButtonElement;
     play.onclick = () => this.cb.onPlay();
     const karteMenu = el('button', 'btn big', menuInhalt, '🗺 Karte & Reise (M)') as HTMLButtonElement;
@@ -1967,6 +1977,46 @@ export class Hud {
   }
 
   // ---------- Panels ----------
+  /** 5 Charakter-Slots im Hauptmenü: wählen, neu erstellen, löschen. */
+  setCharakterSlots(slots: CharakterSlotInfo[], aktivIndex: number, quelle: string): void {
+    if (!this.menuCharakterSlots) return;
+    this.menuCharakterSlots.replaceChildren();
+    const kopf = el('div', 'charakter-slots-kopf', this.menuCharakterSlots);
+    el('span', '', kopf, '🧍 Charakter wählen');
+    el('span', 'charakter-slots-quelle', kopf, quelle);
+    const reihe = el('div', 'charakter-slots-reihe', this.menuCharakterSlots);
+    slots.slice(0, 5).forEach((slot, i) => {
+      const karte = el('div',
+        `charakter-slot${i === aktivIndex ? ' aktiv' : ''}${slot.name ? '' : ' leer'}`,
+        reihe);
+      karte.setAttribute('role', 'button');
+      karte.setAttribute('tabindex', '0');
+      karte.title = slot.name
+        ? `${slot.name} spielen (Slot ${i + 1})`
+        : `Neuen Charakter in Slot ${i + 1} erstellen`;
+      const waehlen = () => this.cb.onCharakterSlotWaehlen?.(i);
+      karte.onclick = waehlen;
+      karte.onkeydown = (ev) => {
+        if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); waehlen(); }
+      };
+      el('div', 'charakter-slot-nr', karte, `Slot ${i + 1}${i === aktivIndex ? ' · aktiv' : ''}`);
+      el('div', 'charakter-slot-name', karte, slot.name ?? '＋ Neuer Charakter');
+      el('div', 'charakter-slot-meta', karte, slot.name
+        ? `Stufe ${slot.level ?? 1} · ${slot.gold ?? 0} Gold`
+        : 'Leer – klicken zum Erstellen');
+      if (slot.name) {
+        const loeschen = el('button', 'charakter-slot-loeschen', karte, '🗑') as HTMLButtonElement;
+        loeschen.type = 'button';
+        loeschen.title = `${slot.name} endgültig löschen`;
+        loeschen.setAttribute('aria-label', `${slot.name} löschen`);
+        loeschen.onclick = (ev) => {
+          ev.stopPropagation();
+          this.cb.onCharakterSlotLoeschen?.(i);
+        };
+      }
+    });
+  }
+
   showMenu(show: boolean): void {
     this.menuOffen = show;
     this.menuBox.classList.toggle('hidden', !show);

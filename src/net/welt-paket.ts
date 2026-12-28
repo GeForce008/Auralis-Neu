@@ -194,6 +194,77 @@ export function charakterLesen(raw: unknown): CharakterStand | null {
   };
 }
 
+
+// ---------- Charakter-Slots (v1.6.1: 5 Charaktere pro Konto) ----------
+
+export const CHARAKTER_SLOTS_MAX = 5;
+
+export interface CharakterSlot {
+  id: string;
+  name: string;
+  erstelltAmMs: number;
+  zuletztGespieltMs: number;
+  stand: CharakterStand;
+}
+
+export interface CharakterSlotsStand {
+  format: 2;
+  aktivIndex: number;
+  slots: (CharakterSlot | null)[];
+}
+
+function slotName(stand: CharakterStand, ersatz: string): string {
+  const v160 = stand.v160 as { name?: unknown } | undefined;
+  return typeof v160?.name === 'string' && v160.name.trim()
+    ? v160.name.trim().slice(0, 24) : ersatz;
+}
+
+export function leereCharakterSlots(): CharakterSlotsStand {
+  return { format: 2, aktivIndex: 0, slots: Array(CHARAKTER_SLOTS_MAX).fill(null) };
+}
+
+/**
+ * Slot-Stand defensiv lesen. Alte Dokumente mit nur `charakter`
+ * (bis v1.6.0) migrieren verlustfrei in Slot 1. Kaputte Slots werden
+ * leer statt das ganze Konto zu blockieren; immer exakt 5 Slots.
+ */
+export function charakterSlotsLesen(raw: unknown): CharakterSlotsStand | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const dok = raw as { charakterSlots?: unknown; charakter?: unknown };
+  // Cloud-Dokument: { charakterSlots: {...} }; lokal: Stand direkt.
+  const roh = (dok.charakterSlots ?? raw) as Partial<CharakterSlotsStand>;
+  if (roh && Array.isArray(roh.slots)) {
+    const slots: (CharakterSlot | null)[] = Array(CHARAKTER_SLOTS_MAX).fill(null);
+    roh.slots.slice(0, CHARAKTER_SLOTS_MAX).forEach((eintrag, i) => {
+      if (!eintrag || typeof eintrag !== 'object') return;
+      const e = eintrag as Partial<CharakterSlot>;
+      const stand = charakterLesen({ charakter: e.stand });
+      if (!stand) return;
+      slots[i] = {
+        id: typeof e.id === 'string' && e.id ? e.id.slice(0, 80) : `slot-${i + 1}`,
+        name: typeof e.name === 'string' && e.name.trim()
+          ? e.name.trim().slice(0, 24) : slotName(stand, `Charakter ${i + 1}`),
+        erstelltAmMs: zahl(e.erstelltAmMs, Date.now(), 0, Number.MAX_SAFE_INTEGER),
+        zuletztGespieltMs: zahl(e.zuletztGespieltMs, Date.now(), 0, Number.MAX_SAFE_INTEGER),
+        stand,
+      };
+    });
+    const aktivRoh = Math.floor(zahl(roh.aktivIndex, 0, 0, CHARAKTER_SLOTS_MAX - 1));
+    const aktivIndex = slots[aktivRoh] ? aktivRoh
+      : Math.max(0, slots.findIndex((slot) => slot !== null));
+    return { format: 2, aktivIndex, slots };
+  }
+  const alt = charakterLesen(raw);
+  if (!alt) return null;
+  const jetzt = Date.now();
+  const slots: (CharakterSlot | null)[] = Array(CHARAKTER_SLOTS_MAX).fill(null);
+  slots[0] = {
+    id: 'slot-1', name: slotName(alt, 'Reisender'),
+    erstelltAmMs: jetzt, zuletztGespieltMs: jetzt, stand: alt,
+  };
+  return { format: 2, aktivIndex: 0, slots };
+}
+
 // ---------- Editor-Cloud-Entwurf (v1.1.5, nur eigenes Konto) ----------
 //
 // Firestore-Aufbau:

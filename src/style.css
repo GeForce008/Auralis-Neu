@@ -913,3 +913,35 @@ html, body { background: #08090b; color: var(--pergament); }
 .gebiete, .questlog, .inventory { z-index: 28; }
 .gebiete { max-height: 94vh; overflow: hidden; }
 .karte-rechts { overflow-y: auto; max-height: calc(94vh - 96px); padding-right: 4px; }
+
+
+/* Charakter-Slots im Hauptmenü (v1.6.1: 5 pro Konto) */
+.charakter-slots { width: min(760px, 94vw); margin: 4px 0 2px; padding: 10px 12px;
+  background: rgba(8,10,14,.72); border: 1px solid rgba(201,162,39,.55);
+  border-radius: 14px; box-shadow: 0 12px 34px rgba(0,0,0,.45); }
+.charakter-slots-kopf { display: flex; justify-content: space-between; gap: 12px;
+  color: #f4e7c3; font-weight: 800; margin-bottom: 8px; }
+.charakter-slots-quelle { color: #cbbd96; font-size: 12.5px; font-weight: 700; }
+.charakter-slots-reihe { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
+.charakter-slot { position: relative; min-height: 82px; padding: 9px 8px 8px;
+  border: 1px solid rgba(216,201,163,.28); border-radius: 11px;
+  background: rgba(255,255,255,.045); color: #eee4c8; cursor: pointer;
+  transition: border-color .15s, background .15s, transform .15s; }
+.charakter-slot:hover, .charakter-slot:focus-visible { border-color: #c9a227;
+  background: rgba(201,162,39,.13); transform: translateY(-1px); outline: none; }
+.charakter-slot.aktiv { border-color: #e8c84a; background: rgba(201,162,39,.2);
+  box-shadow: inset 0 0 0 1px rgba(232,200,74,.45); }
+.charakter-slot.leer { color: #bdb096; border-style: dashed; }
+.charakter-slot-nr { font-size: 11px; letter-spacing: .06em; text-transform: uppercase;
+  color: #c9a227; font-weight: 800; }
+.charakter-slot-name { margin-top: 5px; font-size: 15px; font-weight: 900;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.charakter-slot-meta { margin-top: 3px; font-size: 12px; color: #cfc3a2; }
+.charakter-slot-loeschen { position: absolute; right: 5px; top: 5px; width: 27px; height: 27px;
+  border: 1px solid rgba(255,154,138,.45); border-radius: 8px; cursor: pointer;
+  background: rgba(80,20,16,.55); color: #ffb2a4; }
+.charakter-slot-loeschen:hover { background: rgba(140,35,25,.75); color: #fff; }
+@media (max-width: 720px) {
+  .charakter-slots-reihe { grid-template-columns: repeat(2, 1fr); }
+  .charakter-slot:last-child { grid-column: span 2; }
+}

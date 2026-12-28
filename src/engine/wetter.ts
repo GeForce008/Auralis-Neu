@@ -231,7 +231,7 @@ export class WetterSystem {
     const kuppelMat = new THREE.ShaderMaterial({
       uniforms: this.kuppelUniforms,
       side: THREE.BackSide,
-      depthWrite: false,
+      depthWrite: false, depthTest: true,
       fog: false,
       vertexShader: /* glsl */ `
         varying vec3 vRichtung;
@@ -278,7 +278,7 @@ export class WetterSystem {
 
     // --- Sonnenscheibe + Glow-Sprite ---
     this.sonnenScheibeMat = new THREE.MeshBasicMaterial({
-      color: 0xfff6dd, transparent: true, opacity: 1, fog: false, depthWrite: false,
+      color: 0xfff6dd, transparent: true, opacity: 1, fog: false, depthWrite: false, depthTest: true,
     });
     this.sonnenScheibe = new THREE.Mesh(new THREE.CircleGeometry(30, 32), this.sonnenScheibeMat);
     this.sonnenScheibe.frustumCulled = false;
@@ -287,7 +287,7 @@ export class WetterSystem {
 
     this.sonnenGlowMat = new THREE.SpriteMaterial({
       map: glowTextur(), color: 0xf2ddae, transparent: true, opacity: 0.8,
-      fog: false, depthWrite: false, blending: THREE.AdditiveBlending,
+      fog: false, depthWrite: false, depthTest: true, blending: THREE.AdditiveBlending,
     });
     this.sonnenGlow = new THREE.Sprite(this.sonnenGlowMat);
     this.sonnenGlow.scale.set(360, 360, 1);
@@ -310,7 +310,7 @@ export class WetterSystem {
     }
     this.wolkenMat = new THREE.MeshBasicMaterial({
       map: wolkenTextur(), transparent: true, opacity: 0.5,
-      depthWrite: false, fog: false, // FrontSide: DoubleSide kostet 2 Draw Calls
+      depthWrite: false, depthTest: true, fog: false, // FrontSide: DoubleSide kostet 2 Draw Calls
     });
     this.wolkenMesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), this.wolkenMat, WOLKEN);
     this.wolkenMesh.frustumCulled = false;
@@ -384,7 +384,7 @@ export class WetterSystem {
     // 1 Draw Call, wie der Sonnen-Glow).
     this.mondGlowMat = new THREE.SpriteMaterial({
       map: glowTextur(), color: 0xaec6e8, transparent: true, opacity: 0,
-      fog: false, depthWrite: false, blending: THREE.AdditiveBlending,
+      fog: false, depthWrite: false, depthTest: true, blending: THREE.AdditiveBlending,
     });
     this.mondGlow = new THREE.Sprite(this.mondGlowMat);
     this.mondGlow.scale.set(150, 150, 1);

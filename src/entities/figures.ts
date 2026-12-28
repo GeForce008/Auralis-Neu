@@ -1206,6 +1206,52 @@ export function makeWolf(farbVariante: WolfFarbVariante = 'grau'): Creature {
   return finishCreature(group, body, legs, { gaitRate: 0.95, bobAmp: 0.045, head, tail });
 }
 
+/**
+ * Hofhund (v1.6.1, Ronnys Screenshot: „Hofhund ist ein Schaf“):
+ * eigenes Hundemodell statt skaliertem Wolf/Schaf-Fallback –
+ * Schlappohren, kurze Schnauze, Zunge, rotes Halsband mit Marke,
+ * braun-weiße Flecken und hoch getragene, wedelnde Rute.
+ */
+export function makeDog(): Creature {
+  const group = new THREE.Group();
+  const body = new THREE.Group();
+  group.add(body);
+  const fell = 0x8a5f36, dunkel = 0x5d3d24, hell = 0xe8dcc4;
+  body.add(flatMesh([
+    ball(0.3, fell, 0, 0.62, 0.22, 0.78, 0.88, 1.25),       // Brust
+    ball(0.29, fell, 0, 0.64, -0.16, 0.76, 0.86, 1.35),     // Rumpf
+    ball(0.27, hell, 0, 0.52, 0.05, 0.7, 0.72, 1.45),       // heller Bauch
+    ball(0.19, dunkel, 0.17, 0.72, -0.28, 0.55, 0.8, 1.1),  // Rückenfleck
+    ball(0.16, hell, -0.18, 0.66, 0.3, 0.5, 0.85, 0.95),    // Schulterfleck
+    seg([0, 0.68, 0.42], [0, 0.82, 0.58], 0.19, 0.15, fell, 9), // Hals
+    tor(0.19, 0.035, 0xa83a30, 0, 0.78, 0.5, 1.05),          // Halsband
+    ball(0.045, 0xc9a227, 0, 0.62, 0.66, 1, 1.15, 0.45),    // Marke
+  ]));
+  const legs: LegAnim[] = [];
+  addLeg(body, legs, -0.17, 0.52, 0.34, straightLeg(0.52, 0.062, fell, dunkel, hell), 0, 0.55);
+  addLeg(body, legs, 0.17, 0.52, 0.34, straightLeg(0.52, 0.062, fell, dunkel, hell), Math.PI, 0.55);
+  addLeg(body, legs, -0.18, 0.54, -0.38, straightLeg(0.54, 0.07, fell, dunkel, hell), Math.PI, 0.5);
+  addLeg(body, legs, 0.18, 0.54, -0.38, straightLeg(0.54, 0.07, fell, dunkel, hell), 0, 0.5);
+  const tail = addTail(body, 0, 0.72, -0.52, [
+    seg([0, 0, 0], [0, 0.18, -0.22], 0.055, 0.042, fell, 7),
+    seg([0, 0.18, -0.22], [0, 0.34, -0.3], 0.042, 0.03, hell, 7),
+    ball(0.05, hell, 0, 0.37, -0.31),
+  ]);
+  const head = addHead(body, 0, 0.88, 0.62, [
+    ball(0.19, fell, 0, 0.02, 0, 0.86, 0.88, 1.0),          // Schädel
+    ball(0.13, hell, 0, 0.1, 0.08, 0.62, 0.72, 1.0),        // Blesse
+    ball(0.12, dunkel, -0.13, 0.08, 0.02, 0.72, 0.9, 0.95), // Augenfleck
+    seg([0, -0.03, 0.12], [0, -0.05, 0.34], 0.105, 0.07, hell, 9), // kurze Schnauze
+    ball(0.055, 0x1c1713, 0, -0.035, 0.37, 1.05, 0.85, 0.85), // Nase
+    box(0.07, 0.11, 0.025, 0xc96a72, 0.035, -0.16, 0.3, 0.25), // Zunge
+    ball(0.034, 0x241a12, -0.095, 0.07, 0.15),               // Augen
+    ball(0.034, 0x241a12, 0.095, 0.07, 0.15),
+    ball(0.16, dunkel, -0.19, -0.08, -0.02, 0.42, 1.25, 0.72), // Schlappohren
+    ball(0.16, dunkel, 0.19, -0.08, -0.02, 0.42, 1.25, 0.72),
+  ]);
+  return finishCreature(group, body, legs, { gaitRate: 1.15, bobAmp: 0.04, head, tail });
+}
+
 export function makeSheep(): Creature {
   const group = new THREE.Group();
   const body = new THREE.Group();
