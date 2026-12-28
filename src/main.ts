@@ -23,7 +23,8 @@ import {
   makeKultist, makeGeist, makeElementar, makeBestie,
   animateCart, makeFox, makeCat, makeGoat, type Cart,
   animateCreature, makeNameSprite, HpBar, disposeFigure, npcAussehen,
-  type Figure, type Creature, type FigureStyle,
+  makeViewWeapon, type Figure, type Creature, type FigureStyle,
+  type FigureAction, type CreatureAction,
 } from './entities/figures';
 import { Hud, SPIEL_VERSION, type GebietInfo, type Einstellungen } from './ui/hud';
 import {
@@ -35,7 +36,8 @@ import { WetterSystem, type WetterArt, type ZeitPreset } from './engine/wetter';
 import { SoundSystem, regionAusGebiet, type Untergrund } from './engine/sound';
 import { npcDistanzGating } from './engine/sichtbarkeit';
 import { EffektSystem } from './engine/effekte';
-import { LebenSystem } from './engine/leben';
+import { LebenSystem, MEER_Y } from './engine/leben';
+import { AktionsSpieler, AKTIONS_DAUER } from './game/aktionen';
 import { LocalTransport, type Transport } from './net/transport';
 import { cloud, type GeladeneMap } from './net/firebase';
 import type { CharakterStand } from './net/welt-paket';
@@ -154,6 +156,8 @@ const leben = new LebenSystem(scene, (key) => loader.material(key));
 const loot = new LootSystem(scene, { onAufsammeln: (d) => {
   if (d.art === 'gold') { player.gold += d.betrag; hud.toast(`🪙 +${d.betrag} Gold`); }
   else itemErhalten(d.id, d.anzahl);
+  spielerAktion.trigger('loot', AKTIONS_DAUER.loot, 2);
+  effekte.heilGlitzer(player.pos.clone().add(new THREE.Vector3(0, 1, 0)), 0xffd75e, 22);
   sound.klick(); updateStatsHud(); charakterSpeichernBald();
 }});
 const sammeln = new SammelSystem(scene, {});
@@ -269,12 +273,40 @@ function spielerStyle(): FigureStyle {
 }
 let playerFig: Figure = makeFigure(spielerStyle());
 scene.add(playerFig.group);
+// v1.4.0: Ansicht (V), Zielen/Bogen, Aktions-Animationen, Schwimmen.
+let erstePerson = (() => { try { return localStorage.getItem('auralis-neu-ansicht') === 'ego'; } catch { return false; } })();
+let zielen = false;
+let bogenLaedt = false;
+let bogenLadung = 0;
+let bogenKlangT = 0;
+let trefferMarkeT = 0;
+let schwimmt = false;
+let schwimmPhase = 0;
+let schwimmKlangT = 0;
+let warInLuft = false;
+let fallTempo = 0;
+const spielerAktion = new AktionsSpieler();
+scene.add(camera); // für Viewmodel (Waffe in Ego-Ansicht)
+let viewWeapon: THREE.Group | null = null;
+function waffenArtJetzt(): string { return inventar.ausgeruesteteDef('waffe')?.waffenArt ?? 'schwert'; }
+function istFernkampf(): boolean { const a = waffenArtJetzt(); return a === 'bogen' || a === 'stab'; }
+function viewWeaponNeu(): void {
+  if (viewWeapon) { camera.remove(viewWeapon); disposeFigure(viewWeapon); }
+  viewWeapon = makeViewWeapon(spielerStyle());
+  const bogen = waffenArtJetzt() === 'bogen';
+  viewWeapon.position.set(bogen ? 0.04 : 0.34, bogen ? -0.1 : -0.34, bogen ? -1.02 : -0.62);
+  viewWeapon.scale.setScalar(bogen ? 0.72 : 1);
+  viewWeapon.visible = erstePerson;
+  camera.add(viewWeapon);
+}
+viewWeaponNeu();
 function spielerFigurNeu(): void {
   const pos = playerFig.group.position.clone(), rot = playerFig.group.rotation.y;
   scene.remove(playerFig.group); disposeFigure(playerFig.group);
   playerFig = makeFigure(spielerStyle());
   playerFig.group.position.copy(pos); playerFig.group.rotation.y = rot;
   scene.add(playerFig.group);
+  viewWeaponNeu();
   try { localStorage.setItem('auralis-neu-anpassung', JSON.stringify(anpassung)); } catch { /* Cloud bleibt */ }
 }
 
@@ -297,6 +329,7 @@ interface RuntimeNpc {
   waitT: number; attackCd: number; speedNow: number; aggroT?: number;
   hpBar: HpBar;
   cart?: Cart; horse?: Creature; routeIdx?: number; routeDir?: number; routeWait?: number;
+  aktion?: AktionsSpieler; todT?: number; sprechenT?: number;
 }
 let npcs: RuntimeNpc[] = [];
 let portalVisuals: { def: MapPortal; group: THREE.Group; ring: THREE.Mesh }[] = [];
@@ -885,12 +918,17 @@ function toggleFly(): void {
   log.info(`Admin: Fliegen ${player.fly ? 'an' : 'aus'}`);
 }
 
-function teleport(x: number, z: number): void {
+function teleport(x: number, z: number, animiert = true): void {
+  if (animiert && started) {
+    spielerAktion.trigger('teleport', AKTIONS_DAUER.teleport, 6);
+    effekte.teleportGlitzer(player.pos.clone().add(new THREE.Vector3(0, 0.4, 0)));
+  }
   player.pos.x = x; player.pos.z = z;
   player.pos.y = terrain ? terrain.groundAt(x, z) : 0;
   player.flyY = player.pos.y;
   player.vy = 0;
   chunks.updateVisibility(player.pos);
+  if (animiert && started) effekte.teleportGlitzer(player.pos.clone().add(new THREE.Vector3(0, 0.4, 0)));
   if (map?.id === WELT_ID) for (const e of quests.onOrt(aktuelleRegion())) questEreignis(e);
 }
 
@@ -1598,7 +1636,10 @@ function gainXp(amount: number): void {
     player.gold += 25 + player.level * 5; itemErhalten('trank', 1, true);
     hud.toast(`⭐ Stufe ${player.level}! HP voll · +${25 + player.level * 5} Gold · +1 Heiltrank · neue Ausrüstung möglich (I)`);
     quests.setLevel(player.level);
-    sound.quest();
+    spielerAktion.trigger('levelup', AKTIONS_DAUER.levelup, 7);
+    effekte.heilGlitzer(player.pos.clone().add(new THREE.Vector3(0, 0.3, 0)), 0xffd75e, 90);
+    effekte.teleportGlitzer(player.pos.clone(), 0xffd75e);
+    sound.levelUp();
     log.info(`Stufenaufstieg: Stufe ${player.level}`);
     charakterSpeichernBald();
   }
@@ -1618,6 +1659,7 @@ function nearestNpc(maxDist: number): RuntimeNpc | null {
 
 function talkTo(n: RuntimeNpc): void {
   const name = n.def.name;
+  n.sprechenT = 2.4;
   n.yaw = Math.atan2(player.pos.x - n.pos.x, player.pos.z - n.pos.z);
   if (n.def.kind === 'tier') {
     hud.toast(name.includes('Huhn') ? '🐔 Gack gack.'
@@ -1684,7 +1726,13 @@ function interact(): void {
     const waffe = inventar.ausgeruesteteDef('waffe');
     const r = sammeln.abbauen(knoten.id, waffe?.id ?? null);
     hud.toast(r.meldung);
-    if (r.ok && r.ertrag) { itemErhalten(r.ertrag.id, r.ertrag.anzahl, true); sound.treffer(); charakterSpeichernBald(); }
+    spielerAktion.trigger('sammeln', AKTIONS_DAUER.sammeln, 3);
+    player.yaw = Math.atan2(knoten.x - player.pos.x, knoten.z - player.pos.z);
+    if (r.ok && r.ertrag) {
+      itemErhalten(r.ertrag.id, r.ertrag.anzahl, true);
+      effekte.trefferFunken(new THREE.Vector3(knoten.x, knoten.y + 1, knoten.z), 0xc9a86a, 26);
+      sound.hammer(); charakterSpeichernBald();
+    } else sound.fehler();
     return;
   }
   const npc = nearestNpc(3.4);
@@ -1700,13 +1748,170 @@ function interact(): void {
 }
 
 // ---------- Kampf ----------
+// v1.4.0: Bogen = spannen (Rechtsklick halten) + Pfeil-Projektil mit
+// Schwerkraft, Stab = Zauber-Projektil, Nahkampf wie bisher. Fadenkreuz
+// zeigt Ziel/Ladung/Treffer (HUD). Alle Treffer laufen über gegnerTreffen.
+interface Projektil {
+  gruppe: THREE.Group; vel: THREE.Vector3; schaden: number;
+  art: 'pfeil' | 'zauber'; leben: number; reichweite: number; geflogen: number;
+}
+const projektile: Projektil[] = [];
+
+function blickRichtung(): THREE.Vector3 {
+  // camPitch > 0 = Blick nach unten (Maus runter), wie Orbit-Kamera.
+  const cp = Math.cos(camPitch);
+  return new THREE.Vector3(Math.sin(camYaw) * cp, -Math.sin(camPitch), Math.cos(camYaw) * cp).normalize();
+}
+
+function gegnerTreffen(n: RuntimeNpc, dmg: number, kritisch: boolean,
+                       richtung?: THREE.Vector3): void {
+  n.hp -= dmg;
+  n.aggroT = 12;
+  if (!n.aktion) n.aktion = new AktionsSpieler();
+  n.aktion.trigger('treffer', AKTIONS_DAUER.treffer, 4);
+  trefferMarkeT = 0.22;
+  const proj = n.pos.clone().add(new THREE.Vector3(0, 2.1, 0)).project(camera);
+  if (proj.z < 1) {
+    hud.schadenszahl(kritisch ? `💥 −${dmg}` : `−${dmg}`,
+      (proj.x * 0.5 + 0.5) * window.innerWidth,
+      (-proj.y * 0.5 + 0.5) * window.innerHeight);
+  }
+  n.hpBar.set(Math.max(0, n.hp / n.maxHp));
+  if (richtung) {
+    const l = Math.hypot(richtung.x, richtung.z);
+    if (l > 0.01) { n.pos.x += (richtung.x / l) * 0.55; n.pos.z += (richtung.z / l) * 0.55; }
+  }
+  effekte.trefferFunken(n.pos.clone().add(new THREE.Vector3(0, 1.3, 0)),
+    kritisch ? 0xffd75e : 0xff8a6a, kritisch ? 34 : 20);
+  transport.send({ type: 'attack', payload: { target: n.def.id, dmg } });
+  log.info(`Treffer: ${n.def.name} −${dmg} HP (${Math.max(0, n.hp)}/${n.maxHp})`);
+  sound.treffer();
+  if (n.hp <= 0) killNpc(n);
+}
+
+function projektilStarten(art: 'pfeil' | 'zauber', kraft: number): void {
+  const st = inventar.stats(player.level);
+  const dir = blickRichtung();
+  player.yaw = camYaw;
+  const start = player.pos.clone().add(new THREE.Vector3(0, 1.55, 0)).addScaledVector(dir, 0.7);
+  const gruppe = new THREE.Group();
+  if (art === 'pfeil') {
+    const schaft = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.78, 6),
+      new THREE.MeshStandardMaterial({ color: 0x8a6a42, roughness: 0.8 }));
+    schaft.rotation.x = Math.PI / 2;
+    const spitze = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.16, 8),
+      new THREE.MeshStandardMaterial({ color: 0xb8c0c8, roughness: 0.35, metalness: 0.7 }));
+    spitze.rotation.x = Math.PI / 2; spitze.position.z = 0.46;
+    const feder = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.13, 0.18),
+      new THREE.MeshStandardMaterial({ color: 0xd8d2c4, roughness: 0.9 }));
+    feder.position.z = -0.34;
+    gruppe.add(schaft, spitze, feder);
+  } else {
+    const vz = VERZAUBERUNGEN[anpassung.waffe.verzauberung];
+    const farbe = anpassung.waffe.verzauberung === 'keine' ? 0x9a7bff : vz.farbe;
+    const kern = new THREE.Mesh(new THREE.SphereGeometry(0.16, 14, 10),
+      new THREE.MeshBasicMaterial({ color: farbe }));
+    const huelle = new THREE.Mesh(new THREE.SphereGeometry(0.27, 14, 10),
+      new THREE.MeshBasicMaterial({ color: farbe, transparent: true, opacity: 0.28 }));
+    gruppe.add(kern, huelle);
+  }
+  gruppe.position.copy(start);
+  gruppe.lookAt(start.clone().add(dir));
+  scene.add(gruppe);
+  const tempo = art === 'pfeil' ? 17 + kraft * 30 : 24;
+  projektile.push({
+    gruppe, vel: dir.multiplyScalar(tempo),
+    schaden: st.schaden * waffenBonus(anpassung.waffe) * (art === 'pfeil' ? 0.45 + kraft * 0.95 : 1),
+    art, leben: 4, reichweite: Math.max(18, st.reichweite * 2.2), geflogen: 0,
+  });
+}
+
+function projektileUpdate(dt: number): void {
+  for (let i = projektile.length - 1; i >= 0; i--) {
+    const pr = projektile[i];
+    pr.leben -= dt;
+    if (pr.art === 'pfeil') pr.vel.y -= 9.5 * dt;
+    const schritt = pr.vel.clone().multiplyScalar(dt);
+    pr.gruppe.position.add(schritt);
+    pr.geflogen += schritt.length();
+    pr.gruppe.lookAt(pr.gruppe.position.clone().add(pr.vel));
+    if (pr.art === 'zauber') {
+      effekte.trefferFunken(pr.gruppe.position.clone(), 0x9a7bff, 2);
+    }
+    let weg = pr.leben <= 0 || pr.geflogen > pr.reichweite;
+    // Gegner-Treffer (Kugel um Brusthöhe, großzügig für große Wesen)
+    if (!weg) {
+      for (const n of npcs) {
+        if (!n.alive || n.def.kind !== 'gegner') continue;
+        const ziel = n.pos.clone().add(new THREE.Vector3(0, 1.15, 0));
+        if (pr.gruppe.position.distanceTo(ziel) < 0.95) {
+          const kritisch = Math.random() < 0.14;
+          const dmg = Math.max(1, Math.round(pr.schaden * (0.85 + Math.random() * 0.3) * (kritisch ? 1.8 : 1)));
+          gegnerTreffen(n, dmg, kritisch, pr.vel);
+          weg = true;
+          break;
+        }
+      }
+    }
+    // Boden/Wasser-Treffer
+    if (!weg && terrain) {
+      const g = terrain.groundAt(pr.gruppe.position.x, pr.gruppe.position.z);
+      if (pr.gruppe.position.y <= g + 0.05) {
+        effekte.trefferFunken(pr.gruppe.position.clone(), pr.art === 'pfeil' ? 0xc9a86a : 0x9a7bff, 16);
+        weg = true;
+      }
+    }
+    if (weg) {
+      scene.remove(pr.gruppe);
+      pr.gruppe.traverse((o) => {
+        const m = o as THREE.Mesh;
+        m.geometry?.dispose();
+        (m.material as THREE.Material | undefined)?.dispose();
+      });
+      projektile.splice(i, 1);
+    }
+  }
+}
+
+/** Ziel im Fadenkreuz? Gegner nahe der Blickachse (für rote Markierung). */
+function zielImFadenkreuz(): boolean {
+  if (!istFernkampf() && !erstePerson) return false;
+  const dir = blickRichtung();
+  const auge = player.pos.clone().add(new THREE.Vector3(0, 1.6, 0));
+  for (const n of npcs) {
+    if (!n.alive || n.def.kind !== 'gegner') continue;
+    const zu = n.pos.clone().add(new THREE.Vector3(0, 1.15, 0)).sub(auge);
+    const d = zu.length();
+    if (d < 2 || d > 55) continue;
+    if (zu.normalize().dot(dir) > 0.995) return true;
+  }
+  return false;
+}
+
 function attack(): void {
   if (player.swingCooldown > 0 || hud.dialogOpen) return;
+  const art = waffenArtJetzt();
   const st = inventar.stats(player.level);
+  if (art === 'bogen') {
+    // Ohne Spannen: schwacher Schnellschuss; gespannt schießt Loslassen.
+    player.swingCooldown = 1 / Math.max(0.2, st.tempo);
+    projektilStarten('pfeil', Math.max(0.25, bogenLadung));
+    sound.schuss(Math.max(0.25, bogenLadung));
+    bogenLadung = 0; bogenLaedt = false;
+    return;
+  }
+  if (art === 'stab') {
+    player.swingCooldown = 1 / Math.max(0.2, st.tempo);
+    spielerAktion.trigger('zauber', AKTIONS_DAUER.zauber, 3);
+    projektilStarten('zauber', 1);
+    effekte.teleportGlitzer(player.pos.clone().add(new THREE.Vector3(0, 1.4, 0)), 0x9a7bff);
+    sound.zauber();
+    return;
+  }
   player.swingCooldown = 1 / Math.max(0.2, st.tempo);
   player.swingT = 0;
+  if (zielen || erstePerson) player.yaw = camYaw;
   sound.schwert();
-  let getroffen = false;
   const fx = Math.sin(player.yaw), fz = Math.cos(player.yaw);
   for (const n of npcs) {
     if (!n.alive || n.def.kind !== 'gegner') continue;
@@ -1717,30 +1922,18 @@ function attack(): void {
     if (dot < 0.25 && d > 1.4) continue;
     const kritisch = Math.random() < 0.12;
     const dmg = Math.round(st.schaden * waffenBonus(anpassung.waffe) * (0.85 + Math.random() * 0.3) * (kritisch ? 1.8 : 1));
-    getroffen = true;
-    n.hp -= dmg;
-    // Kleine Schadenszahl über dem Gegner (Einstellung Spiel-Tab).
-    const proj = n.pos.clone().add(new THREE.Vector3(0, 2.1, 0)).project(camera);
-    if (proj.z < 1) {
-      hud.schadenszahl(kritisch ? `💥 −${dmg}` : `−${dmg}`,
-        (proj.x * 0.5 + 0.5) * window.innerWidth,
-        (-proj.y * 0.5 + 0.5) * window.innerHeight);
-    }
-    n.hpBar.set(Math.max(0, n.hp / n.maxHp));
-    // Rückstoß
-    if (d > 0.01) { n.pos.x += (dx / d) * 0.55; n.pos.z += (dz / d) * 0.55; }
-    transport.send({ type: 'attack', payload: { target: n.def.id, dmg } });
-    log.info(`Treffer: ${n.def.name} −${dmg} HP (${Math.max(0, n.hp)}/${n.maxHp})`);
-    if (n.hp <= 0) killNpc(n);
+    gegnerTreffen(n, dmg, kritisch, new THREE.Vector3(dx, 0, dz));
   }
-  if (getroffen) sound.treffer();
 }
 
 let killsOhneAusruestung = 0;
 function killNpc(n: RuntimeNpc): void {
   n.alive = false;
-  n.respawnT = istDungeon(map?.id) ? 600 : 30; // Dungeon-Gegner: 10 Minuten (Ronny)
-  n.group.visible = false;
+  n.todT = 0.0001; // Todes-Animation läuft, dann verstecken (logicStep)
+  n.respawnT = (istDungeon(map?.id) ? 600 : 30) + 1.2; // Dungeon: 10 Minuten (Ronny)
+  n.hpBar.set(0);
+  sound.gegnerTod();
+  effekte.trefferFunken(n.pos.clone().add(new THREE.Vector3(0, 1, 0)), 0xb48ce0, 30);
   const xp = 28 + (n.def.level ?? 1) * 13;
   gainXp(xp);
   const garantiert = killsOhneAusruestung >= 4;
@@ -1757,10 +1950,14 @@ function killNpc(n: RuntimeNpc): void {
 function hurtPlayer(dmgRoh: number, from: string): void {
   const dmg = Math.max(1, Math.round(dmgRoh * inventar.stats(player.level).schadensFaktor));
   player.hp -= dmg;
+  spielerAktion.trigger('treffer', AKTIONS_DAUER.treffer, 5);
+  effekte.trefferFunken(player.pos.clone().add(new THREE.Vector3(0, 1.3, 0)), 0xff6a5e, 16);
   sound.schaden();
   updateStatsHud();
   log.warn(`${from} trifft dich: −${dmg} HP (${Math.max(0, Math.ceil(player.hp))}/${player.maxHp})`);
   if (player.hp <= 0) {
+    spielerAktion.trigger('tod', AKTIONS_DAUER.tod, 9);
+    effekte.teleportGlitzer(player.pos.clone(), 0xff6a5e);
     player.hp = player.maxHp;
     if (map) teleport(map.spawn.x, map.spawn.z);
     hud.toast('💀 Du wurdest besiegt und wachst am Spawn wieder auf.');
@@ -1776,7 +1973,9 @@ function usePotion(): void {
   const heilung = def?.heilung ?? 45;
   player.hp = Math.min(player.maxHp, player.hp + heilung);
   hud.toast(`🧪 Heiltrank benutzt (+${heilung} HP, noch ${inventar.anzahlVon('trank')})`);
-  sound.klick(); charakterSpeichernBald(); updateStatsHud();
+  spielerAktion.trigger('trinken', AKTIONS_DAUER.trinken, 3);
+  effekte.heilGlitzer(player.pos.clone().add(new THREE.Vector3(0, 0.6, 0)));
+  sound.heilung(); charakterSpeichernBald(); updateStatsHud();
 }
 
 // ---------- Eingabe + Pointer Lock (F7 = Maus frei/fangen) ----------
@@ -1810,6 +2009,15 @@ document.addEventListener('pointerlockchange', () => {
   log.info(`Maus ${mausGefangen ? 'gefangen (Pointer Lock)' : 'frei'}`);
 });
 
+function ansichtWechseln(): void {
+  erstePerson = !erstePerson;
+  try { localStorage.setItem('auralis-neu-ansicht', erstePerson ? 'ego' : 'dritte'); } catch { /* egal */ }
+  if (viewWeapon) viewWeapon.visible = erstePerson;
+  if (!erstePerson) camPitch = THREE.MathUtils.clamp(camPitch, -0.08, 1.3);
+  hud.toast(erstePerson ? '👁 Ego-Ansicht (V wechselt zurück) · Rechtsklick zielen' : '👁 Third-Person-Ansicht (V wechselt)');
+  log.info(`Ansicht: ${erstePerson ? 'First Person' : 'Third Person'}`);
+}
+window.addEventListener('contextmenu', (ev) => { if (started) ev.preventDefault(); });
 window.addEventListener('keydown', (ev) => {
   if (hud.einstellungenOpen && ev.code === 'Escape') {
     ev.preventDefault();
@@ -1864,6 +2072,15 @@ window.addEventListener('keydown', (ev) => {
     return;
   }
   if (paused || hud.gebieteOpen) return;
+  if (ev.code === 'KeyV') { ansichtWechseln(); return; }
+  if (ev.code === 'AltLeft' || ev.code === 'AltRight') {
+    ev.preventDefault();
+    spielerAktion.trigger('ausweichen', AKTIONS_DAUER.ausweichen, 4);
+    const dx = Math.sin(player.yaw), dz = Math.cos(player.yaw);
+    player.pos.x -= dx * 2.2; player.pos.z -= dz * 2.2;
+    effekte.trefferFunken(player.pos.clone().add(new THREE.Vector3(0, 0.5, 0)), 0xd8d2c4, 14);
+    return;
+  }
   if (ev.code === 'KeyE') interact();
   else if (ev.code === 'KeyC') {
     if (charakterPanel.open) { charakterPanel.hide(); mausFangen(); }
@@ -1880,7 +2097,7 @@ window.addEventListener('keydown', (ev) => {
   }
   else if (ev.code === 'Tab' && bauen.istModusAn()) { ev.preventDefault(); const a = bauen.naechstesTeil(); hud.toast(`🧱 ${BAUTEILE[a].name}`); }
   else if (ev.code === 'KeyR' && bauen.istModusAn()) bauen.drehen(1);
-  else if (ev.code === 'KeyX' && bauen.istModusAn()) { const r = bauen.entfernen(); hud.toast(r.meldung); bauKollisionAktualisieren(); charakterSpeichernBald(); }
+  else if (ev.code === 'KeyX' && bauen.istModusAn()) { const r = bauen.entfernen(); hud.toast(r.meldung); spielerAktion.trigger('bauen', AKTIONS_DAUER.bauen, 3); sound.hammer(); bauKollisionAktualisieren(); charakterSpeichernBald(); }
   else if (ev.code === 'KeyG') lagerAktion(false);
   else if (ev.code === 'KeyH') lagerAktion(true);
   else if (ev.code === 'KeyL') hud.toggleLog();
@@ -1908,6 +2125,11 @@ window.addEventListener('pointerdown', (ev) => {
 });
 
 renderer.domElement.addEventListener('pointerdown', (ev) => {
+  if (ev.button === 2 && started && !paused && !bauen.istModusAn()) {
+    zielen = true;
+    if (waffenArtJetzt() === 'bogen') { bogenLaedt = true; bogenLadung = 0; }
+    player.yaw = camYaw;
+  }
   dragging = true; dragMoved = 0; downTime = performance.now();
   lastMouse = { x: ev.clientX, y: ev.clientY };
   // Klick ins Spiel fängt die Maus (außer Menüs/Dialoge sind offen)
@@ -1921,7 +2143,7 @@ window.addEventListener('pointermove', (ev) => {
     if (started && !paused) {
       camYaw -= ev.movementX * 0.0026 * mausFaktorX;
       camPitch = THREE.MathUtils.clamp(
-        camPitch + ev.movementY * 0.0022 * mausFaktorY * yRichtung, -0.08, 1.3);
+        camPitch + ev.movementY * 0.0022 * mausFaktorY * yRichtung, erstePerson ? -1.25 : -0.08, erstePerson ? 1.25 : 1.3);
     }
     return;
   }
@@ -1932,24 +2154,38 @@ window.addEventListener('pointermove', (ev) => {
   if (started && !paused) {
     camYaw -= dx * 0.0052 * mausFaktorX;
     camPitch = THREE.MathUtils.clamp(
-      camPitch + dy * 0.0042 * mausFaktorY * yRichtung, -0.08, 1.3);
+      camPitch + dy * 0.0042 * mausFaktorY * yRichtung, erstePerson ? -1.25 : -0.08, erstePerson ? 1.25 : 1.3);
   }
 });
 window.addEventListener('pointerup', (ev) => {
   const wasDrag = dragMoved > 7 || performance.now() - downTime > 400;
   dragging = false;
-  if (!wasDrag && ev.button === 0 && started && !paused
+  if (ev.button === 2) {
+    const warZielen = zielen;
+    zielen = false;
+    // Gespannten Bogen loslassen = schießen (Linksklick geht auch).
+    if (warZielen && bogenLaedt && bogenLadung > 0.3 && started && !paused) attack();
+    else { bogenLaedt = false; bogenLadung = 0; }
+    return;
+  }
+  const kampfKlick = zielen || erstePerson || istFernkampf();
+  if ((!wasDrag || kampfKlick) && ev.button === 0 && started && !paused
     && (ev.target === renderer.domElement || mausGefangen)) {
     if (bauen.istModusAn()) {
       bauen.setMaterialQuellen(invAdapter, lager.hauslagerAlsInventar(BASIS_ID, aktuellerLagerOrt()));
       const r = bauen.platzieren();
       hud.toast(r.meldung);
-      if (r.ok) { bauKollisionAktualisieren(); charakterSpeichernBald(); }
+      spielerAktion.trigger('bauen', AKTIONS_DAUER.bauen, 3);
+      if (r.ok) {
+        sound.hammer();
+        effekte.trefferFunken(player.pos.clone().add(new THREE.Vector3(Math.sin(player.yaw) * 3, 1, Math.cos(player.yaw) * 3)), 0xc9a86a, 24);
+        bauKollisionAktualisieren(); charakterSpeichernBald();
+      } else sound.fehler();
     } else attack();
   }
 });
 window.addEventListener('wheel', (ev) => {
-  if (!started || hud.einstellungenOpen) return;
+  if (!started || hud.einstellungenOpen || erstePerson) return;
   camDist = THREE.MathUtils.clamp(camDist + Math.sign(ev.deltaY) * 1.1, 4, kameraMax);
 }, { passive: true });
 window.addEventListener('resize', () => {
@@ -1983,6 +2219,15 @@ let schrittDistanz = 0;
 function logicStep(dt: number): void {
   if (!map || !terrain || !collision) return;
   player.swingCooldown = Math.max(0, player.swingCooldown - dt);
+  spielerAktion.update(dt);
+  trefferMarkeT = Math.max(0, trefferMarkeT - dt);
+  if (started && !benchmarkLaeuft) projektileUpdate(dt);
+  if (bogenLaedt && zielen && started) {
+    bogenLadung = Math.min(1, bogenLadung + dt / 1.15);
+    player.yaw = camYaw;
+    bogenKlangT -= dt;
+    if (bogenKlangT <= 0) { bogenKlangT = 0.34; sound.bogenSpannen(bogenLadung); }
+  } else if (zielen && started) player.yaw = camYaw;
   if (player.swingT >= 0) {
     player.swingT += dt / 0.38;
     if (player.swingT >= 1) player.swingT = -1;
@@ -2001,7 +2246,7 @@ function logicStep(dt: number): void {
   }
 
   const sprint = keys.has('ShiftLeft') || keys.has('ShiftRight');
-  const speed = player.fly ? 15 : sprint ? 8.6 * sprintFaktor : 5.2 * laufFaktor;
+  const speed = player.fly ? 15 : schwimmt ? (sprint ? 4.4 : 3.1) : sprint ? 8.6 * sprintFaktor : 5.2 * laufFaktor;
   if (wish.lengthSq() > 0) {
     wish.normalize();
     player.pos.addScaledVector(wish, speed * dt);
@@ -2029,17 +2274,61 @@ function logicStep(dt: number): void {
     player.pos.y = player.flyY;
     player.grounded = false;
   } else {
-    if (keys.has('Space') && player.grounded) { player.vy = 7.6; player.grounded = false; }
-    player.vy -= 21 * dt;
-    player.pos.y += player.vy * dt;
-    if (player.pos.y <= groundY) {
-      player.pos.y = groundY;
+    // Schwimmen (v1.4.0): Fluss (waterAt) + Salzbucht-Meer. Tief genug =
+    // Körper im Wasser, Kopf über der Fläche; Space = aus dem Wasser hüpfen.
+    let wasserY: number | null = null;
+    if (map.id === WELT_ID && !player.fly) {
+      const fluss = terrain.waterAt(player.pos.x, player.pos.z);
+      if (fluss.dist < fluss.width / 2 && groundY < fluss.y - 0.55) wasserY = fluss.y;
+      else if (player.pos.x < -84 && player.pos.z > -800 && player.pos.z < -325
+        && groundY < MEER_Y - 0.55) wasserY = MEER_Y;
+    }
+    const warSchwimmen = schwimmt;
+    schwimmt = wasserY !== null && player.vy <= 1.5;
+    if (schwimmt && wasserY !== null) {
+      if (!warSchwimmen && started) {
+        effekte.spritzer(new THREE.Vector3(player.pos.x, wasserY + 0.1, player.pos.z), 42);
+        sound.platschen(0.8);
+        hud.toast('🏊 Schwimmen – WASD bewegt, Space hüpft raus');
+      }
+      schwimmPhase = (schwimmPhase + dt * (player.speedNow > 0.2 ? 0.55 : 0.22)) % 1;
+      const zielY = wasserY - 1.08;
+      player.pos.y += (zielY - player.pos.y) * Math.min(1, dt * 5);
       player.vy = 0;
-      player.grounded = true;
+      player.grounded = false;
+      warInLuft = false;
+      if (keys.has('Space') && started) { player.vy = 6.4; schwimmt = false; }
+      schwimmKlangT -= dt;
+      if (player.speedNow > 0.2 && schwimmKlangT <= 0) {
+        schwimmKlangT = 0.85; sound.platschen(0.35);
+        effekte.spritzer(new THREE.Vector3(player.pos.x, wasserY + 0.08, player.pos.z), 12);
+      }
+    } else {
+      if (keys.has('Space') && player.grounded && started) {
+        player.vy = 7.6; player.grounded = false;
+        spielerAktion.trigger('sprung', 0.42, 2);
+      }
+      const vyVorher = player.vy;
+      player.vy -= 21 * dt;
+      player.pos.y += player.vy * dt;
+      if (player.pos.y <= groundY) {
+        if (warInLuft && vyVorher < -4 && started) {
+          spielerAktion.trigger('landen', AKTIONS_DAUER.landen, 2);
+          effekte.trefferFunken(player.pos.clone().add(new THREE.Vector3(0, 0.15, 0)), 0xd8d2c4, 12);
+        }
+        player.pos.y = groundY;
+        player.vy = 0;
+        player.grounded = true;
+        warInLuft = false;
+      } else {
+        player.grounded = false;
+        warInLuft = true;
+        fallTempo = player.vy;
+      }
     }
   }
   // Schritte: alle ~2,2 m (Sprint ~3 m) ein Geräusch, nur am Boden
-  if (started && player.grounded && !player.fly && player.speedNow > 0) {
+  if (started && player.grounded && !player.fly && !schwimmt && player.speedNow > 0) {
     schrittDistanz += player.speedNow * dt;
     const schrittLaenge = sprint ? 3.0 : 2.2;
     if (schrittDistanz >= schrittLaenge) {
@@ -2051,22 +2340,43 @@ function logicStep(dt: number): void {
   }
   playerFig.group.position.copy(player.pos);
   playerFig.group.rotation.y = player.yaw;
-  animateFigure(playerFig, dt, player.grounded || player.fly ? player.speedNow : 0, player.swingT);
+  let spielerAnim: FigureAction | undefined = spielerAktion.current();
+  if (bogenLaedt && zielen) spielerAnim = { art: 'bogen', t: bogenLadung, staerke: bogenLadung };
+  else if (schwimmt) spielerAnim = { art: 'schwimmen', t: schwimmPhase, staerke: player.speedNow > 0.2 ? 1 : 0.45 };
+  else if (!spielerAnim && !player.grounded && !player.fly && !benchmarkLaeuft) {
+    spielerAnim = { art: fallTempo < -2.5 ? 'fall' : 'sprung', t: 0.5, staerke: 1 };
+  }
+  animateFigure(playerFig, dt, player.grounded || player.fly || schwimmt ? player.speedNow : 0,
+    player.swingT, spielerAnim);
 
   // NPCs
   for (const n of npcs) {
     if (!n.alive) {
       n.respawnT -= dt;
+      if ((n.todT ?? 0) > 0) {
+        n.todT = (n.todT ?? 0) + dt;
+        const t = Math.min(1, (n.todT ?? 0) / 1.15);
+        n.group.visible = true;
+        n.group.position.copy(n.pos);
+        n.group.rotation.y = n.yaw;
+        if (n.fig) animateFigure(n.fig, dt, 0, -1, { art: 'tod', t });
+        if (n.creature) animateCreature(n.creature, dt, 0, { art: 'tod', t });
+        if (t >= 1) { n.todT = 0; n.group.visible = false; }
+      }
       if (n.respawnT <= 0) {
         n.alive = true;
+        n.todT = 0;
         n.hp = n.maxHp;
         n.pos.copy(n.home);
         n.hpBar.set(1);
         n.group.visible = true;
+        effekte.heilGlitzer(n.pos.clone().add(new THREE.Vector3(0, 0.5, 0)), 0xb48ce0, 18);
         log.info(`${n.def.name} ist wieder da (Respawn)`);
       }
       continue;
     }
+    n.aktion?.update(dt);
+    n.sprechenT = Math.max(0, (n.sprechenT ?? 0) - dt);
     n.attackCd = Math.max(0, n.attackCd - dt);
     const distToPlayer = n.pos.distanceTo(player.pos);
     let moveSpeed = 0;
@@ -2088,8 +2398,9 @@ function logicStep(dt: number): void {
         moveSpeed = npcBewegen(n, n.yaw, n.def.name.toLowerCase().includes('wolf') ? 4.4 : n.def.name.toLowerCase().includes('spinne') ? 4.0 : n.def.name.includes('Wildschwein') ? 4.2 : 3.4, dt);
       } else if (n.attackCd <= 0) {
         n.attackCd = 1.3;
-        // Biss-Sprung: Körper schnellt vor, Kopf stößt zu (figures.ts)
+        // Biss-Sprung / Waffen-Schlag (figures.ts)
         if (n.creature) n.creature.body.userData.lungeT = 0.38;
+        if (n.fig) { if (!n.aktion) n.aktion = new AktionsSpieler(); n.aktion.trigger('sammeln', 0.45, 3); }
         hurtPlayer(Math.round((n.def.name.includes('Leitwolf') ? 16 : n.def.name.toLowerCase().includes('wolf') ? 11
           : /skelett|bandit|räuber/.test(n.def.name.toLowerCase()) ? 13
           : n.def.name.toLowerCase().includes('spinne') ? 9 : 6) + (n.def.level ?? 1) * 0.9), n.def.name);
@@ -2164,11 +2475,28 @@ function logicStep(dt: number): void {
     if (n.fig) {
       const arbeitet = moveSpeed === 0 && (n.def.name.includes('Fischer')
         || n.def.name.includes('Salzarbeiter') || n.def.name.includes('Schmied')
-        || n.def.name.includes('Hafenarbeiter') || n.def.name.includes('Matrose'));
-      animateFigure(n.fig, dt, moveSpeed,
-        arbeitet ? (performance.now() / 1400 + n.fig.phase) % 1 : -1);
+        || n.def.name.includes('Hafenarbeiter') || n.def.name.includes('Matrose')
+        || n.def.name.includes('Arbeiter') || n.def.name.includes('Holzfäller')
+        || n.def.name.includes('Bergmann'));
+      let npcAnim: FigureAction | undefined = n.aktion?.current();
+      if (!npcAnim && (n.sprechenT ?? 0) > 0) {
+        npcAnim = { art: 'sprechen', t: (performance.now() / 1600 + n.fig.phase) % 1 };
+      } else if (!npcAnim && arbeitet) {
+        npcAnim = { art: 'arbeiten', t: (performance.now() / 1500 + n.fig.phase) % 1 };
+      }
+      animateFigure(n.fig, dt, moveSpeed, -1, npcAnim);
     }
-    if (n.creature) animateCreature(n.creature, dt, moveSpeed);
+    if (n.creature) {
+      let tierAnim: CreatureAction | undefined;
+      const cur = n.aktion?.current();
+      if (cur?.art === 'treffer') tierAnim = { art: 'treffer', t: cur.t };
+      else if (n.def.kind === 'gegner' && (n.aggroT ?? 0) > 0 && moveSpeed === 0) {
+        tierAnim = { art: 'alarm', t: (performance.now() / 900 + n.creature.phase) % 1 };
+      } else if (n.def.kind === 'tier' && moveSpeed === 0 && n.waitT > 0.6) {
+        tierAnim = { art: 'fressen', t: (performance.now() / 2100 + n.creature.phase) % 1 };
+      }
+      animateCreature(n.creature, dt, moveSpeed, tierAnim);
+    }
     if (n.cart && n.horse && terrain) {
       const fx = Math.sin(n.yaw), fz = Math.cos(n.yaw);
       // Pferd vor dem Händler, Karren dahinter (Händler geht neben dem Pferd)
@@ -2217,14 +2545,51 @@ function npcBewegen(n: (typeof npcs)[number], wunschYaw: number, speed: number, 
 // ---------- Kamera / Frame ----------
 const camTarget = new THREE.Vector3();
 function updateCamera(dt: number): void {
+  // FOV: Zielen zoomt sanft (kein Blur, keine Auto-Qualität).
+  const basisFov = hud.einstellungen.fov;
+  const zielFov = zielen && started && !benchmarkLaeuft
+    ? basisFov * (waffenArtJetzt() === 'bogen' ? 0.72 : 0.85) : basisFov;
+  if (Math.abs(camera.fov - zielFov) > 0.05) {
+    camera.fov += (zielFov - camera.fov) * Math.min(1, dt * 10);
+    camera.updateProjectionMatrix();
+  }
   if (benchCam) {
     camera.position.copy(benchCam.pos);
     camera.lookAt(benchCam.look);
+    playerFig.group.visible = true;
+    if (viewWeapon) viewWeapon.visible = false;
     return;
   }
+  if (erstePerson && started) {
+    // Ego-Ansicht: Kamera auf Augenhöhe, Körper aus (kein Clipping),
+    // Waffe als Viewmodel an der Kamera (Bob + Bogen-Spannung).
+    playerFig.group.visible = false;
+    const auge = player.pos.clone().add(new THREE.Vector3(0, schwimmt ? 1.42 : 1.62, 0));
+    camera.position.copy(auge);
+    camera.lookAt(auge.clone().add(blickRichtung()));
+    if (viewWeapon) {
+      viewWeapon.visible = true;
+      const bob = player.speedNow > 0.2 && !schwimmt
+        ? Math.sin(performance.now() / 130) * 0.012 : 0;
+      const bogen = waffenArtJetzt() === 'bogen';
+      viewWeapon.position.set(
+        (bogen ? 0.04 : 0.34) - (zielen ? 0.03 : 0),
+        (bogen ? -0.1 : -0.34) + bob + (zielen ? 0.04 : 0),
+        (bogen ? -1.02 : -0.62) + (bogenLaedt ? bogenLadung * 0.08 : 0));
+      viewWeapon.rotation.z = bogenLaedt ? -bogenLadung * 0.06 : 0;
+    }
+    return;
+  }
+  playerFig.group.visible = true;
+  if (viewWeapon) viewWeapon.visible = false;
   const drinnen = collision?.insideAt(player.pos, 0.4);
-  const effDist = drinnen ? Math.min(camDist, 2.6) : camDist;
+  const effDist = drinnen ? Math.min(camDist, 2.6) : zielen ? Math.min(camDist, 4.2) : camDist;
   camTarget.copy(player.pos).add(new THREE.Vector3(0, 1.7, 0));
+  // Schulter-Versatz beim Zielen: Figur steht links vom Fadenkreuz.
+  if (zielen) {
+    camTarget.x += Math.cos(camYaw) * 0.85;
+    camTarget.z += -Math.sin(camYaw) * 0.85;
+  }
   const fx = Math.sin(camYaw) * Math.cos(camPitch);
   const fz = Math.cos(camYaw) * Math.cos(camPitch);
   const desired = new THREE.Vector3(
@@ -2239,8 +2604,6 @@ function updateCamera(dt: number): void {
   void dt;
   camera.position.copy(desired);
   camera.lookAt(camTarget);
-  // Sonne/Mond-Licht setzt das WetterSystem (folgt dem Spieler,
-  // Schattenkamera bleibt scharf) – siehe frame().
 }
 
 let lastPerf = { fps: 0, drawCalls: 0, triangles: 0 };
@@ -2289,7 +2652,7 @@ function frame(now: number): void {
     // (v0.9.1), skaliert mit der Sichtweite-Einstellung (205 m = 1×).
     const sichtFaktor = sichtweite / 285;
     npcDistanzGating(npcs.map((n) => ({
-      group: n.group, pos: n.pos, alive: n.alive, hpSichtbar: n.hp < n.maxHp,
+      group: n.group, pos: n.pos, alive: n.alive || (n.todT ?? 0) > 0, hpSichtbar: n.alive && n.hp < n.maxHp,
     })), player.pos, {
       sichtWeite: Math.min(72, Math.max(28, 48 * sichtFaktor)),
       schildWeite: Math.min(40, Math.max(18, 28 * sichtFaktor)),
@@ -2359,6 +2722,11 @@ function frame(now: number): void {
   } else {
     hud.setNaviMarke(0, 0, 0, '', false);
   }
+  hud.setFadenkreuz(
+    started && !paused && !benchmarkLaeuft && !hud.dialogOpen && !hud.inventoryOpen
+      && !hud.gebieteOpen && !bauen.istModusAn()
+      && (erstePerson || zielen || istFernkampf()),
+    zielImFadenkreuz(), bogenLaedt ? bogenLadung : 0, trefferMarkeT > 0);
   renderer.render(scene, camera);
   lastPerf = {
     fps: Math.round(fpsEma),
@@ -2960,6 +3328,12 @@ interface AuralisHooks {
   startBenchmark: () => Promise<void>;
   einstellungen: () => Einstellungen;
   einstellungenOffen: () => boolean;
+  ansicht: () => string;
+  setAnsicht: (ego: boolean) => void;
+  zielenTest: () => void;
+  aktionTest: (art: string) => void;
+  schwimmt: () => boolean;
+  waffeTest: (id: string) => void;
 }
 const hooks: AuralisHooks = {
   get ready() { return ready; },
@@ -3045,6 +3419,12 @@ hud.setWetterState(wetter.automatik, wetter.wetter); },
   startBenchmark: () => benchmarkStarten(),
   einstellungen: () => ({ ...hud.einstellungen }),
   einstellungenOffen: () => hud.einstellungenOpen,
+  ansicht: () => (erstePerson ? 'ego' : 'dritte'),
+  setAnsicht: (ego) => { if (ego !== erstePerson) ansichtWechseln(); },
+  zielenTest: () => { zielen = true; bogenLaedt = waffenArtJetzt() === 'bogen'; bogenLadung = 0.8; },
+  aktionTest: (art) => spielerAktion.trigger(art as never, 1.4, 8),
+  schwimmt: () => schwimmt,
+  waffeTest: (id) => { inventar.hinzufuegen(id, 1); const i = inventar.slots.findIndex((x) => x?.id === id); if (i >= 0) inventar.ausruesten(i, 99); spielerFigurNeu(); },
 };
 (window as unknown as { __auralis: AuralisHooks }).__auralis = hooks;
 

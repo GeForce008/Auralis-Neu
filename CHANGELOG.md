@@ -2,6 +2,32 @@
 
 Alle nennenswerten Änderungen, neueste zuerst. Format: Version – Datum – Stufe. Jeder Eintrag sagt ehrlich, was drin ist und was noch offen ist. Einzelne Bugfixes stehen zusätzlich in [HOTFIXES.md](HOTFIXES.md).
 
+## v1.4.0 – Fadenkreuz, Ego-Ansicht, Animationen überall (2026-12-28)
+- **Richtiges Fadenkreuz:** vier Linien + Punkt statt Punkt allein,
+  Ziel-Markierung (rot/gold), Lade-Ring beim Bogen-Spannen,
+  Treffer-X. Sichtbar in Ego-Ansicht, beim Zielen und mit
+  Fernkampfwaffe (Bogen/Stab).
+- **Bogen echt:** Rechtsklick halten spannt (Animation + Sehnen-
+  Klang + Zoom), Loslassen oder Linksklick schießt einen Pfeil
+  mit Schwerkraft; Schaden steigt mit der Ladung. Stab wirkt
+  einen Zauber-Projektil mit Partikelspur.
+- **Ego-Ansicht (V):** First Person mit Waffen-Viewmodel
+  (Bogen/Schwert/Stab … in der Hand, Bob beim Laufen),
+  Third Person wie bisher; Ansicht wird gespeichert.
+  Zielen in Third Person über die Schulter mit Zoom.
+- **Animationen komplett:** Teleport (Drehen/Glitzer), Kampf
+  (Schlag/Bogen/Zauber), Treffer-Zucken Spieler+Gegner,
+  Gegner-Tod (Umfallen statt Verschwinden), Loot-Bücken,
+  Sammeln/Bauen (Hämmern + Funken), NPC-Sprechen/Arbeiten,
+  Tiere Fressen/Alarm, Level-Up (Arme hoch + Goldglitzer),
+  Spieler-Tod/Respawn, Trinken, Ausweichen (Alt),
+  Sprung/Fall/Landung.
+- **Schwimmen:** Fluss Salzach + Salzbucht-Meer – Körper im
+  Wasser, Armzüge/Beinschlag, Spritzer + Platschen,
+  Leertaste hüpft raus.
+- Ehrlich offen: Look/FPS auf Ronnys RTX 3060; Pfeilflug und
+  Ego-Waffe nur hier in SwiftShader-Screenshots geprüft.
+
 ## v1.3.0 – Figuren, Charakter/Waffen, Motivation (2026-12-28)
 - **Figuren besser modelliert:** Gesicht mit Ohren/Brauen/Mund/Kiefer,
   geschichtete Kleidung (Weste/Saum/Schulterpolster/Taschen), segmentierte

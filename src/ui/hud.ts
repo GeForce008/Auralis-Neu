@@ -332,6 +332,8 @@ export class Hud {
   private kompassBox!: HTMLElement;
   private rightStack!: HTMLElement;
   private crosshairBox!: HTMLElement;
+  /** Fadenkreuz erst zeigen, wenn main es meldet (Standard: unsichtbar). */
+  private fadenkreuzSichtbar = false;
   private loadingBox!: HTMLElement; private loadBar!: HTMLElement; private loadText!: HTMLElement;
   private loadProzent!: HTMLElement; private loadTipp!: HTMLElement;
   private tippTimer: number | null = null; private tippIndex = 0;
@@ -538,12 +540,36 @@ export class Hud {
     this.root.style.setProperty('--hud-scale', String(e.hudSkalierung));
     this.hudBox.style.display = e.hudAn ? '' : 'none';
     this.kompassBox.style.display = e.hudAn && e.kompassAn ? '' : 'none';
-    this.crosshairBox.style.display = e.hudAn ? '' : 'none';
+    // Fadenkreuz nie zwangsanzeigen: nur wenn main es gemeldet hat
+    // UND das HUD insgesamt an ist.
+    this.crosshairBox.style.display = e.hudAn && this.fadenkreuzSichtbar ? '' : 'none';
     this.minimap.style.display = e.hudAn && e.minimapAn ? '' : 'none';
     this.perfBox.style.display = e.hudAn && e.perfDetail !== 'aus' ? '' : 'none';
     this.questBox.style.display = e.hudAn && e.questtrackerAn && this.questText.textContent
       ? '' : 'none';
     this.gradingOverlay.className = `grading-overlay stil-${e.stilPaket}`;
+  }
+
+  /**
+   * Fadenkreuz steuern (main meldet jeden Zustand; Standard unsichtbar,
+   * bis main sichtbar=true meldet – z. B. beim Zielen/Bogen spannen).
+   * ziel: Gegner im Visier (rot/gold, größer). ladung: 0..1 Lade-Ring
+   * (Bogen spannen) über die CSS-Variable --ladung. treffer: kurzes
+   * X/Aufblitzen als Treffer-Marke – main setzt es und nimmt es nach
+   * kurzer Zeit selbst wieder zurück (treffer=false). HUD aus
+   * (Einstellungen) versteckt das Fadenkreuz immer mit.
+   */
+  setFadenkreuz(sichtbar: boolean, ziel = false, ladung = 0, treffer = false): void {
+    this.fadenkreuzSichtbar = sichtbar;
+    if (!this.crosshairBox) return;
+    const l = Number.isFinite(ladung) ? Math.min(1, Math.max(0, ladung)) : 0;
+    this.crosshairBox.classList.toggle('ziel', ziel);
+    this.crosshairBox.classList.toggle('treffer', treffer);
+    this.crosshairBox.classList.toggle('laedt', l > 0);
+    this.crosshairBox.classList.toggle('voll', l >= 1);
+    this.crosshairBox.style.setProperty('--ladung', String(l));
+    this.crosshairBox.style.display =
+      sichtbar && this.einstellungen.hudAn ? '' : 'none';
   }
 
   showEinstellungen(herkunft: 'menu' | 'esc'): void {
@@ -689,9 +715,11 @@ export class Hud {
       <div class="controls-grid">
         <span><kbd>W A S D</kbd> Laufen</span><span><kbd>Maus</kbd> Kamera (Klick fängt)</span>
         <span><kbd>F7</kbd> Maus frei/fangen</span><span><kbd>Shift</kbd> Sprint · <kbd>Leertaste</kbd> Springen</span>
-        <span><kbd>Linksklick</kbd> Schwertschlag</span><span><kbd>E</kbd> Sprechen / Portal</span>
-        <span><kbd>Q</kbd> Heiltrank</span><span><kbd>C</kbd> Charakter & Waffe</span><span><kbd>M</kbd> Karte · <kbd>J</kbd> Questlog · <kbd>I</kbd> Inventar</span>
-        <span><kbd>ESC</kbd> Pause &amp; Einstellungen</span><span><kbd>Rad</kbd> Zoom · <kbd>N</kbd> Zeit · <kbd>L</kbd> Log</span>
+        <span><kbd>V</kbd> Ansicht wechseln (Third/First Person)</span><span><kbd>E</kbd> Sprechen / Portal</span>
+        <span><kbd>Rechtsklick halten</kbd> Zielen / Bogen spannen</span><span><kbd>Linksklick</kbd> Angriff / Schuss</span>
+        <span><kbd>Q</kbd> Heiltrank</span><span><kbd>C</kbd> Charakter &amp; Waffe</span>
+        <span><kbd>M</kbd> Karte · <kbd>J</kbd> Questlog · <kbd>I</kbd> Inventar</span><span><kbd>ESC</kbd> Pause &amp; Einstellungen</span>
+        <span><kbd>Rad</kbd> Zoom</span><span><kbd>N</kbd> Zeit · <kbd>L</kbd> Log</span>
       </div>`);
 
     // ----- HUD -----
@@ -837,7 +865,20 @@ export class Hud {
     this.naviPfeilText = el('span', 'navi-pfeil-text', this.naviPfeil, '');
     this.naviMarke = el('div', 'navi-marke hidden', r, '');
     this.promptBox = el('div', 'prompt hidden', r);
-    this.crosshairBox = el('div', 'crosshair', r, '·');
+    // Fadenkreuz: vier Linien + Punkt + Lade-Ring + Treffer-X.
+    // Standard unsichtbar, bis main per setFadenkreuz meldet.
+    this.crosshairBox = el('div', 'crosshair', r);
+    this.crosshairBox.setAttribute('aria-hidden', 'true');
+    this.crosshairBox.style.display = 'none';
+    this.crosshairBox.style.setProperty('--ladung', '0');
+    el('span', 'crosshair-ring', this.crosshairBox);
+    el('span', 'crosshair-linie oben', this.crosshairBox);
+    el('span', 'crosshair-linie unten', this.crosshairBox);
+    el('span', 'crosshair-linie links', this.crosshairBox);
+    el('span', 'crosshair-linie rechts', this.crosshairBox);
+    el('span', 'crosshair-punkt', this.crosshairBox);
+    el('span', 'crosshair-treffer t1', this.crosshairBox);
+    el('span', 'crosshair-treffer t2', this.crosshairBox);
 
     // Debug-Log
     this.logBox = el('div', 'log-panel hidden', r);
@@ -928,9 +969,11 @@ export class Hud {
       <div class="controls-grid">
         <span><kbd>W A S D</kbd> Laufen</span><span><kbd>Maus</kbd> Kamera (Klick fängt)</span>
         <span><kbd>F7</kbd> Maus frei/fangen</span><span><kbd>Shift</kbd> Sprint · <kbd>Leertaste</kbd> Springen</span>
-        <span><kbd>Linksklick</kbd> Schwertschlag</span><span><kbd>E</kbd> Sprechen / Portal</span>
-        <span><kbd>Q</kbd> Heiltrank</span><span><kbd>C</kbd> Charakter & Waffe</span><span><kbd>M</kbd> Karte · <kbd>J</kbd> Questlog · <kbd>I</kbd> Inventar</span>
-        <span><kbd>ESC</kbd> Pause &amp; Einstellungen</span><span><kbd>Rad</kbd> Zoom · <kbd>N</kbd> Zeit · <kbd>L</kbd> Log</span>
+        <span><kbd>V</kbd> Ansicht wechseln (Third/First Person)</span><span><kbd>E</kbd> Sprechen / Portal</span>
+        <span><kbd>Rechtsklick halten</kbd> Zielen / Bogen spannen</span><span><kbd>Linksklick</kbd> Angriff / Schuss</span>
+        <span><kbd>Q</kbd> Heiltrank</span><span><kbd>C</kbd> Charakter &amp; Waffe</span>
+        <span><kbd>M</kbd> Karte · <kbd>J</kbd> Questlog · <kbd>I</kbd> Inventar</span><span><kbd>ESC</kbd> Pause &amp; Einstellungen</span>
+        <span><kbd>Rad</kbd> Zoom</span><span><kbd>N</kbd> Zeit · <kbd>L</kbd> Log</span>
       </div>`);
 
     // ESC-Menü: Pause + Einstellungen

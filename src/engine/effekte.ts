@@ -402,6 +402,17 @@ export class EffektSystem {
     this.funkenAusbruch(pos, farbe, anzahl, 0.7, 1.15);
   }
 
+  /** Teleport-/Zauber-Säule: dichter, höherer Glitzer-Ausbruch. */
+  teleportGlitzer(pos: THREE.Vector3, farbe = 0x9a7bff): void {
+    this.funkenAusbruch(pos, farbe, 90, 1.15, 1.35);
+    this.funkenAusbruch(pos.clone().add(new THREE.Vector3(0, 1.2, 0)), 0xd8c8ff, 55, 0.75, 1.2);
+  }
+
+  /** Wasserspritzer beim Eintauchen/Schwimmen. */
+  spritzer(pos: THREE.Vector3, anzahl = 34): void {
+    this.funkenAusbruch(pos, 0x9ad8ff, anzahl, 1.7, 0.65);
+  }
+
   private funkenAusbruch(pos: THREE.Vector3, farbe: number, anzahl: number,
     tempo: number, lebensdauer: number): void {
     if (this.dichte <= 0) return;

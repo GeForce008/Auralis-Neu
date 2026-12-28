@@ -78,7 +78,13 @@ Editor: die Editor-Seite (editor.html) – Adresse steht
                      F7 = Maus frei/fangen, Klick faengt)
 - Zoomen:            Mausrad
 - Interagieren:      E (NPC ansprechen, Portal benutzen)
-- Angreifen:         Mausklick / angezeigte Taste im Spiel
+- Ansicht wechseln:  V (Third Person <-> Ego-Ansicht)
+- Zielen:            Rechtsklick halten (Bogen spannt sich,
+                     Lade-Ring am Fadenkreuz; Loslassen schiesst)
+- Angreifen/Schiessen: Linksklick (Bogen = Pfeil, Stab = Zauber)
+- Ausweichen:        Alt
+- Schwimmen:         einfach ins tiefe Wasser laufen (WASD,
+                     Leertaste huepft raus)
 - PERF-Anzeige:      Taste, die im Spiel eingeblendet wird
                      (Leistungs-Anzeige, siehe Punkt 4)
 - Debug-Log:         wird im Spiel angezeigt, Fehler

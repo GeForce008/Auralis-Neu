@@ -409,32 +409,350 @@ function werkzeugTeile(art: WerkzeugArt, farbe?: number): THREE.BufferGeometry[]
   }
 }
 
-/** Laufanimation: speed in m/s (0 = stehen), swingT 0..1 für Schwertschlag. */
-export function animateFigure(fig: Figure, dt: number, speed: number, swingT = -1): void {
-  const moving = speed > 0.15;
-  if (moving) fig.phase += dt * (4.2 + speed * 1.15);
-  const amp = moving ? Math.min(0.85, 0.35 + speed * 0.09) : 0;
+/** Aktionen über der Basis-Animation (Idle/Lauf/Schlag bleiben erhalten).
+ *  t = Fortschritt 0..1; bei schwimmen/sprechen/arbeiten darf t auch eine
+ *  laufende Phase 0..1 sein (Pose ist dann nahtlos loopbar).
+ *  staerke: Intensität (Standard 1); bei 'bogen' die Ladung 0..1
+ *  (fehlt sie, zählt t als Ladung), bei 'ausweichen' gibt das Vorzeichen
+ *  die Richtung an (negativ = nach links). */
+export type FigureActionArt =
+  | 'keine' | 'sprung' | 'fall' | 'schwimmen' | 'sammeln' | 'bauen' | 'loot'
+  | 'zauber' | 'bogen' | 'treffer' | 'tod' | 'levelup' | 'teleport'
+  | 'sprechen' | 'arbeiten' | 'trinken' | 'ausweichen' | 'landen';
+export interface FigureAction { art: FigureActionArt; t: number; staerke?: number }
+
+const aFin = (v: number, d = 0): number => (Number.isFinite(v) ? v : d);
+const aClamp01 = (v: number): number => Math.min(1, Math.max(0, aFin(v)));
+const aSmooth = (a: number, b: number, v: number): number => {
+  const t = aClamp01((v - a) / (b - a));
+  return t * t * (3 - 2 * t);
+};
+const aPuls = (t: number): number => Math.sin(aClamp01(t) * Math.PI);
+const aEaseOut = (t: number): number => 1 - Math.pow(1 - aClamp01(t), 3);
+
+/** Laufanimation: speed in m/s (0 = stehen), swingT 0..1 für Schwertschlag,
+ *  action legt eine der FigureActionArt-Posen darüber (überschreibt die
+ *  betroffenen Glieder, Basis bleibt sonst). Alle Eingaben werden gegen
+ *  NaN/Überlauf gesichert; ohne Action ist die Pose exakt wie bisher,
+ *  und jede Action endet (außer 'tod'/'bogen' als Haltepose) neutral,
+ *  sobald sie nicht mehr übergeben wird. */
+export function animateFigure(fig: Figure, dt: number, speed: number, swingT = -1,
+                              action?: FigureAction): void {
+  const d = Math.min(0.25, Math.max(0, aFin(dt)));
+  const spd = Math.max(0, aFin(speed));
+  const moving = spd > 0.15;
+  if (moving) fig.phase += d * (4.2 + spd * 1.15);
+  const amp = moving ? Math.min(0.85, 0.35 + spd * 0.09) : 0;
   const s = Math.sin(fig.phase) * amp;
-  fig.legL.rotation.x = s;
-  fig.legR.rotation.x = -s;
-  fig.armL.rotation.x = moving ? -s * 0.85 : Math.sin(fig.phase) * 0.035;
-  fig.phase += moving ? 0 : dt * 1.7;
-  fig.body.position.y = moving ? Math.abs(Math.cos(fig.phase)) * 0.075 : Math.sin(fig.phase) * 0.012;
-  fig.body.rotation.z = moving ? Math.sin(fig.phase) * 0.055 : Math.sin(fig.phase * 0.5) * 0.008;
-  fig.body.rotation.x = moving ? Math.min(0.16, speed * 0.018) : 0;
-  if (swingT >= 0) {
+  const B = fig.body, AL = fig.armL, AR = fig.armR, LL = fig.legL, LR = fig.legR;
+  // Basispose komplett zurücksetzen (keine Reste früherer Actions).
+  LL.rotation.set(s, 0, 0); LR.rotation.set(-s, 0, 0);
+  AL.rotation.set(moving ? -s * 0.85 : Math.sin(fig.phase) * 0.035, 0, 0);
+  fig.phase += moving ? 0 : d * 1.7;
+  B.position.set(0, moving ? Math.abs(Math.cos(fig.phase)) * 0.075
+    : Math.sin(fig.phase) * 0.012, 0);
+  B.scale.setScalar(1);
+  B.rotation.set(moving ? Math.min(0.16, spd * 0.018) : 0, 0,
+    moving ? Math.sin(fig.phase) * 0.055 : Math.sin(fig.phase * 0.5) * 0.008);
+  if (Number.isFinite(swingT) && swingT >= 0) {
     // Schlagbogen: Arm hochreißen und diagonal durchziehen
-    const t = swingT;
+    const t = aClamp01(swingT);
     const wind = Math.sin(Math.min(1, t * 1.6) * Math.PI * 0.5);
     const chop = Math.sin(Math.max(0, (t - 0.25) / 0.75) * Math.PI);
-    fig.armR.rotation.x = -2.4 * wind + 2.9 * chop;
-    fig.armR.rotation.z = -0.9 * chop;
-    fig.body.rotation.y = -0.5 * chop;
+    AR.rotation.set(-2.4 * wind + 2.9 * chop, 0, -0.9 * chop);
+    B.rotation.y = -0.5 * chop;
   } else {
-    fig.armR.rotation.x = moving ? s * 0.85 : -Math.sin(fig.phase) * 0.035;
-    fig.armR.rotation.z = 0;
-    fig.body.rotation.y = 0;
+    AR.rotation.set(moving ? s * 0.85 : -Math.sin(fig.phase) * 0.035, 0, 0);
   }
+  if (!action || action.art === 'keine') return;
+
+  const t = aClamp01(action.t);
+  const roh = aFin(action.staerke ?? 1, 1);
+  const st = Math.min(1.5, Math.abs(roh));
+  const p = aPuls(t);
+  const ang = t * Math.PI * 2;
+  switch (action.art) {
+    case 'sprung': { // Beine angezogen/gespreizt, Arme hoch, leicht vor
+      const k = Math.sqrt(p);
+      B.rotation.x += 0.3 * k; B.position.y += 0.07 * p;
+      LL.rotation.x = -0.95 * k; LR.rotation.x = 0.7 * k;
+      LL.rotation.z = 0.18 * k; LR.rotation.z = -0.18 * k;
+      AL.rotation.set(-2.7 * k, 0, 0.5 * k);
+      AR.rotation.set(-2.3 * k, 0, -0.65 * k);
+      break;
+    }
+    case 'fall': { // Panik: Arme windmühlen, Beine strampeln, Oberkörper zurück
+      const rot = (t * 2) % 1 * Math.PI * 2;
+      B.rotation.x = -0.2; B.rotation.z = Math.sin(ang * 2) * 0.07;
+      AL.rotation.set(-rot, 0, 0.45);
+      AR.rotation.set(-rot + Math.PI, 0, -0.45);
+      LL.rotation.x = Math.sin(ang * 2) * 0.75;
+      LR.rotation.x = -Math.sin(ang * 2) * 0.75;
+      if (t >= 1) { AL.rotation.set(0, 0, 0); AR.rotation.set(0, 0, 0); }
+      break;
+    }
+    case 'landen': { // tief in die Knie, Arme zum Ausbalancieren, dann hoch
+      const k = t < 0.35 ? aSmooth(0, 0.35, t) : 1 - aSmooth(0.35, 1, t);
+      B.position.y -= 0.3 * k; B.rotation.x = 0.58 * k;
+      LL.rotation.x = -0.75 * k; LR.rotation.x = 0.55 * k;
+      AL.rotation.set(0.55 * k, 0, 0.75 * k);
+      AR.rotation.set(0.55 * k, 0, -0.75 * k);
+      break;
+    }
+    case 'schwimmen': { // Körper flach (Kraulen): Armzüge kreisen, Beinschlag
+      B.rotation.x = 1.32;
+      B.rotation.z = Math.sin(ang) * 0.16;
+      B.position.y = 0.14 + Math.sin(ang * 2) * 0.035;
+      AL.rotation.set(-ang, 0, 0.28);
+      AR.rotation.set(-ang + Math.PI, 0, -0.28);
+      LL.rotation.x = Math.sin(ang * 2) * 0.55;
+      LR.rotation.x = -Math.sin(ang * 2) * 0.55;
+      break;
+    }
+    case 'sammeln': { // gebückt pflücken/hacken (3 Züge über die Dauer)
+      const e = aSmooth(0, 0.18, t) * (1 - aSmooth(0.82, 1, t));
+      B.rotation.x = 0.8 * e; B.position.y -= 0.16 * e;
+      AR.rotation.set(e * (-0.25 + Math.sin(ang * 3) * 0.6), 0, -0.15 * e);
+      AL.rotation.set(0.4 * e, 0, 0.35 * e);
+      LL.rotation.x = -0.3 * e; LR.rotation.x = 0.35 * e;
+      break;
+    }
+    case 'bauen': { // aufrecht hämmern: rechter Arm über Kopf, linker hält
+      const e = aSmooth(0, 0.12, t) * (1 - aSmooth(0.88, 1, t));
+      const h = (1 + Math.sin(ang * 3)) / 2; // 1 = ausgeholt, 0 = Schlag
+      AR.rotation.set(e * (-0.65 - 1.75 * h), 0, -0.2 * e);
+      AL.rotation.set(-0.9 * e, 0, 0.25 * e);
+      B.rotation.x = e * (0.42 - 0.24 * h);
+      B.position.y -= e * 0.06 * (1 - h);
+      LL.rotation.x = -0.28 * e; LR.rotation.x = 0.32 * e;
+      break;
+    }
+    case 'loot': { // tief bücken, mit rechts greifen, wieder hoch
+      const e = aSmooth(0, 0.3, t) * (1 - aSmooth(0.72, 1, t));
+      const griff = Math.sin(aClamp01((t - 0.35) / 0.3) * Math.PI);
+      B.rotation.x = 1.0 * e; B.rotation.y = 0.28 * e;
+      B.position.y -= 0.22 * e;
+      AR.rotation.set(e * (0.15 + 0.55 * griff), 0, -0.2 * e);
+      AL.rotation.set(0.3 * e, 0, 0.45 * e);
+      LL.rotation.x = -0.4 * e; LR.rotation.x = 0.45 * e;
+      break;
+    }
+    case 'zauber': { // beide Arme kreisen hoch, dann Stoß nach vorn
+      const wind = aSmooth(0, 0.4, t), thrust = aSmooth(0.4, 0.62, t);
+      const k = 1 - aSmooth(0.82, 1, t);
+      AL.rotation.set((-2.75 * wind + 1.25 * thrust) * k, 0,
+        (0.6 * wind - 0.35 * thrust) * k);
+      AR.rotation.set((-2.75 * wind + 1.25 * thrust) * k, 0,
+        (-0.6 * wind + 0.35 * thrust) * k);
+      B.rotation.y = (-0.5 * wind + 0.95 * thrust) * k;
+      B.rotation.x = (-0.16 * wind + 0.32 * thrust) * k;
+      B.position.y += 0.09 * wind * k;
+      LL.rotation.x = -0.35 * k; LR.rotation.x = 0.4 * k;
+      break;
+    }
+    case 'bogen': { // Haltepose: links zielt, rechts zieht (staerke = Ladung)
+      const c = aClamp01(action.staerke ?? t);
+      const zittern = Math.sin(fig.phase * 9) * 0.02 * c * c;
+      B.rotation.y = 0.4; B.rotation.x = 0.06; B.rotation.z = -0.06 * c;
+      AL.rotation.set(-1.52 + zittern, 0, 0.14);
+      AR.rotation.set(-1.22 - 0.28 * c, -0.35 * c, 0.3 + 0.8 * c);
+      LL.rotation.x = -0.2; LR.rotation.x = 0.24;
+      break;
+    }
+    case 'treffer': { // schnelles Zurückzucken, Arme reißen hoch
+      const k = Math.sin(Math.sqrt(t) * Math.PI) * st;
+      B.rotation.x -= 0.4 * k; B.rotation.y += 0.32 * k;
+      B.rotation.z += 0.13 * k; B.position.z -= 0.15 * k;
+      AL.rotation.set(-1.15 * k, 0, 0.85 * k);
+      AR.rotation.set(-0.75 * k, 0, -0.95 * k);
+      LL.rotation.x = 0.45 * k; LR.rotation.x = -0.35 * k;
+      break;
+    }
+    case 'tod': { // rückwärts umfallen und liegen bleiben (t=1 = Endpose)
+      const k = aEaseOut(t);
+      B.rotation.x = -1.48 * k; B.rotation.z = 0.09 * k;
+      B.position.y = 0.04 * k;
+      AL.rotation.set(-0.45 * k, 0, 1.2 * k);
+      AR.rotation.set(0.35 * k, 0, -1.05 * k);
+      LL.rotation.set(0.14 * k, 0, 0.16 * k);
+      LR.rotation.set(-0.1 * k, 0, -0.12 * k);
+      break;
+    }
+    case 'levelup': { // Arme hoch (V), zweimal hüpfen
+      const e = aSmooth(0, 0.15, t) * (1 - aSmooth(0.85, 1, t));
+      const welle = Math.sin(ang * 2) * 0.2;
+      B.position.y += Math.abs(Math.sin(t * Math.PI * 2)) * 0.34 * (1 - t * 0.25);
+      B.rotation.y = Math.sin(ang) * 0.2;
+      AL.rotation.set((-2.95 + welle) * e, 0, 0.6 * e);
+      AR.rotation.set((-2.95 - welle) * e, 0, -0.6 * e);
+      LL.rotation.x = Math.sin(ang * 2) * 0.45;
+      LR.rotation.x = -Math.sin(ang * 2) * 0.45;
+      break;
+    }
+    case 'teleport': { // drehen + schrumpfen + abheben, Ende exakt neutral
+      if (t >= 1) break;
+      const shrink = p;
+      const sk = Math.max(0.05, 1 - 0.88 * shrink);
+      B.rotation.y = (t * 4 * Math.PI) % (Math.PI * 2);
+      B.scale.set(sk, Math.max(0.05, 1 - 0.72 * shrink), sk);
+      B.position.y += 0.38 * shrink;
+      AL.rotation.set(-2.85 * shrink, 0, 0.3 * shrink);
+      AR.rotation.set(-2.85 * shrink, 0, -0.3 * shrink);
+      LL.rotation.x = -0.6 * shrink; LR.rotation.x = -0.6 * shrink;
+      break;
+    }
+    case 'sprechen': { // Gesten + Nicken (Phase, nahtlos loopbar)
+      const g = Math.sin(ang), g2 = Math.sin(ang * 2 + 1.3);
+      AR.rotation.set(-0.9 + g * 0.42, 0, -0.3 + g2 * 0.2);
+      AL.rotation.set(-0.5 - g * 0.32, 0, 0.38);
+      B.rotation.y = g * 0.15;
+      B.rotation.x = 0.07 + g2 * 0.05;
+      B.rotation.z = g * 0.035;
+      break;
+    }
+    case 'arbeiten': { // beide Arme im Wechsel schieben/ziehen (Phase)
+      const push = Math.sin(ang);
+      AL.rotation.set(-0.95 + push * 0.52, 0, 0.18);
+      AR.rotation.set(-0.95 - push * 0.52, 0, -0.18);
+      B.rotation.x = 0.34 + push * 0.14;
+      B.rotation.y = push * 0.13;
+      B.position.y -= 0.05;
+      LL.rotation.x = -0.35; LR.rotation.x = 0.4;
+      break;
+    }
+    case 'trinken': { // Krug an den Mund, Kopf/Körper leicht zurück
+      const e = aSmooth(0, 0.3, t) * (1 - aSmooth(0.76, 1, t));
+      AR.rotation.set(-2.3 * e, 0, -0.4 * e);
+      AL.rotation.set(-0.35 * e, 0, 0.3 * e);
+      B.rotation.x = -0.22 * e; B.position.y += 0.03 * e;
+      break;
+    }
+    case 'ausweichen': { // Seitrolle als Neigung + Hüpfer (Vorzeichen = Seite)
+      const dir = roh < 0 ? -1 : 1;
+      const k = p * Math.min(1, st);
+      B.rotation.z = dir * 1.08 * k;
+      B.rotation.x = 0.38 * k; B.rotation.y = dir * 0.55 * k;
+      B.position.x = dir * 0.44 * k;
+      B.position.y += 0.2 * k;
+      AL.rotation.set(-0.95 * k, 0, 0.65 * k);
+      AR.rotation.set(0.65 * k, 0, -0.65 * k);
+      LL.rotation.x = -0.85 * k; LR.rotation.x = 0.75 * k;
+      break;
+    }
+    default: break;
+  }
+}
+
+/**
+ * First-Person-Ansicht: Arme/Hände + Waffe als EIN gemergtes Mesh
+ * (1 Draw Call), Front = -Z (Kamera-Blickrichtung), Farben aus dem Style.
+ * Die Gruppe wird an die Kamera gehängt; Position/Rotation setzt main
+ * (sinnvoll z. B. position (0, -0.05, 0), Waffe ragt nach -Z ins Bild).
+ * waffenArt bestimmt die Waffe (Bogen groß links/Mitte mit aufgelegtem
+ * Pfeil und gezogenem Sehnenarm rechts, Nahkampf/Stab rechts),
+ * ohne waffenArt wird werkzeug gemappt, sonst Schwert.
+ */
+export function makeViewWeapon(style: FigureStyle): THREE.Group {
+  const art = style.waffenArt
+    ?? (style.werkzeug === 'bogen' || style.werkzeug === 'stab'
+      || style.werkzeug === 'dolch' || style.werkzeug === 'axt'
+      ? style.werkzeug : 'schwert');
+  const griff = style.griffFarbe ?? 0x4a3826;
+  const klinge = style.klingenFarbe ?? 0xaeb8c0;
+  const vz = style.verzauberungFarbe;
+  const parts: THREE.BufferGeometry[] = [];
+  // Arm von der unteren Bildecke zur Hand: Ärmel (shirt), Stulpe (cloak),
+  // Unterarm + Hand + Finger (skin).
+  const arm = (seite: 1 | -1, hand: V3, ellbogen: V3): void => {
+    parts.push(seg([seite * 0.54, -0.54, 0.14], ellbogen, 0.09, 0.072, style.shirt, 9));
+    parts.push(seg(ellbogen, hand, 0.062, 0.052, style.skin, 9));
+    const stulpe: V3 = [ellbogen[0] + (hand[0] - ellbogen[0]) * 0.18,
+      ellbogen[1] + (hand[1] - ellbogen[1]) * 0.18,
+      ellbogen[2] + (hand[2] - ellbogen[2]) * 0.18];
+    parts.push(seg(ellbogen, stulpe, 0.078, 0.07, style.cloak, 9));
+    parts.push(sph(0.075, style.skin, hand[0], hand[1], hand[2], 0.92, 1.05, 1.15));
+    for (let i = 0; i < 3; i++) {
+      parts.push(sph(0.03, style.skin, hand[0] + (i - 1) * 0.045,
+        hand[1] - 0.045, hand[2] - 0.055, 1, 1.25, 1));
+    }
+  };
+  if (art === 'bogen') {
+    // Großer Bogen links/Mitte, Bauch zum Ziel (-Z), Sehne gezogen.
+    const griffP: V3 = [-0.16, -0.02, -0.92];
+    const oben: V3 = [-0.16, 0.78, -0.7], unten: V3 = [-0.16, -0.8, -0.7];
+    const zug: V3 = [-0.04, -0.02, -0.42];
+    parts.push(
+      seg(oben, [-0.16, 0.4, -0.88], 0.026, 0.034, griff, 8),
+      seg([-0.16, 0.4, -0.88], griffP, 0.034, 0.04, griff, 8),
+      seg(griffP, [-0.16, -0.42, -0.88], 0.04, 0.034, griff, 8),
+      seg([-0.16, -0.42, -0.88], unten, 0.034, 0.026, griff, 8),
+      seg(oben, zug, 0.007, 0.007, 0xd8d2c2, 4),          // Sehne
+      seg(zug, unten, 0.007, 0.007, 0xd8d2c2, 4),
+      seg(zug, [-0.16, -0.02, -1.22], 0.014, 0.014, 0x8a6a44, 6), // Pfeil
+      cone(0.032, 0.13, klinge, -0.16, -0.02, -1.28, -Math.PI / 2),
+      box(0.012, 0.11, 0.16, vz ?? 0xa83a30, -0.16, -0.02, -0.5), // Befiederung
+      box(0.11, 0.012, 0.16, vz ?? 0xd8d2c2, -0.16, -0.02, -0.5),
+    );
+    arm(-1, griffP, [-0.42, -0.34, -0.42]);
+    arm(1, zug, [0.46, -0.44, -0.18]);
+  } else {
+    const handR: V3 = art === 'stab' ? [0.31, -0.06, -0.68] : [0.26, -0.2, -0.58];
+    arm(1, handR, [0.48, -0.48, -0.24]);
+    if (art === 'stab') {
+      const kristall = vz ?? 0x7a5ca8;
+      parts.push(
+        seg([0.35, -0.64, -0.28], [0.3, 0.52, -0.94], 0.042, 0.036, griff, 9),
+        sph(0.115, kristall, 0.3, 0.67, -1.0),
+        cone(0.07, 0.26, kristall, 0.3, 0.86, -1.03, -0.18),
+        tor(0.165, 0.018, kristall, 0.3, 0.67, -1.0, 0.7, 0.45),
+        sph(0.045, kristall, -0.3, -0.14, -0.64),          // Magie in linker Hand
+      );
+      arm(-1, [-0.3, -0.26, -0.6], [-0.52, -0.52, -0.2]);
+    } else {
+      arm(-1, [-0.34, -0.38, -0.5], [-0.53, -0.55, -0.18]);
+      parts.push(seg([0.235, -0.32, -0.5], [0.285, -0.06, -0.63], 0.036, 0.034, griff, 8));
+      parts.push(sph(0.052, 0xa9873f, 0.23, -0.35, -0.49)); // Knauf
+      if (art === 'axt') {
+        parts.push(
+          seg([0.28, -0.08, -0.62], [0.4, 0.44, -0.92], 0.04, 0.036, griff, 8),
+          box(0.07, 0.32, 0.36, klinge, 0.4, 0.38, -0.94, -0.45),
+          cone(0.16, 0.32, klinge, 0.4, 0.38, -1.18, -Math.PI / 2),
+          cone(0.05, 0.2, klinge, 0.4, 0.4, -0.68, Math.PI / 2),
+        );
+      } else if (art === 'streitkolben') {
+        parts.push(
+          seg([0.28, -0.08, -0.62], [0.38, 0.3, -0.88], 0.04, 0.036, griff, 8),
+          sph(0.16, klinge, 0.4, 0.44, -0.96, 1, 1.15, 1),
+          cone(0.055, 0.2, klinge, 0.4, 0.66, -0.99, -0.2),
+          cone(0.055, 0.2, klinge, 0.58, 0.44, -0.96, 0, -Math.PI / 2),
+          cone(0.055, 0.2, klinge, 0.22, 0.44, -0.96, 0, Math.PI / 2),
+          cone(0.055, 0.2, klinge, 0.4, 0.44, -1.16, -Math.PI / 2),
+        );
+      } else { // schwert / dolch: Klinge diagonal hoch nach vorn
+        const lang = art === 'dolch' ? 0.44 : 0.9;
+        const mitte: V3 = [0.285 + lang * 0.085, -0.05 + lang * 0.45, -0.63 - lang * 0.22];
+        parts.push(
+          box(0.25, 0.04, 0.065, 0xa9873f, 0.285, -0.05, -0.63, -0.45, 0, -0.15),
+          box(0.04, lang, 0.1, klinge, mitte[0], mitte[1], mitte[2], -0.45, 0, -0.15),
+          box(0.016, lang * 0.92, 0.028, 0xd8dee2,
+            mitte[0], mitte[1], mitte[2] - 0.045, -0.45, 0, -0.15),
+          cone(0.055, 0.2, klinge, mitte[0] + lang * 0.085,
+            mitte[1] + lang * 0.5, mitte[2] - lang * 0.24, -0.45, -0.15),
+        );
+      }
+      if (vz) {
+        parts.push(sph(0.06, vz, 0.34, 0.18, -0.82),
+          tor(0.14, 0.016, vz, 0.3, -0.02, -0.66, Math.PI / 2.4));
+      }
+    }
+  }
+  const gruppe = new THREE.Group();
+  gruppe.name = 'viewWeapon';
+  gruppe.userData.waffenArt = art;
+  const mesh = mergedMesh(parts);
+  mesh.frustumCulled = false; // hängt an der Kamera, nie wegcullen
+  gruppe.add(mesh);
+  return gruppe;
 }
 
 // ---------- NPC-Aussehen nach Rolle (v1.0.0, Strang A) ----------
@@ -919,29 +1237,126 @@ export function makeChicken(): Creature {
   return { group, body, phase: Math.random() * 6 };
 }
 
-export function animateCreature(c: Creature, dt: number, speed: number): void {
-  const moving = speed > 0.1;
+/** Kreaturen-Aktionen über Basis + lungeT. t = Fortschritt 0..1
+ *  (bei 'schwimmen'/'fressen' darf t auch laufende Phase 0..1 sein),
+ *  staerke = Intensität (Standard 1). */
+export type CreatureActionArt =
+  | 'keine' | 'angriff' | 'treffer' | 'tod' | 'schwimmen' | 'fressen' | 'alarm';
+export interface CreatureAction { art: CreatureActionArt; t: number; staerke?: number }
+
+export function animateCreature(c: Creature, dt: number, speed: number,
+                                action?: CreatureAction): void {
+  const d = Math.min(0.25, Math.max(0, aFin(dt)));
+  const spd = Math.max(0, aFin(speed));
+  const moving = spd > 0.1;
   const gaitRate = (c.body.userData.gaitRate as number | undefined) ?? 1;
   const bobAmp = (c.body.userData.bobAmp as number | undefined) ?? 0.06;
-  if (moving) c.phase += dt * (6 + speed * 2) * gaitRate;
-  c.body.position.y = moving ? Math.abs(Math.sin(c.phase)) * bobAmp : 0;
-  c.body.rotation.x = moving ? Math.sin(c.phase) * 0.05 : 0;
+  if (moving) c.phase += d * (6 + spd * 2) * gaitRate;
+  // Basispose zurücksetzen (keine Reste früherer Actions).
+  c.body.position.set(0, moving ? Math.abs(Math.sin(c.phase)) * bobAmp : 0, 0);
+  c.body.rotation.set(moving ? Math.sin(c.phase) * 0.05 : 0, 0, 0);
+  c.body.scale.setScalar(1);
   // Angriffs-Sprung (v1.1.3): main.ts setzt lungeT beim Biss (Wolf & Co.),
   // Körper schnellt vor + Kopf stößt zu, dann zurück in die Haltung.
+  // Mit expliziter 'angriff'-Action steuert deren t die Pose, lungeT
+  // läuft nur noch ab (kein doppelter Sprung).
   const lungeT = (c.body.userData.lungeT as number | undefined) ?? 0;
   if (lungeT > 0) {
-    const t = Math.max(0, lungeT - dt);
+    const t = Math.max(0, lungeT - d);
     c.body.userData.lungeT = t;
-    const k = Math.sin((1 - t / 0.38) * Math.PI); // 0 -> 1 -> 0
-    c.body.position.z = k * 0.42;
-    c.body.position.y += k * 0.14;
-    c.body.rotation.x -= k * 0.22;
-    const head = c.body.userData.head as THREE.Group | undefined;
-    if (head) head.rotation.x = k * 0.45;
-  } else if (c.body.position.z !== 0) {
-    c.body.position.z = 0;
+    if (!action || action.art !== 'angriff') {
+      const k = Math.sin(aClamp01(1 - t / 0.38) * Math.PI); // 0 -> 1 -> 0
+      c.body.position.z = k * 0.42;
+      c.body.position.y += k * 0.14;
+      c.body.rotation.x -= k * 0.22;
+      const head = c.body.userData.head as THREE.Group | undefined;
+      if (head) head.rotation.x = k * 0.45;
+    }
   }
-  animateAppendages(c, dt, speed, moving);
+  animateAppendages(c, d, spd, moving);
+  if (!action || action.art === 'keine') return;
+
+  const t = aClamp01(action.t);
+  const st = Math.min(1.5, Math.abs(aFin(action.staerke ?? 1, 1)));
+  const p = aPuls(t);
+  const ang = t * Math.PI * 2;
+  const B = c.body;
+  const head = B.userData.head as THREE.Group | undefined;
+  const tail = B.userData.tail as THREE.Group | undefined;
+  const legs = B.userData.legs as LegAnim[] | undefined;
+  switch (action.art) {
+    case 'angriff': { // wie lungeT, aber t-gesteuert (Kopf stößt zu)
+      const k = p * st;
+      B.position.z += k * 0.42;
+      B.position.y += k * 0.14;
+      B.rotation.x -= k * 0.22;
+      if (head) head.rotation.x = k * 0.5;
+      if (tail) tail.rotation.x = -k * 0.3;
+      break;
+    }
+    case 'treffer': { // zurückzucken: Körper/Kopf reißen zurück, Zittern
+      const k = Math.sin(Math.sqrt(t) * Math.PI) * st;
+      B.position.z -= 0.26 * k;
+      B.position.y += 0.05 * k;
+      B.rotation.x -= 0.18 * k;
+      B.rotation.z += Math.sin(ang * 3) * 0.07 * k;
+      if (head) { head.rotation.x = -0.45 * k; head.rotation.y = 0.3 * k; }
+      if (tail) tail.rotation.y += 0.5 * k;
+      break;
+    }
+    case 'tod': { // seitlich umfallen, Beine steif, leicht einsinken
+      const k = aEaseOut(t);
+      B.rotation.z = 1.38 * k;
+      B.rotation.x = 0.1 * k;
+      B.position.y = -0.06 * k;
+      if (head) { head.rotation.x = 0.35 * k; head.rotation.z = 0.5 * k; }
+      if (tail) { tail.rotation.x = 0.45 * k; tail.rotation.y *= 1 - k; }
+      if (legs) for (const leg of legs) {
+        leg.pivot.rotation.x = leg.baseX + (leg.offset > 1 ? -0.4 : 0.45) * k;
+        leg.pivot.rotation.z = leg.baseZ + 0.3 * k;
+      }
+      break;
+    }
+    case 'schwimmen': { // paddeln + wippen/rollen, Kopf über Wasser
+      B.position.y = Math.sin(ang) * 0.06;
+      B.rotation.x = 0.06 + Math.sin(ang) * 0.07;
+      B.rotation.z = Math.sin(ang) * 0.08;
+      if (head) { head.rotation.x = -0.28 + Math.sin(ang) * 0.06; head.rotation.y = 0; }
+      if (tail) tail.rotation.y = Math.sin(ang) * 0.55;
+      if (legs) for (const leg of legs) {
+        leg.pivot.rotation.x = leg.baseX + Math.sin(ang + leg.offset) * 0.75;
+        leg.pivot.rotation.z = leg.baseZ;
+      }
+      break;
+    }
+    case 'fressen': { // Kopf runter ans Futter, kleines Nicken/Kauen
+      const e = aSmooth(0, 0.2, t) * (1 - aSmooth(0.85, 1, t));
+      const kauen = Math.sin(ang * 4) * 0.09;
+      if (head) {
+        head.rotation.x = (0.78 + kauen) * Math.max(e, 0.85);
+        head.rotation.y = Math.sin(ang * 2) * 0.08;
+      } else {
+        B.rotation.x += 0.34 * Math.max(e, 0.85); // ohne Kopf-Pivot: ganzer Leib
+      }
+      B.rotation.x += 0.1 * e;
+      B.position.y -= 0.04 * e;
+      if (tail) tail.rotation.y = Math.sin(ang * 3) * 0.4;
+      break;
+    }
+    case 'alarm': { // aufrichten: Brust hoch, Kopf hoch, Schwanz steil
+      const k = p * st;
+      B.rotation.x -= 0.4 * k;
+      B.position.y += 0.14 * k;
+      B.position.z -= 0.1 * k;
+      if (head) { head.rotation.x = -0.35 * k; head.rotation.y = Math.sin(ang * 2) * 0.15 * k; }
+      if (tail) tail.rotation.x = -0.55 * k;
+      if (legs) for (const leg of legs) {
+        leg.pivot.rotation.x = leg.baseX + (leg.offset > 1 ? 0.35 : -0.2) * k;
+      }
+      break;
+    }
+    default: break;
+  }
 }
 
 // ---------- Namensschild & HP-Balken ----------

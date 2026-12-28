@@ -48,8 +48,52 @@ html, body { width: 100%; height: 100%; overflow: hidden; background: #0c1016;
 .prompt { position: absolute; left: 50%; bottom: 15%; transform: translateX(-50%);
   background: rgba(10,13,18,.85); border: 1px solid rgba(201,162,39,.7); border-radius: 8px;
   padding: 9px 16px; font-size: 15px; font-weight: 600; }
-.crosshair { position: absolute; left: 50%; top: 50%; transform: translate(-50%,-50%);
-  font-size: 22px; color: rgba(255,255,255,.55); text-shadow: 0 1px 2px #000; }
+/* Fadenkreuz (setFadenkreuz in hud.ts): vier Linien + Punkt, Lade-Ring
+   über --ladung (0..1), .ziel rot/gold + größer, .treffer kurzes X.
+   Standard unsichtbar (hud.ts), pointer-events none, zentriert.
+   Dunkle Outline/Schatten, damit es auf hellem und dunklem Grund steht. */
+.crosshair { position: absolute; left: 50%; top: 50%; width: 44px; height: 44px;
+  transform: translate(-50%,-50%); pointer-events: none; z-index: 5;
+  --ladung: 0; --fk-farbe: #fff; --fk-ladung: #ffd75e;
+  filter: drop-shadow(0 0 2px rgba(0,0,0,.95)) drop-shadow(0 1px 1px rgba(0,0,0,.9));
+  transition: transform .1s ease; }
+.crosshair.ziel { --fk-farbe: #ff5142; transform: translate(-50%,-50%) scale(1.22); }
+.crosshair.treffer { transform: translate(-50%,-50%) scale(1.3); }
+.crosshair.ziel.treffer { transform: translate(-50%,-50%) scale(1.38); }
+.crosshair-linie, .crosshair-punkt, .crosshair-treffer { position: absolute;
+  background: var(--fk-farbe); border-radius: 2px;
+  box-shadow: 0 0 3px 1px rgba(0,0,0,.85); }
+.crosshair-linie.oben, .crosshair-linie.unten { left: 50%; width: 3px; height: 11px;
+  transform: translateX(-50%); }
+.crosshair-linie.oben { top: 2px; }
+.crosshair-linie.unten { bottom: 2px; }
+.crosshair-linie.links, .crosshair-linie.rechts { top: 50%; width: 11px; height: 3px;
+  transform: translateY(-50%); }
+.crosshair-linie.links { left: 2px; }
+.crosshair-linie.rechts { right: 2px; }
+.crosshair-punkt { left: 50%; top: 50%; width: 4px; height: 4px; border-radius: 50%;
+  transform: translate(-50%,-50%);
+  box-shadow: 0 0 0 1.5px rgba(0,0,0,.8), 0 0 4px rgba(0,0,0,.9); }
+.crosshair.ziel .crosshair-punkt { background: #ffd75e; }
+/* Lade-Ring: conic-gradient nach --ladung, per Maske nur der Ringrand.
+   Dunkle Spur dahinter, damit der Stand auch auf hellem Grund lesbar ist. */
+.crosshair-ring { position: absolute; inset: 4px; border-radius: 50%; opacity: 0;
+  background: conic-gradient(from -90deg,
+    var(--fk-ladung) calc(var(--ladung) * 1turn), rgba(10,10,10,.5) 0);
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 4px), #000 calc(100% - 3.5px));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 4px), #000 calc(100% - 3.5px));
+  transition: opacity .12s ease; }
+.crosshair.laedt .crosshair-ring { opacity: 1; }
+.crosshair.voll { --fk-ladung: #ffe98a; }
+.crosshair.voll .crosshair-ring { filter: drop-shadow(0 0 5px rgba(255,215,94,.95)); }
+/* Treffer-X: main setzt .treffer kurz und nimmt es wieder zurück. */
+.crosshair-treffer { left: 50%; top: 50%; width: 26px; height: 3.5px; opacity: 0;
+  background: #ffdf6b; transition: opacity .07s ease, transform .07s ease; }
+.crosshair-treffer.t1 { transform: translate(-50%,-50%) rotate(45deg) scale(.55); }
+.crosshair-treffer.t2 { transform: translate(-50%,-50%) rotate(-45deg) scale(.55); }
+.crosshair.treffer .crosshair-treffer { opacity: 1; }
+.crosshair.treffer .crosshair-treffer.t1 { transform: translate(-50%,-50%) rotate(45deg) scale(1); }
+.crosshair.treffer .crosshair-treffer.t2 { transform: translate(-50%,-50%) rotate(-45deg) scale(1); }
 
 /* Panels */
 .panel { position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%);

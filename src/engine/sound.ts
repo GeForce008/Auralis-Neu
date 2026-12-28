@@ -1079,4 +1079,40 @@ export class SoundSystem {
     this.ton('sine', 440, 840, 0.45, 0.07);
     this.ton('sine', 660, 1180, 0.45, 0.036, 0.08);
   }
+
+  /** Bogen spannen (Ladung 0..1): Sehne/Holz knarzt leise. */
+  bogenSpannen(ladung = 0.5): void {
+    const l = Math.min(1, Math.max(0, ladung));
+    this.rauschen(0.16, 'bandpass', 420 + l * 520, 300 + l * 260, 0.018 + l * 0.02,
+      this.effektBus, 0, 2.2);
+    this.ton('triangle', 110 + l * 55, 92 + l * 45, 0.14, 0.018);
+  }
+
+  /** Pfeilschuss: Sehnenschnappen + Pfeilzischen (Kraft 0..1). */
+  schuss(kraft = 1): void {
+    const k = Math.min(1, Math.max(0.15, kraft));
+    this.ton('triangle', 190, 70, 0.11, 0.09 + k * 0.07);
+    this.rauschen(0.28, 'bandpass', 2600, 700, 0.035 + k * 0.075,
+      this.effektBus, 0, 1.15);
+  }
+
+  /** Zauber wirken: aufsteigendes Glitzern, kein schriller Ton. */
+  zauber(): void {
+    this.ton('sine', 520, 1240, 0.42, 0.055);
+    this.ton('sine', 780, 1560, 0.38, 0.032, 0.07);
+    this.rauschen(0.4, 'bandpass', 900, 2400, 0.025, this.effektBus, 0, 1.2);
+  }
+
+  /** Ins Wasser / Schwimmzug: weiches Platschen. */
+  platschen(kraft = 0.5): void {
+    const k = Math.min(1, Math.max(0.1, kraft));
+    this.rauschen(0.34, 'lowpass', 900, 260, 0.045 + k * 0.075, this.effektBus, 0, 0.7);
+    this.rauschen(0.2, 'bandpass', 1500, 650, 0.02 + k * 0.035, this.effektBus, 0, 0.8);
+  }
+
+  /** Bauen/Sammeln: Holz-/Stein-Klopfen. */
+  hammer(): void {
+    this.ton('triangle', 150, 72, 0.12, 0.13);
+    this.rauschen(0.06, 'bandpass', 950, 420, 0.055, this.effektBus, 0, 1.1);
+  }
 }
