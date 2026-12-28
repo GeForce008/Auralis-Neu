@@ -231,8 +231,12 @@ export function floraSpots(map: GameMap, terrain: Terrain, dichteFaktor = 1): Fl
     }
     return best;
   };
-  // Raster mit Jitter: gleichmäßige, aber natürliche Verteilung
-  const cell = 14;
+  // Raster mit Jitter: gleichmäßige, aber natürliche Verteilung.
+  // v1.1.0: 14 -> 10 m (1,96× Zellen) + höhere Chancen unten =
+  // deutlich dichtere Flora. Ladezeit-Schutz: harte Obergrenze am
+  // Ende (gleichmäßiges Ausdünnen), damit Editor-Dichte 2 ×
+  // Anzeige-Dichte 1,5 die Merge-Zeit nicht explodieren lässt.
+  const cell = 10;
   for (let gx = -half; gx < half; gx += cell) {
     for (let gz = -half; gz < half; gz += cell) {
       const x = gx + rand() * cell, z = gz + rand() * cell;
@@ -255,32 +259,63 @@ export function floraSpots(map: GameMap, terrain: Terrain, dichteFaktor = 1): Fl
         riverDist = Math.min(riverDist, nearestOnLine(r.points, x, z).dist - r.width / 2);
       }
       if (riverDist < -0.4) continue; // im Wasser
-      let chance = inCity ? 0.1 : inForest ? 0.9 : inHarbor ? 0.42 : 0.62;
+      // v1.1.0: Dichte je Fläche deutlich hoch. Achtung Sättigung:
+      // chance wird mit flora.density (Welt 1,35) multipliziert und
+      // bei 1 gekappt – Wald/Offenland waren schon nahe dran. Das
+      // feinere Raster (1,96× Zellen) trägt dort den Zuwachs, die
+      // Chancen steigen v. a., wo es kahl war (Stadt 0,10->0,17 =
+      // ~3,3× je Fläche, Hafen 0,42->0,44). Wald 0,90->0,66 und
+      // sonst 0,62->0,44 sehen nach weniger aus, sind je m² aber
+      // ~1,8-2× (Zellenfläche 196 -> 100 m²). Gemessen Welt:
+      // 11.470 -> 21.391 Spots (1,86×, Faktor 1) statt 27.000 bei naiv hohen Chancen
+      // (die hätten Merge-Zeit/Vertex-RAM mehr als verdoppelt).
+      let chance = inCity ? 0.17 : inForest ? 0.66 : inHarbor ? 0.44 : 0.44;
       chance *= flora.density * dichteFaktor;
-      // Feuchte Senken / Waldnähe dichter (Noise-Fleckigkeit)
-      chance *= 0.45 + hash2(Math.floor(x / 55), Math.floor(z / 55), flora.seed) * 1.1;
-      // Ufer + Wegrand: dichter bewachsen, kaschiert die Kanten
-      if (riverDist < 5) chance *= 1.9;
-      if (pathEdge < 2.2) chance *= 1.7;
+      // Feuchte Senken / Waldnähe dichter (Noise-Fleckigkeit);
+      // Boden angehoben (0,45->0,55): weniger kahle Flecken.
+      chance *= 0.55 + hash2(Math.floor(x / 55), Math.floor(z / 55), flora.seed) * 1.05;
+      // Ufer + Wegrand: deutlich dichter bewachsen, kaschiert Kanten
+      if (riverDist < 6) chance *= 2.2;
+      if (pathEdge < 2.6) chance *= 2.0;
       if (rand() > chance) continue;
-      if (nearObject(x, z, inCity ? 4.5 : 2.6)) continue;
+      if (nearObject(x, z, inCity ? 3.8 : 2.3)) continue;
       const y = terrain.heightAt(x, z);
       const roll = rand();
       let kind: FloraSpot['kind'];
-      if (pathEdge < 1.4 && roll < 0.8) kind = 'gras'; // Wegrand-Gras
-      else if (riverDist < 4.2 && roll < 0.78) kind = 'schilf';
-      else if (roll < 0.58) kind = 'gras';
-      else if (roll < 0.66) kind = 'busch';
+      // v1.1.0: mehr Büsche (8->11 %) und Blumen (13->16 %),
+      // Wegrand blüht mit statt nur Gras. Bewusst nicht mehr:
+      // Busch/Blumen/Pilze kosten 1.580/2.458/2.308 Dreiecke je
+      // Spot (Gras nur 110) – Pilze deshalb 7->3 %, sonst
+      // explodieren Merge-Ladezeit und Vertex-RAM statt nur
+      // die Spot-Zahl (gemessen: Mix oben = 19,8 Mio. Flora-
+      // Dreiecke = 2,56×, dieser Mix 15,2 Mio. = 1,97×).
+      if (pathEdge < 1.6) kind = roll < 0.58 ? 'gras' : roll < 0.86 ? 'blumen' : 'busch';
+      else if (riverDist < 4.6 && roll < 0.82) kind = 'schilf';
+      else if (roll < 0.52) kind = 'gras';
+      else if (roll < 0.63) kind = 'busch';
       else if (roll < 0.79) kind = 'blumen';
-      else if (roll < 0.93) kind = inForest ? 'farn' : 'gras';
+      else if (roll < 0.97) kind = inForest ? 'farn' : 'gras';
       else kind = 'pilze';
       spots.push({
         x, z, y, kind,
-        scale: (kind === 'pilze' ? 0.55 : kind === 'busch' ? 0.72 : 0.95) + rand() * 0.7,
+        // v1.1.0: etwas größer (Ø-Skala 1,26 -> 1,44)
+        scale: (kind === 'pilze' ? 0.62 : kind === 'busch' ? 0.85 : 1.08) + rand() * 0.8,
         ry: rand() * Math.PI * 2,
         tint: 0.78 + rand() * 0.3,
       });
     }
+  }
+  // Ladezeit-Obergrenze (v1.1.0): max. ~0,82 Spots je 10-m-Zelle der
+  // Map-Fläche (Welt 1792 m ≈ 26.300). Greift nur bei extremer
+  // Dichte-Kombination (Editor 2 × Anzeige 1,5); ausgedünnt wird
+  // gleichmäßig per Schrittweite, nicht einseitig abgeschnitten –
+  // Verteilung bleibt erhalten, Merge-Zeit in chunks.ts gedeckelt.
+  const maxSpots = Math.round(((map.size / cell) ** 2) * 0.82);
+  if (spots.length > maxSpots) {
+    const schritt = spots.length / maxSpots;
+    const duenn: FloraSpot[] = [];
+    for (let i = 0; i < maxSpots; i++) duenn.push(spots[Math.floor(i * schritt)]);
+    return duenn;
   }
   return spots;
 }

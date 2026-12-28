@@ -2,6 +2,52 @@
 
 Alle nennenswerten Änderungen, neueste zuerst. Format: Version – Datum – Stufe. Jeder Eintrag sagt ehrlich, was drin ist und was noch offen ist. Einzelne Bugfixes stehen zusätzlich in [HOTFIXES.md](HOTFIXES.md).
 
+## v1.1.0 – Grafik & Leben Max (2026-12-28)
+
+Ronnys Benchmark auf der RTX 3060 (v1.0.0): 240 FPS Ø, 1 % Low 181,9,
+Draw Calls max. 103, VRAM ≈ 44 MB. Seine Entscheidung: freie Leistung
+für mehr Grafik und Leben nutzen, Ladezeit später. Ziel: weiter
+> 120 FPS, Draw Calls < 150, keine Auto-Qualität, Schärfe voll.
+
+- **Neue Standards:** Sichtweite 205 → 285 m (Regler bis 380),
+  Schattenreichweite 46 → 72 m + weiche Kanten, Flora/Partikel
+  100 → 135 %, Texturpaket Realismus als Standard. Gespeicherte
+  Einstellungen werden nur bei exakten alten Standards einmalig
+  gehoben, eigene Abweichungen bleiben. Preset Max: 340 m / 84 m /
+  170 %. NPC-Sicht 42 → 62 m, Portale 125 → 175 m, Innenräume
+  34 m/4 → 44 m/6 Gebäude.
+- **Leben:** Wesen 289 → 794 (Herdentiere 79 → 266 inkl. 60 Hühner,
+  Vögel 84 → 238, Fische 82 → 180, Falter/Libellen 44 → 110),
+  dazu 68 Ambient-Bürger/Arbeiter/Tiere in Städten und Dörfern.
+  Eine Galeone fährt jetzt wirklich im Hafenbecken (Route, Krängung,
+  Kielwasser, 7 Draw Calls nur in Hafen-Nähe).
+- **Flora:** Streu-Raster 14 → 10 m, Büschel 11.470 → 21.391
+  (bei Dichte 1; Standard 135 % noch dichter, Kappe gegen
+  Ladezeit-Explosion), größere Skalierung, mehr Büsche/Blumen,
+  Wegrand/Ufer dichter. Draw Calls strukturell gleich (Zell-Merge).
+- **Partikel/Wetter:** Pollen 600 → 1.800, Blätter 260 → 750,
+  Glühwürmchen 140 → 420, Rauch 30 → 55 je Quelle, Regen
+  900 → 2.200 Doppelstriche, Wolken 40 → 85, Sterne 700 → 1.400,
+  klare Sichtweite im Nebel-System 190/540 → 215/625 m.
+- **Shader/Texturen:** Realismus-Detail greift jetzt auch auf dem
+  Boden (Anker-Bug behoben), zwei Detail-Skalen, stärkere Normalen,
+  Flora-Wind mit Böenfront, Wasser mit Vertex-Bob/Kaustik/Glitzer.
+- **Benchmark:** neues Segment Goldmarkt/Handelsstadt (11 Segmente).
+- **Gegner:** 29 → ~150 in der Oberwelt (30 Rudel/Lager-Zonen:
+  Wölfe, Banditen/Räuber, Spinnen, Skelette, Wildschweine/Keiler,
+  Strandräuber, Kultisten), Patrol, Respawn 45 → 30 s, Aggro
+  Wölfe 15 m, Schaden skaliert mit Gegner-Level. Wölfe komplett neu:
+  echte Silhouette (Schnauze, Fangzähne, Ohren, Mähne, buschige Rute,
+  1,14 m Schulterhöhe), Farbvarianten grau/braun/schwarz/weiß
+  (Frostwolf), Spinne ~20 % größer (3,36 m Spannweite).
+- **Bugfix:** „Unbekannte Item-ID: stroh“ – `stroh` und `lehm` fehlten
+  im Item-Katalog (Sammeln/Bauen/Lager nutzten sie), jetzt ergänzt;
+  Audit aller 36 Item-ID-Literale sauber, Laden alter Spielstände
+  wirft bei unbekannten IDs kein Banner mehr.
+- Ehrlich: FPS-Wirkung ist Schätzung (erwartet weiter deutlich über
+  120 FPS, Draw Calls ca. 110–135 je Ort) – Beweis ist Ronnys
+  neuer Benchmark-Lauf. Flora-Merge-Ladezeit steigt (~2× Flora-Anteil).
+
 ## v1.0.0 – MMORPG-Kern (2026-12-28)
 
 - Jeder NPC eigenes Aussehen nach Rolle (Kleidung/Hut/Rüstung/

@@ -23,9 +23,11 @@ export interface ResourceStats {
 
 /**
  * Texturpakete (Einstellungen, manuell – keine Auto-Qualität):
- * - standard: 1024 KTX2, volle Schärfe (Ronnys Regel, Default)
+ * - standard: 1024 KTX2, volle Schärfe (Ronnys Regel)
  * - hoch: 1024 + stärkere Normalen/Detail, Anisotropie max
  * - realismus: wie hoch + prozedural generierte Detail-Noise-Textur
+ *   (v1.1.0: Standard-Paket des Loaders; Benchmark 240 FPS auf
+ *   Ronnys RTX 3060, Detail-Textur kostet ~1,4 MB VRAM + 2 Samples)
  *   (Laufzeit-Generator unten, keine Lizenz, Download 0) als
  *   Detail/AO-Veredelung im Shader aller texturierten Materialien
  * - leistung: 512 auf der GPU (größte KTX2-Mip-Stufe wird weggelassen,
@@ -49,7 +51,7 @@ export class ResourceLoader {
   readonly maxAnisotropy: number;
   /** Zeit-Uniform für Wind (Flora) und Wasser – von main pro Frame gesetzt. */
   readonly timeUniform = { value: 0 };
-  private texturPaket: TexturPaket = 'standard';
+  private texturPaket: TexturPaket = 'realismus'; // v1.1.0 Standard
   private stilPaket: StilPaket = 'realistisch';
   private wasserQualitaet: WasserQualitaet = 'hoch';
   private emissiveBoost = 1;
@@ -93,8 +95,8 @@ export class ResourceLoader {
   }
 
   private normalSkala(basis: number): number {
-    if (this.texturPaket === 'realismus') return basis * 1.55;
-    if (this.texturPaket === 'hoch') return basis * 1.4;
+    if (this.texturPaket === 'realismus') return basis * 1.85;
+    if (this.texturPaket === 'hoch') return basis * 1.55;
     if (this.texturPaket === 'leistung') return basis * 0.8;
     return basis;
   }
@@ -139,7 +141,7 @@ export class ResourceLoader {
     for (const [file, tex] of this.textures) this.texturPaketAufTextur(file, tex);
     for (const [key, mat] of this.materials) {
       if (mat instanceof THREE.MeshStandardMaterial) {
-        const basis = key.startsWith('terrain:') ? 0.5 : key.startsWith('weg:') ? 0.9 : 1.15;
+        const basis = key.startsWith('terrain:') ? 0.65 : key.startsWith('weg:') ? 1.05 : 1.3;
         mat.normalScale.setScalar(this.normalSkala(basis));
         this.materialVeredeln(key, mat);
       }
@@ -209,9 +211,17 @@ export class ResourceLoader {
       }
       return summe / gesamt;
     };
+    // Noise einmal in ein Feld rechnen (v1.1.0): B-Kanal ist nur
+    // ein verschobener Blick ins selbe Feld statt zweiter voller
+    // Noise-Auswertung – Generator kostet halb so viel Ladezeit,
+    // wichtig, seit Realismus das Standard-Paket ist.
+    const feld = new Float32Array(S * S);
+    for (let y = 0; y < S; y++) {
+      for (let x = 0; x < S; x++) feld[y * S + x] = noise(x, y);
+    }
     for (let y = 0; y < S; y++) {
       for (let x = 0; x < S; x++) {
-        const n = noise(x, y);
+        const n = feld[y * S + x];
         // Fugen: dunkle Linien alle 128 px mit weichem Rand (AO-artig).
         const fugeX = Math.min(x % 128, 128 - (x % 128));
         const fugeY = Math.min(y % 128, 128 - (y % 128));
@@ -219,7 +229,7 @@ export class ResourceLoader {
         const idx = (y * S + x) * 4;
         bild.data[idx] = Math.round(255 * Math.min(1, Math.max(0, n * 1.15)));
         bild.data[idx + 1] = Math.round(255 * fuge);
-        bild.data[idx + 2] = Math.round(255 * noise((x + 256) % S, (y + 128) % S));
+        bild.data[idx + 2] = Math.round(255 * feld[((y + 128) % S) * S + ((x + 256) % S)]);
         bild.data[idx + 3] = 255;
       }
     }
@@ -266,15 +276,28 @@ export class ResourceLoader {
       basis(shader, renderer);
       if (!detailAn) return;
       shader.uniforms.uDetailMap = this.detailUniform;
-      shader.fragmentShader = 'uniform sampler2D uDetailMap;\n' + shader.fragmentShader.replace(
-        '#include <map_fragment>',
-        `#include <map_fragment>
-         vec4 detailTex = texture2D(uDetailMap, vMapUv * 9.0);
-         float detailKorn = 0.8 + detailTex.r * 0.42;
-         float detailAo = 0.72 + detailTex.g * 0.28;
-         diffuseColor.rgb *= detailKorn * detailAo;`);
+      // Anker color_fragment statt map_fragment (v1.1.0): Der
+      // Terrain-Splat-Patch (ground.ts) ersetzt map_fragment
+      // komplett, dort griff das Detail vorher ins Leere und der
+      // Boden blieb unveredelt. color_fragment steht in jedem
+      // Standard-Material nach der Farb-Textur, vMapUv ist da.
+      // Zwei Skalen (grob 7×, fein 29× versetzt) brechen das
+      // Kachelmuster; B-Kanal variiert zusätzlich die Rauheit.
+      shader.fragmentShader = 'uniform sampler2D uDetailMap;\n' + shader.fragmentShader
+        .replace(
+          '#include <color_fragment>',
+          `#include <color_fragment>
+           vec4 detailTex = texture2D(uDetailMap, vMapUv * 7.0);
+           vec4 detailFein = texture2D(uDetailMap, vMapUv * 29.0 + vec2(0.37, 0.71));
+           float detailKorn = 0.74 + detailTex.r * 0.34 + detailFein.r * 0.24;
+           float detailAo = 0.66 + detailTex.g * 0.34;
+           diffuseColor.rgb *= detailKorn * detailAo;`)
+        .replace(
+          '#include <roughnessmap_fragment>',
+          `#include <roughnessmap_fragment>
+           roughnessFactor = clamp(roughnessFactor * (0.82 + detailTex.b * 0.36), 0.05, 1.0);`);
     };
-    mat.customProgramCacheKey = () => basisKey + (detailAn ? '+realismus-detail' : '');
+    mat.customProgramCacheKey = () => basisKey + (detailAn ? '+realismus-detail-v2' : '');
     if (mat.customProgramCacheKey() !== vorher) mat.needsUpdate = true;
   }
 
@@ -291,9 +314,9 @@ export class ResourceLoader {
       ]);
       const mat = new THREE.MeshStandardMaterial({
         map: diff, normalMap: nor, roughnessMap: rough,
-        normalScale: new THREE.Vector2(this.normalSkala(1.15), this.normalSkala(1.15)),
+        normalScale: new THREE.Vector2(this.normalSkala(1.3), this.normalSkala(1.3)),
         roughness: 1, metalness: 0.02, vertexColors: true,
-        envMapIntensity: 0.55,
+        envMapIntensity: 0.7,
       });
       this.materialVeredeln(set, mat);
       this.materials.set(set, mat);
@@ -312,18 +335,26 @@ export class ResourceLoader {
       // Gras/Schilf/Farn: wie plain, aber Wind-Biegung im Vertex-Shader.
       // Stärke über UV.y (Halmbasis 0, Spitze 1), Phase über Weltposition.
       const flora = new THREE.MeshStandardMaterial({
-        roughness: 0.95, metalness: 0, vertexColors: true, side: THREE.DoubleSide,
+        roughness: 0.9, metalness: 0, vertexColors: true, side: THREE.DoubleSide,
+        envMapIntensity: 0.3,
       });
       const time = this.timeUniform;
       flora.onBeforeCompile = (shader) => {
         shader.uniforms.uTime = time;
+        // v1.1.0: Wind sichtbar stärker (0,09 -> 0,15 m an der
+        // Spitze) plus wandernde Böenfront (niedrige Frequenz über
+        // die Weltposition) und feines Flattern – Gras wellt in
+        // Wellen über die Wiese statt gleichmäßig zu zittern.
         shader.vertexShader = 'uniform float uTime;\n' + shader.vertexShader.replace(
           '#include <begin_vertex>',
           `#include <begin_vertex>
            float windPhase = position.x * 0.35 + position.z * 0.28;
-           float windAmt = uv.y * uv.y * 0.09;
-           transformed.x += sin(uTime * 1.7 + windPhase) * windAmt;
-           transformed.z += cos(uTime * 1.3 + windPhase * 1.3) * windAmt * 0.7;`);
+           float boee = 0.7 + 0.6 * sin(uTime * 0.45 + position.x * 0.018 + position.z * 0.013);
+           float windAmt = uv.y * uv.y * 0.15 * boee;
+           float flattern = sin(uTime * 3.7 + windPhase * 2.7) * 0.02 * uv.y;
+           transformed.x += sin(uTime * 1.7 + windPhase) * windAmt + flattern;
+           transformed.z += cos(uTime * 1.3 + windPhase * 1.3) * windAmt * 0.7;
+           transformed.y -= windAmt * windAmt * 0.8;`);
       };
       this.materialVeredeln('flora', flora);
       this.materials.set('flora', flora);
@@ -377,7 +408,7 @@ export class ResourceLoader {
       if (!diff) throw new Error(`Terrain-Textur nicht geladen: ${set}`);
       m = new THREE.MeshStandardMaterial({
         map: diff, normalMap: nor ?? null, roughnessMap: rough ?? null,
-        normalScale: new THREE.Vector2(this.normalSkala(0.5), this.normalSkala(0.5)),
+        normalScale: new THREE.Vector2(this.normalSkala(0.65), this.normalSkala(0.65)),
         roughness: 1, metalness: 0, vertexColors: true,
       });
       this.splat?.dispose();
@@ -404,7 +435,7 @@ export class ResourceLoader {
       if (!diff) throw new Error(`Weg-Textur nicht geladen: ${set}`);
       m = new THREE.MeshStandardMaterial({
         map: diff, normalMap: nor ?? null, roughnessMap: rough ?? null,
-        normalScale: new THREE.Vector2(this.normalSkala(0.9), this.normalSkala(0.9)),
+        normalScale: new THREE.Vector2(this.normalSkala(1.05), this.normalSkala(1.05)),
         roughness: 1, metalness: 0, vertexColors: true,
       });
       patchPathMaterial(m);
@@ -438,6 +469,8 @@ export class ResourceLoader {
       ]),
       vertexShader: `
         attribute float aEdge;
+        uniform float uTime;
+        uniform float uStufe;
         varying vec2 vUv;
         varying vec3 vWorld;
         varying float vEdge;
@@ -445,7 +478,16 @@ export class ResourceLoader {
         void main() {
           vUv = uv;
           vEdge = aEdge;
-          vec4 wp = modelMatrix * vec4(position, 1.0);
+          vec3 pos = position;
+          // v1.1.0: sanftes Heben/Senken der Fläche (Mitte ±2,5 cm,
+          // zum Ufer hin auslaufend, damit die Wasserlinie ruhig
+          // bleibt). Stufe 0 = stehend, Stufe 1 = halbe Amplitude.
+          float bobZeit = uStufe < 0.5 ? 0.0 : uTime;
+          float bobAmt = (uStufe < 1.5 ? 0.012 : 0.025)
+            * max(0.0, 1.0 - abs(aEdge) / 0.62);
+          pos.y += sin(bobZeit * 1.9 + pos.x * 0.55 + pos.z * 0.42) * bobAmt
+                 + sin(bobZeit * 2.7 - pos.z * 0.8) * bobAmt * 0.6;
+          vec4 wp = modelMatrix * vec4(pos, 1.0);
           vWorld = wp.xyz;
           vec4 mvPosition = viewMatrix * wp;
           gl_Position = projectionMatrix * mvPosition;
@@ -472,15 +514,23 @@ export class ResourceLoader {
           float voll = step(1.5, uStufe);
           vec2 flow = vec2(vUv.x * 2.0, vUv.y * 1.0 - zeit * 0.14);
           float w = wave(flow * 3.0, zeit);
-          float sparkle = smoothstep(0.86, 0.995, wave(flow * 7.0 + 4.7, zeit)) * voll;
+          // v1.1.0: zweites, feineres Glitzer-Band + Kaustik-Licht
+          // (helle Wellenkämme) – mehr Leben auf der Fläche, nur
+          // in Stufe 2, Kosten: 2 zusätzliche wave()-Auswertungen
+          // auf Wasser-Pixeln.
+          float sparkle = smoothstep(0.82, 0.995, wave(flow * 7.0 + 4.7, zeit)) * voll;
+          float sparkleFein = smoothstep(0.88, 0.998, wave(flow * 13.0 + 1.3, zeit * 1.35)) * voll;
+          float kaustik = pow(max(wave(flow * 9.0 + 7.7, zeit * 0.8), 0.0), 3.0) * voll;
           vec3 viewDir = normalize(cameraPosition - vWorld);
-          float fresnel = pow(1.0 - max(viewDir.y, 0.0), 3.0);
-          vec3 col = mix(uDeep, uShallow, 0.45 + w * 0.3);
-          col = mix(col, uSky, fresnel * 0.42);
+          float fresnel = pow(1.0 - max(viewDir.y, 0.0), 2.4);
+          vec3 col = mix(uDeep, uShallow, 0.42 + w * 0.38);
+          col = mix(col, uSky, fresnel * 0.52);
           // Sonnen-Glitzern: warm getönt, bei flachem Blickwinkel stärker.
-          col += uGlanz * sparkle * (0.10 + fresnel * 0.22) * uGlanzFaktor;
-          float foam = smoothstep(0.86, 1.0, wave(flow * 11.0 + 9.1, zeit)) * voll;
-          col += foam * 0.06;
+          col += uGlanz * (sparkle * (0.14 + fresnel * 0.34)
+                         + sparkleFein * (0.08 + fresnel * 0.2)) * uGlanzFaktor;
+          col += vec3(0.35, 0.5, 0.52) * kaustik * 0.16 * uGlanzFaktor;
+          float foam = smoothstep(0.84, 1.0, wave(flow * 11.0 + 9.1, zeit)) * voll;
+          col += foam * 0.1;
           // Ufer (v0.6.0): aEdge -0.62..0.62 quer zum Fluss. Flachwasser
           // heller/türkiser, bewegte Schaumkante, Alpha weich ausblenden –
           // keine harte Wasserlinie mehr.
@@ -489,9 +539,9 @@ export class ResourceLoader {
           col = mix(col, vec3(0.45, 0.72, 0.72), shallow * 0.45);
           float foamBand = smoothstep(0.34, 0.5, ae) * (1.0 - smoothstep(0.5, 0.62, ae));
           float foamPulse = 0.5 + 0.5 * sin(zeit * 1.9 + vUv.y * 22.0 + wave(flow * 6.0, zeit) * 3.0);
-          col = mix(col, vec3(0.96), foamBand * foamPulse * 0.55 * step(0.5, uStufe));
+          col = mix(col, vec3(0.96), foamBand * foamPulse * 0.65 * step(0.5, uStufe));
           float edge = 1.0 - smoothstep(0.42, 0.62, ae);
-          gl_FragColor = vec4(col, 0.86 * edge);
+          gl_FragColor = vec4(col, 0.88 * edge);
           #include <fog_fragment>
           #include <tonemapping_fragment>
           #include <colorspace_fragment>

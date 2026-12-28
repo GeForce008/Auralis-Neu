@@ -25,7 +25,7 @@ export interface InventarCallbacks {
   onBenutzen?: (itemId: string, slotIndex: number) => void;
 }
 
-export const SPIEL_VERSION = '1.0.0';
+export const SPIEL_VERSION = '1.1.0';
 
 export interface GebietInfo {
   id: string;
@@ -74,8 +74,8 @@ export interface Einstellungen {
   schattenWeich: boolean;
   schattenReichweite: number; // Meter (± um den Spieler)
   sichtweite: number;         // Meter (Objekte/NPCs)
-  floraDichte: number;        // 0..1,5 Anzeige-Streuung
-  partikelDichte: number;     // 0..1,5
+  floraDichte: number;        // 0..2 Anzeige-Streuung
+  partikelDichte: number;     // 0..2
   wasserQualitaet: WasserQualitaetWahl;
   nebelDichte: number;        // 0,4..1,8
   fov: number;                // Grad
@@ -99,9 +99,9 @@ export const EINSTELLUNGEN_STANDARD: Einstellungen = {
   master: 0.8, musik: 0.55, effekte: 0.9, ambiente: 0.9, ui: 0.9, stumm: false,
   maus: 1, mausY: 1, mausYInvertiert: false,
   laufTempo: 1, sprintTempo: 1, kameraDistanz: 9.5, kameraMax: 18,
-  pixelRatio: 0, texturPaket: 'standard', stilPaket: 'realistisch',
-  schatten: true, schattenQualitaet: 'ultra', schattenWeich: false,
-  schattenReichweite: 46, sichtweite: 205, floraDichte: 1, partikelDichte: 1,
+  pixelRatio: 0, texturPaket: 'realismus', stilPaket: 'realistisch',
+  schatten: true, schattenQualitaet: 'ultra', schattenWeich: true,
+  schattenReichweite: 72, sichtweite: 285, floraDichte: 1.35, partikelDichte: 1.35,
   wasserQualitaet: 'hoch', nebelDichte: 1, fov: 58, fpsLimit: 0,
   hudAn: true, hudSkalierung: 1, kompassAn: true, questtrackerAn: true,
   minimapAn: true, perfDetail: 'voll', drawCallsAn: true,
@@ -113,7 +113,13 @@ function einstellungenLaden(): Einstellungen {
   try {
     const raw = localStorage.getItem(EINSTELLUNGEN_KEY);
     if (!raw) return { ...s };
-    const p = JSON.parse(raw) as Partial<Einstellungen> & { stilPaket?: string };
+    const p = JSON.parse(raw) as Partial<Einstellungen> &
+      { stilPaket?: string; grafikStandardsV110?: boolean };
+    // v1.1.0: Freie Leistung (RTX 3060, 240 FPS) geht in Grafik + Leben.
+    // Einmalig nur Werte heben, die exakt die alten Standards sind;
+    // jede eigene Abweichung bleibt. Der Marker wird beim Speichern
+    // gesetzt, damit später von Hand gewählte alte Werte respektiert werden.
+    const alteStandardsHeben = p.grafikStandardsV110 !== true;
     const zahl = (v: unknown, standard: number, min: number, max: number): number =>
       typeof v === 'number' && Number.isFinite(v)
         ? Math.min(max, Math.max(min, v)) : standard;
@@ -141,17 +147,24 @@ function einstellungenLaden(): Einstellungen {
       kameraDistanz: zahl(p.kameraDistanz, s.kameraDistanz, 5, 16),
       kameraMax: zahl(p.kameraMax, s.kameraMax, 8, 30),
       pixelRatio: zahl(p.pixelRatio, s.pixelRatio, 0, 3),
-      texturPaket: wahl(p.texturPaket,
-        ['standard', 'hoch', 'realismus', 'leistung'] as const, s.texturPaket),
+      texturPaket: alteStandardsHeben && p.texturPaket === 'standard'
+        ? s.texturPaket
+        : wahl(p.texturPaket,
+          ['standard', 'hoch', 'realismus', 'leistung'] as const, s.texturPaket),
       stilPaket: wahl(stilRoh,
         ['realistisch', 'kino', 'fantasy', 'duester'] as const, s.stilPaket),
       schatten: schattenQualitaet !== 'aus',
       schattenQualitaet,
-      schattenWeich: bool(p.schattenWeich, s.schattenWeich),
-      schattenReichweite: zahl(p.schattenReichweite, s.schattenReichweite, 24, 90),
-      sichtweite: zahl(p.sichtweite, s.sichtweite, 90, 320),
-      floraDichte: zahl(p.floraDichte, s.floraDichte, 0, 1.5),
-      partikelDichte: zahl(p.partikelDichte, s.partikelDichte, 0, 1.5),
+      schattenWeich: alteStandardsHeben && p.schattenWeich === false
+        ? s.schattenWeich : bool(p.schattenWeich, s.schattenWeich),
+      schattenReichweite: alteStandardsHeben && p.schattenReichweite === 46
+        ? s.schattenReichweite : zahl(p.schattenReichweite, s.schattenReichweite, 24, 90),
+      sichtweite: alteStandardsHeben && p.sichtweite === 205
+        ? s.sichtweite : zahl(p.sichtweite, s.sichtweite, 90, 380),
+      floraDichte: alteStandardsHeben && p.floraDichte === 1
+        ? s.floraDichte : zahl(p.floraDichte, s.floraDichte, 0, 2),
+      partikelDichte: alteStandardsHeben && p.partikelDichte === 1
+        ? s.partikelDichte : zahl(p.partikelDichte, s.partikelDichte, 0, 2),
       wasserQualitaet: wahl(p.wasserQualitaet,
         ['aus', 'niedrig', 'hoch'] as const, s.wasserQualitaet),
       nebelDichte: zahl(p.nebelDichte, s.nebelDichte, 0.4, 1.8),
@@ -392,7 +405,9 @@ export class Hud {
     // Schatten-Bool immer aus der Qualität ableiten (Benchmark-Log u. a.).
     this.einstellungen.schatten = this.einstellungen.schattenQualitaet !== 'aus';
     try {
-      localStorage.setItem(EINSTELLUNGEN_KEY, JSON.stringify(this.einstellungen));
+      // Marker: v1.1.0-Standard-Migration ist durch (siehe einstellungenLaden).
+      localStorage.setItem(EINSTELLUNGEN_KEY,
+        JSON.stringify({ ...this.einstellungen, grafikStandardsV110: true }));
     } catch { /* Speicher blockiert: gilt nur für diese Sitzung */ }
     this.anzeigeAnwenden();
     this.cb.onEinstellungen({ ...this.einstellungen });
@@ -477,14 +492,15 @@ export class Hud {
       const presets: Record<string, Partial<Einstellungen>> = {
         max: {
           pixelRatio: 0, texturPaket: 'realismus', schattenQualitaet: 'ultra',
-          schattenWeich: true, schattenReichweite: 60, sichtweite: 260,
-          floraDichte: 1.25, partikelDichte: 1.25, wasserQualitaet: 'hoch',
+          schattenWeich: true, schattenReichweite: 84, sichtweite: 340,
+          floraDichte: 1.7, partikelDichte: 1.7, wasserQualitaet: 'hoch',
           nebelDichte: 1, fpsLimit: 0,
         },
+        // Ausgewogen = neue Standards (Schatten wie bisher 'hoch' statt 'ultra').
         ausgewogen: {
-          pixelRatio: 0, texturPaket: 'standard', schattenQualitaet: 'hoch',
-          schattenWeich: false, schattenReichweite: 46, sichtweite: 205,
-          floraDichte: 1, partikelDichte: 1, wasserQualitaet: 'hoch',
+          pixelRatio: 0, texturPaket: 'realismus', schattenQualitaet: 'hoch',
+          schattenWeich: true, schattenReichweite: 72, sichtweite: 285,
+          floraDichte: 1.35, partikelDichte: 1.35, wasserQualitaet: 'hoch',
           nebelDichte: 1, fpsLimit: 0,
         },
         performance: {
@@ -618,14 +634,11 @@ export class Hud {
     this.reglerZeile(grafik, 'schattenReichweite', '🌤 Schattenreichweite', 24, 90, 2, meter);
     this.hinweis(grafik, 'Größere Reichweite = Schatten weiter weg, aber gröber (dieselbe Schattenkarte ' +
       'verteilt sich auf mehr Meter) und etwas mehr Last.');
-    this.reglerZeile(grafik, 'sichtweite', '👁 Sichtweite (Objekte/NPCs)', 90, 320, 5, meter);
-    this.auswahlZeile(grafik, 'floraDichte', '🌿 Flora-Dichte (Gras/Büsche/Blumen):', [
-      [0, 'Aus'], [0.25, '25 %'], [0.5, '50 %'], [0.75, '75 %'],
-      [1, '100 %'], [1.25, '125 %'], [1.5, '150 %'],
-    ]);
+    this.reglerZeile(grafik, 'sichtweite', '👁 Sichtweite (Objekte/NPCs)', 90, 380, 5, meter);
+    this.reglerZeile(grafik, 'floraDichte', '🌿 Flora-Dichte (Gras/Büsche/Blumen)', 0, 2, 0.05, prozent);
     this.hinweis(grafik, 'Nur Anzeige-Streuung, die Map-Daten bleiben unverändert. Beim Ändern streut ' +
       'die Welt kurz neu (kleiner Ruckler möglich).');
-    this.reglerZeile(grafik, 'partikelDichte', '✨ Partikel-Dichte', 0, 1.5, 0.05, prozent);
+    this.reglerZeile(grafik, 'partikelDichte', '✨ Partikel-Dichte', 0, 2, 0.05, prozent);
     this.auswahlZeile(grafik, 'wasserQualitaet', '🌊 Wasser-Qualität:', [
       ['aus', 'Aus (stehend)'], ['niedrig', 'Niedrig'], ['hoch', 'Hoch (Glitzern+Schaum)'],
     ]);

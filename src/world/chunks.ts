@@ -32,11 +32,11 @@ function attributeAusduennen(geo: THREE.BufferGeometry, matKey: string): void {
 }
 
 export const CELL_SIZE = 192;
-export const VIEW_DISTANCE = 205;
+export const VIEW_DISTANCE = 285;
 /** Innenräume nur in diesem Radius um den Spieler zeichnen. */
-export const INTERIOR_DISTANCE = 34;
+export const INTERIOR_DISTANCE = 44;
 /** Höchstens so viele Innenräume gleichzeitig (Draw-Call-Budget). */
-export const INTERIOR_MAX = 4;
+export const INTERIOR_MAX = 6;
 
 interface Cell {
   key: string;
@@ -67,9 +67,9 @@ export class ChunkManager {
   /** Sichtweite in Metern (Einstellungen, Standard VIEW_DISTANCE). */
   viewDistance = VIEW_DISTANCE;
   /** Flora-Anzeige-Dichte (Einstellungen, 1 = Standard). */
-  floraDichte = 1;
+  floraDichte = 1.35;
   /** Schattenwurf nur bis hierher (folgt der Schattenreichweite). */
-  schattenWeite = 66;
+  schattenWeite = 103;
   private extraMeshes: THREE.Mesh[] = [];
 
   constructor(loader: ResourceLoader) {

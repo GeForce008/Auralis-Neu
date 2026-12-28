@@ -193,6 +193,10 @@ export const MATERIALIEN: ItemDef[] = ([
   ['holz', 'Holz', '🪵', 'gewoehnlich', 1],
   ['planke', 'Planke', '🪵', 'gewoehnlich', 2],
   ['stein', 'Stein', '🪨', 'gewoehnlich', 1],
+  // Bau-Materialien aus lager.ts/sammeln.ts/bauen.ts (v1.1.0-Fix: fehlten
+  // im Katalog, Sammeln warf „Unbekannte Item-ID: stroh“).
+  ['lehm', 'Lehm', '🟫', 'gewoehnlich', 1],
+  ['stroh', 'Stroh', '🌾', 'gewoehnlich', 1],
   ['kohle', 'Kohle', '⬛', 'gewoehnlich', 2],
   ['kupfererz', 'Kupfererz', '🟠', 'gewoehnlich', 3],
   ['eisenerz', 'Eisenerz', '⚙️', 'ungewoehnlich', 6],
@@ -215,7 +219,11 @@ export const MATERIALIEN: ItemDef[] = ([
   id, name, icon, art: 'material' as const, seltenheit, level: 1, wert, stapelMax: 99,
   beschreibung: id === 'ascheblume'
     ? 'Seltene Blume, die nur in der Asche alter Feuerstellen blüht. Material für besondere Rezepte.'
-    : `${name} – Material für Handwerk und Handel.`,
+    : id === 'lehm'
+      ? 'Zäher Lehm aus der Grube. Dichtet Wände ab und hält den Kamin zusammen.'
+      : id === 'stroh'
+        ? 'Trockenes Stroh vom Feld. Für Dächer und ein weiches Bett.'
+        : `${name} – Material für Handwerk und Handel.`,
 }));
 
 /** Questgegenstände (Story Strang D): nicht verkäuflich stapelbar im Raster. */
@@ -293,6 +301,22 @@ export interface InventarStand {
 const LEERE_AUSRUESTUNG = (): Record<AusruestungsSlot, string | null> => ({
   waffe: null, schild: null, kopf: null, brust: null, beine: null,
 });
+
+/**
+ * Unbekannte Item-ID aus einem alten/kaputten Spielstand: überspringen statt
+ * werfen (kein Fehlerbanner beim Laden), aber je ID einmalig warnen, damit
+ * der Verlust sichtbar bleibt. Bewusst console.warn statt engine/log:
+ * items.ts ist reine Logik ohne DOM/window (in Node testbar), log.ts hängt
+ * an window. console.warn löst das Fehlerbanner (window-'error') nicht aus.
+ */
+const unbekanntGemeldet = new Set<string>();
+function unbekannteIdMelden(id: string, wo: string): void {
+  if (unbekanntGemeldet.has(id)) return;
+  unbekanntGemeldet.add(id);
+  if (typeof console !== 'undefined') {
+    console.warn(`[Auralis] Unbekannte Item-ID „${id}“ im Spielstand (${wo}) – Eintrag übersprungen.`);
+  }
+}
 
 export class Inventar {
   slots: (InventarSlot | null)[];
@@ -463,7 +487,8 @@ export class Inventar {
    * - v2 (InventarStand)
    * - alte items-Liste aus v0.9.2: [{id, count}, …] (schwert/trank/brot)
    * - Objekt mit items-Feld in alter Form
-   * Unbekannte IDs werden übersprungen (nicht erfunden), Rest bleibt erhalten.
+   * Unbekannte IDs werden übersprungen (nicht erfunden, kein Wurf/kein
+   * Fehlerbanner), Rest bleibt erhalten; je ID eine console.warn-Meldung.
    */
   static deserialisieren(daten: unknown, slotAnzahl = 24): Inventar {
     const inv = new Inventar(slotAnzahl);
@@ -480,8 +505,9 @@ export class Inventar {
       const slots = d.slots as unknown[];
       for (let i = 0; i < Math.min(slots.length, inv.slots.length); i++) {
         const s = slots[i] as { id?: unknown; anzahl?: unknown; count?: unknown } | null;
-        if (s && typeof s.id === 'string' && itemDef(s.id)) {
-          const def = itemDefPflicht(s.id);
+        if (s && typeof s.id === 'string' && s.id) {
+          const def = itemDef(s.id);
+          if (!def) { unbekannteIdMelden(s.id, 'Inventar-Slot'); continue; }
           const n = Math.floor(Number(s.anzahl ?? s.count ?? 1));
           if (n > 0) inv.slots[i] = { id: s.id, anzahl: Math.min(n, def.stapelMax) };
         }
@@ -491,7 +517,9 @@ export class Inventar {
       const a = d.ausruestung as Record<string, unknown>;
       for (const slot of Object.keys(inv.ausruestung) as AusruestungsSlot[]) {
         const id = a[slot];
-        if (typeof id === 'string' && itemDef(id)?.slot === slot) inv.ausruestung[slot] = id;
+        if (typeof id !== 'string' || !id) continue;
+        if (!itemDef(id)) { unbekannteIdMelden(id, `Ausrüstung ${slot}`); continue; }
+        if (itemDef(id)?.slot === slot) inv.ausruestung[slot] = id;
       }
     }
     if (typeof d.gold === 'number' && Number.isFinite(d.gold)) {
@@ -503,9 +531,9 @@ export class Inventar {
   /** Migration der alten v0.9.2-Liste; Schwert wandert direkt in die Hand. */
   private altItemsUebernehmen(items: { id?: unknown; count?: unknown; anzahl?: unknown }[]): void {
     for (const eintrag of items) {
-      if (typeof eintrag?.id !== 'string') continue;
+      if (typeof eintrag?.id !== 'string' || !eintrag.id) continue;
       const def = itemDef(eintrag.id);
-      if (!def) continue;
+      if (!def) { unbekannteIdMelden(eintrag.id, 'alte items-Liste'); continue; }
       const n = Math.floor(Number(eintrag.anzahl ?? eintrag.count ?? 1));
       if (n <= 0) continue;
       if (def.slot === 'waffe' && this.ausruestung.waffe === null) {

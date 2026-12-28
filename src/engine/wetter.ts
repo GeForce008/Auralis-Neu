@@ -1,7 +1,10 @@
-// Auralis Neu – Tag/Nacht + Wetter (Stufe 2, nur Darstellung, nur Spiel).
-// v0.5.0 Ultra-Realismus: Himmelskuppel mit Farbverlauf (1 Draw Call),
-// Sonnenscheibe + Glow-Sprite (2), prozedurale Wolken als EIN
-// InstancedMesh (1). Plus wie bisher Regen-Punkte, Sterne, Mond –
+// Auralis Neu – Tag/Nacht + Wetter (nur Darstellung, nur Spiel).
+// v1.1.0: Regen deutlich dichter/breiter (2200 Tropfen à Doppelstrich,
+// 1 Draw Call), Wolken mehr/dichter (85 Instanzen, 1 Draw Call),
+// Wetter-Stimmung stärker (mehr Grau, Sonne stärker gedämpft, Nebel-
+// Wetter enger), aber klare Sichtweite größer (Nebel 215/625 m) und
+// Regen-/Nebel-Sicht nicht kaputt (105/400 bzw. 14/92 m).
+// Himmelskuppel (1 Draw Call), Sonnenscheibe + Glow (2), Sterne, Mond –
 // jeder nur, wenn sichtbar. Kein Post-Processing, keine Textur-Dateien
 // (Canvas-Texturen), keine Auto-Qualität. Im Dungeon (Keller) ist das
 // System aus: dort bleibt es dunkel mit Laternenlicht, wie main.ts es
@@ -57,17 +60,17 @@ const PHASEN: TagesPhase[] = [
   { stunde: 24,   himmel: 0x0b1226, nebel: 0x101a30, sonne: 0x9db8e8, sonnenStaerke: 0.95, hemiStaerke: 0.9, hemiHimmel: 0x5a74a8, hemiBoden: 0x36422e },
 ];
 
-const REGEN_TROPFEN = 900;
-const REGEN_BREITE = 46; // Meter um den Spieler
-const REGEN_HOEHE = 30;
-const STERNE = 700;
+const REGEN_TROPFEN = 2200; // je Tropfen 2 parallele Striche (breiter)
+const REGEN_BREITE = 64; // Meter um den Spieler
+const REGEN_HOEHE = 36;
+const STERNE = 1400;
 
 // Himmelskuppel/Sonne/Wolken (v0.5.0). Kuppel-Radius < Kamera-Far (1600),
 // Sonne knapp davor, Wolken deutlich darunter über dem Spieler.
 const KUPPEL_RADIUS = 880;
 const SONNE_ABSTAND = 800;
-const WOLKEN = 40;
-const WOLKEN_FELD = 1300; // Wolken wiederholen sich alle 1300 m um den Spieler
+const WOLKEN = 85;
+const WOLKEN_FELD = 1150; // Wolken wiederholen sich alle 1150 m um den Spieler
 
 // Deterministischer Zufall, damit Wolken/Sterne bei jedem Start gleich
 // liegen (kein Flackern zwischen Sessions, reproduzierbar im Test).
@@ -87,14 +90,14 @@ function wolkenTextur(): THREE.Texture {
   const g = c.getContext('2d')!;
   const rnd = samenZufall(4711);
   // Ballen: unten flach (Wolkenbasis), oben kuppelig.
-  for (let i = 0; i < 46; i++) {
+  for (let i = 0; i < 72; i++) {
     const x = 28 + rnd() * 200;
     const basis = 92 - Math.sin((x / 256) * Math.PI) * 26; // Mitte höher
     const y = basis - rnd() * 34;
     const r = 16 + rnd() * 34;
     const grad = g.createRadialGradient(x, y, 0, x, y, r);
-    grad.addColorStop(0, 'rgba(255,255,255,0.20)');
-    grad.addColorStop(0.6, 'rgba(255,255,255,0.10)');
+    grad.addColorStop(0, 'rgba(255,255,255,0.24)');
+    grad.addColorStop(0.6, 'rgba(255,255,255,0.13)');
     grad.addColorStop(1, 'rgba(255,255,255,0)');
     g.fillStyle = grad;
     g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
@@ -247,8 +250,8 @@ export class WetterSystem {
           farbe = mix(farbe, boden, smoothstep(0.0, -0.28, h));
           // Dunstband am Horizont: leicht aufgehellte Schicht über dem
           // Nebel, damit Fernes weich in den Himmel übergeht.
-          float dunst = exp(-abs(h - 0.012) * 26.0);
-          farbe += horizont * dunst * 0.16;
+          float dunst = exp(-abs(h - 0.012) * 20.0);
+          farbe += horizont * dunst * 0.22;
           // Vorwärts-Streuung: Glut um die Sonne, am stärksten am Horizont.
           float zurSonne = max(dot(dir, sonnenRichtung), 0.0);
           float glut = pow(zurSonne, 6.0) * 0.18 + pow(zurSonne, 10.0) * 0.34
@@ -286,15 +289,15 @@ export class WetterSystem {
     this.sonnenGlow.renderOrder = -17;
     scene.add(this.sonnenGlow);
 
-    // --- Wolken: EIN InstancedMesh (1 Draw Call für alle 40) ---
+    // --- Wolken: EIN InstancedMesh (1 Draw Call für alle 85) ---
     const rnd = samenZufall(20261227);
     for (let i = 0; i < WOLKEN; i++) {
       this.wolken.push({
         x: (rnd() - 0.5) * WOLKEN_FELD,
         z: (rnd() - 0.5) * WOLKEN_FELD,
-        hoehe: 135 + rnd() * 75,
-        breite: 150 + rnd() * 190,
-        tiefe: 55 + rnd() * 55,
+        hoehe: 125 + rnd() * 85,
+        breite: 170 + rnd() * 230,
+        tiefe: 70 + rnd() * 70,
         tempo: 1.4 + rnd() * 2.2, // m/s Drift
         helligkeit: 0.78 + rnd() * 0.22,
       });
@@ -315,20 +318,24 @@ export class WetterSystem {
     scene.add(this.wolkenMesh);
 
     // Regen: EIN LineSegments-Objekt um den Spieler (1 Draw Call).
-    // Jeder Tropfen ist ein kurzer, leicht schräger Strich statt eines
-    // Punktes – liest sich als fallender Regen, nicht als Schnee.
-    this.regenPos = new Float32Array(REGEN_TROPFEN * 6);
+    // Jeder Tropfen sind zwei parallele, leicht schräge Striche (Linien-
+    // breite ignoriert WebGL, Doppelstrich liest sich breiter/kräftiger)
+    // statt eines Punktes – fallender Regen, kein Schnee.
+    this.regenPos = new Float32Array(REGEN_TROPFEN * 12);
     for (let i = 0; i < REGEN_TROPFEN; i++) {
       const x = (Math.random() - 0.5) * REGEN_BREITE;
       const y = Math.random() * REGEN_HOEHE;
       const z = (Math.random() - 0.5) * REGEN_BREITE;
-      this.regenPos.set([x, y, z, x + 0.06, y + 0.55, z], i * 6);
+      this.regenPos.set([
+        x, y, z, x + 0.14, y + 0.85, z,
+        x + 0.035, y, z, x + 0.175, y + 0.85, z,
+      ], i * 12);
     }
     const regenGeo = new THREE.BufferGeometry();
     regenGeo.setAttribute('position',
       new THREE.BufferAttribute(this.regenPos, 3).setUsage(THREE.DynamicDrawUsage));
     this.regen = new THREE.LineSegments(regenGeo, new THREE.LineBasicMaterial({
-      color: 0xbdd6ee, transparent: true, opacity: 0.42,
+      color: 0xbdd6ee, transparent: true, opacity: 0.5,
       depthWrite: false,
     }));
     this.regen.frustumCulled = false;
@@ -523,10 +530,10 @@ export class WetterSystem {
     const clamp = THREE.MathUtils.clamp;
 
     // Wetter-Einfluss: Grauanteil, Sonnen-Dämpfung, Nebelweite.
-    let grau = 0, sonnenFaktor = 1, nebelNah = 190, nebelFern = 540;
-    if (this.wetter === 'bewoelkt') { grau = 0.55; sonnenFaktor = 0.45; nebelNah = 150; nebelFern = 430; }
-    else if (this.wetter === 'regen') { grau = 0.68; sonnenFaktor = 0.3; nebelNah = 90; nebelFern = 360; }
-    else if (this.wetter === 'nebel') { grau = 0.5; sonnenFaktor = 0.35; nebelNah = 16; nebelFern = 105; }
+    let grau = 0, sonnenFaktor = 1, nebelNah = 215, nebelFern = 625;
+    if (this.wetter === 'bewoelkt') { grau = 0.6; sonnenFaktor = 0.4; nebelNah = 165; nebelFern = 475; }
+    else if (this.wetter === 'regen') { grau = 0.72; sonnenFaktor = 0.26; nebelNah = 105; nebelFern = 400; }
+    else if (this.wetter === 'nebel') { grau = 0.55; sonnenFaktor = 0.3; nebelNah = 14; nebelFern = 92; }
 
     // Himmel + Nebel (vorhandene Objekte mutieren, nichts neu anlegen)
     if (!(this.scene.background instanceof THREE.Color)) {
@@ -558,7 +565,7 @@ export class WetterSystem {
     this.sun.intensity = lerp(a.sonnenStaerke, b.sonnenStaerke, t) * sonnenFaktor;
     this.misch(a.hemiHimmel, b.hemiHimmel, t, this.hemi.color);
     this.misch(a.hemiBoden, b.hemiBoden, t, this.hemi.groundColor);
-    this.hemi.intensity = lerp(a.hemiStaerke, b.hemiStaerke, t) * (1 - grau * 0.25);
+    this.hemi.intensity = lerp(a.hemiStaerke, b.hemiStaerke, t) * (1 - grau * 0.3);
 
     // --- Himmelskuppel füttern (1 Draw Call) ---
     const u = this.kuppelUniforms;
@@ -602,9 +609,9 @@ export class WetterSystem {
 
     // --- Wolken (1 Draw Call): driften, färben sich mit Tageszeit ---
     this.wolkenZeit += dt;
-    const wolkenAnzahl = this.wetter === 'klar' ? 26 : this.wetter === 'nebel' ? 16 : WOLKEN;
-    const wolkenAlphaBasis = this.wetter === 'klar' ? 0.52 : this.wetter === 'bewoelkt' ? 0.88
-      : this.wetter === 'regen' ? 0.94 : 0.3;
+    const wolkenAnzahl = this.wetter === 'klar' ? 48 : this.wetter === 'nebel' ? 30 : WOLKEN;
+    const wolkenAlphaBasis = this.wetter === 'klar' ? 0.62 : this.wetter === 'bewoelkt' ? 0.92
+      : this.wetter === 'regen' ? 0.96 : 0.38;
     // Nachts fast aus (dunkle Silhouetten), Sterne bleiben sichtbar.
     const wolkenAlpha = wolkenAlphaBasis * (1 - nacht * 0.82);
     this.wolkenMesh.visible = wolkenAlpha > 0.02;
@@ -661,12 +668,19 @@ export class WetterSystem {
     this.regen.visible = regnet;
     if (regnet) {
       const pos = this.regenPos;
-      const fall = 24 * dt;
+      const fall = 27 * dt;
+      const drift = 3.2 * dt; // Wind treibt den Regen schräg (+x)
+      const halb = REGEN_BREITE / 2;
       for (let i = 0; i < REGEN_TROPFEN; i++) {
-        let y = pos[i * 6 + 1] - fall;
+        const b = i * 12;
+        let y = pos[b + 1] - fall;
         if (y < 0) y += REGEN_HOEHE;
-        pos[i * 6 + 1] = y;
-        pos[i * 6 + 4] = y + 0.55;
+        let x = pos[b] + drift;
+        if (x > halb) x -= REGEN_BREITE;
+        pos[b] = x; pos[b + 1] = y;
+        pos[b + 3] = x + 0.14; pos[b + 4] = y + 0.85;
+        pos[b + 6] = x + 0.035; pos[b + 7] = y;
+        pos[b + 9] = x + 0.175; pos[b + 10] = y + 0.85;
       }
       (this.regen.geometry.getAttribute('position') as THREE.BufferAttribute).needsUpdate = true;
       this.regen.position.set(spieler.x, spieler.y, spieler.z);

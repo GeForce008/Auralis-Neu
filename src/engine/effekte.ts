@@ -1,4 +1,6 @@
-// Auralis Neu – Umgebungs-Effekte (v0.5.0 Ultra-Realismus, nur Spiel).
+// Auralis Neu – Umgebungs-Effekte (v1.1.0, nur Spiel). Partikel-Zahlen
+// deutlich erhöht (Pollen 1800, Blätter 750, Rauch 55/Quelle,
+// Glühwürmchen 420, Funken-Pool 700) – weiterhin je System 1 Draw Call.
 //
 // Fünf Partikel-Systeme, jedes EIN Points-Objekt = 1 Draw Call, und nur
 // sichtbar, wenn es gerade etwas beiträgt:
@@ -21,14 +23,14 @@ import * as THREE from 'three';
 import type { WetterArt } from './wetter';
 import type { MusikRegion } from './sound';
 
-const POLLEN = 600;
-const BLAETTER = 260;
-const RAUCH_QUELLEN_MAX = 26; // v0.9.0: mehr Lagerfeuer/Schmieden/Häuser
-const RAUCH_PRO_QUELLE = 30;
-const GLUEHWUERMCHEN = 140;
+const POLLEN = 1800;
+const BLAETTER = 750;
+const RAUCH_QUELLEN_MAX = 26; // mehr Lagerfeuer/Schmieden/Häuser
+const RAUCH_PRO_QUELLE = 55;
+const GLUEHWUERMCHEN = 420;
 const TELEPORTER_MAX = 8;
-const TELEPORTER_PRO_PUNKT = 70;
-const FUNKEN = 240; // Treffer-/Heil-Funken, nur kurz sichtbar (1 Draw Call)
+const TELEPORTER_PRO_PUNKT = 110;
+const FUNKEN = 700; // Treffer-/Heil-Funken, nur kurz sichtbar (1 Draw Call)
 
 // ---------------------------------------------------------------------------
 // Canvas-Sprites (keine Dateien)
@@ -151,8 +153,8 @@ function partikelSystem(
     uMaxGroesse: { value: maxGroessePx },
     uAdditiv: { value: blending === THREE.AdditiveBlending ? 1 : 0 },
     uNebelFarbe: { value: new THREE.Color(0x9dbfd9) },
-    uNebelNah: { value: 190 },
-    uNebelFern: { value: 540 },
+    uNebelNah: { value: 215 },
+    uNebelFern: { value: 625 },
   };
   const mat = new THREE.ShaderMaterial({
     uniforms,
@@ -264,29 +266,29 @@ export class EffektSystem {
     this.scene = scene;
     const punkt = punktTextur();
 
-    // --- Pollen/Staub: 600, warmes Sonnenlicht-Gelb, additiv ---
+    // --- Pollen/Staub: 1800, warmes Sonnenlicht-Gelb, additiv ---
     this.pollen = partikelSystem(POLLEN, punkt, THREE.AdditiveBlending, 6, 9);
     this.pollenPhase = new Float32Array(POLLEN);
     for (let i = 0; i < POLLEN; i++) {
-      this.pollen.pos[i * 3] = (Math.random() - 0.5) * 56;
-      this.pollen.pos[i * 3 + 1] = Math.random() * 7;
-      this.pollen.pos[i * 3 + 2] = (Math.random() - 0.5) * 56;
+      this.pollen.pos[i * 3] = (Math.random() - 0.5) * 84;
+      this.pollen.pos[i * 3 + 1] = Math.random() * 9;
+      this.pollen.pos[i * 3 + 2] = (Math.random() - 0.5) * 84;
       this.cTmp.setHSL(0.11 + Math.random() * 0.04, 0.75, 0.72 + Math.random() * 0.2);
       this.pollen.farbe.set([this.cTmp.r, this.cTmp.g, this.cTmp.b], i * 3);
-      this.pollen.groesse[i] = 0.025 + Math.random() * 0.04;
+      this.pollen.groesse[i] = 0.03 + Math.random() * 0.05;
       this.pollen.alpha[i] = 0.35 + Math.random() * 0.55;
       this.pollenPhase[i] = Math.random() * Math.PI * 2;
     }
     scene.add(this.pollen.punkte);
 
-    // --- Blätter: 260, Grün/Gelb/Orange, normal geblendet ---
+    // --- Blätter: 750, Grün/Gelb/Orange, normal geblendet ---
     this.blaetter = partikelSystem(BLAETTER, blattTextur(), THREE.NormalBlending, 5, 26);
     this.blattPhase = new Float32Array(BLAETTER);
     this.blattFall = new Float32Array(BLAETTER);
     for (let i = 0; i < BLAETTER; i++) {
-      this.blaetter.pos[i * 3] = (Math.random() - 0.5) * 70;
-      this.blaetter.pos[i * 3 + 1] = Math.random() * 12;
-      this.blaetter.pos[i * 3 + 2] = (Math.random() - 0.5) * 70;
+      this.blaetter.pos[i * 3] = (Math.random() - 0.5) * 96;
+      this.blaetter.pos[i * 3 + 1] = Math.random() * 14;
+      this.blaetter.pos[i * 3 + 2] = (Math.random() - 0.5) * 96;
       // Herbst-Mix: 55 % Grün, 30 % Gelb, 15 % Orange.
       const r = Math.random();
       const ton = r < 0.55 ? 0.26 + Math.random() * 0.06
@@ -294,14 +296,14 @@ export class EffektSystem {
         : 0.06 + Math.random() * 0.025;
       this.cTmp.setHSL(ton, 0.62, 0.3 + Math.random() * 0.16);
       this.blaetter.farbe.set([this.cTmp.r, this.cTmp.g, this.cTmp.b], i * 3);
-      this.blaetter.groesse[i] = 0.13 + Math.random() * 0.1;
+      this.blaetter.groesse[i] = 0.14 + Math.random() * 0.12;
       this.blaetter.alpha[i] = 0.95;
       this.blattPhase[i] = Math.random() * Math.PI * 2;
       this.blattFall[i] = 0.45 + Math.random() * 0.65;
     }
     scene.add(this.blaetter.punkte);
 
-    // --- Rauch: bis 12 Quellen × 42 Partikel, EIN System ---
+    // --- Rauch: bis 26 Quellen × 55 Partikel, EIN System ---
     const rauchGesamt = RAUCH_QUELLEN_MAX * RAUCH_PRO_QUELLE;
     this.rauch = partikelSystem(rauchGesamt, rauchTextur(), THREE.NormalBlending, 4, 240);
     this.rauchPhase = new Float32Array(rauchGesamt);
@@ -313,21 +315,21 @@ export class EffektSystem {
     this.rauch.geo.setDrawRange(0, 0);
     scene.add(this.rauch.punkte);
 
-    // --- Glühwürmchen: 140, gelbgrün, additiv, blinkend ---
+    // --- Glühwürmchen: 420, gelbgrün, additiv, blinkend ---
     this.glueh = partikelSystem(GLUEHWUERMCHEN, punkt, THREE.AdditiveBlending, 7, 14);
     this.gluehPhase = new Float32Array(GLUEHWUERMCHEN);
     for (let i = 0; i < GLUEHWUERMCHEN; i++) {
-      this.glueh.pos[i * 3] = (Math.random() - 0.5) * 60;
-      this.glueh.pos[i * 3 + 1] = 0.4 + Math.random() * 2.8;
-      this.glueh.pos[i * 3 + 2] = (Math.random() - 0.5) * 60;
+      this.glueh.pos[i * 3] = (Math.random() - 0.5) * 84;
+      this.glueh.pos[i * 3 + 1] = 0.4 + Math.random() * 3.2;
+      this.glueh.pos[i * 3 + 2] = (Math.random() - 0.5) * 84;
       this.cTmp.setHSL(0.19 + Math.random() * 0.05, 0.95, 0.62);
       this.glueh.farbe.set([this.cTmp.r, this.cTmp.g, this.cTmp.b], i * 3);
-      this.glueh.groesse[i] = 0.065 + Math.random() * 0.06;
+      this.glueh.groesse[i] = 0.07 + Math.random() * 0.07;
       this.gluehPhase[i] = Math.random() * Math.PI * 2;
     }
     scene.add(this.glueh.punkte);
 
-    // --- Teleporter-Glitzer: bis 8 Punkte × 70, Cyan/Violett, additiv ---
+    // --- Teleporter-Glitzer: bis 8 Punkte × 110, Cyan/Violett, additiv ---
     const teleGesamt = TELEPORTER_MAX * TELEPORTER_PRO_PUNKT;
     this.teleporter = partikelSystem(teleGesamt, punkt, THREE.AdditiveBlending, 7, 16);
     this.teleporterPhase = new Float32Array(teleGesamt);
@@ -347,7 +349,7 @@ export class EffektSystem {
     this.funkenLeben = new Float32Array(FUNKEN);
     for (let i = 0; i < FUNKEN; i++) {
       this.funken.pos[i * 3 + 1] = -100; // unter der Welt parken
-      this.funken.groesse[i] = 0.05 + Math.random() * 0.06;
+      this.funken.groesse[i] = 0.055 + Math.random() * 0.075;
       this.funken.alpha[i] = 0;
     }
     scene.add(this.funken.punkte);
@@ -391,12 +393,12 @@ export class EffektSystem {
    * Funken-Ausbruch an einer Position (Kampf-Treffer, Blocken).
    * farbe als Hex (Standard warmes Orange), anzahl 10–30 sinnvoll.
    */
-  trefferFunken(pos: THREE.Vector3, farbe = 0xffb84d, anzahl = 18): void {
+  trefferFunken(pos: THREE.Vector3, farbe = 0xffb84d, anzahl = 30): void {
     this.funkenAusbruch(pos, farbe, anzahl, 3.2, 0.55);
   }
 
   /** Aufsteigendes Glitzer (Heilung, Level-Up, Quest-Abgabe). */
-  heilGlitzer(pos: THREE.Vector3, farbe = 0x8fe8a8, anzahl = 26): void {
+  heilGlitzer(pos: THREE.Vector3, farbe = 0x8fe8a8, anzahl = 44): void {
     this.funkenAusbruch(pos, farbe, anzahl, 0.7, 1.15);
   }
 
@@ -493,7 +495,7 @@ export class EffektSystem {
     // --- Pollen: nur tagsüber, klar am stärksten, Regen/Nebel aus.
     // Region: Wald am dichtesten, Hafen = salzige Gischt, Stadt dezent.
     const pollenRegion = this.region === 'wald' ? 1
-      : this.region === 'hafen' ? 0.75 : this.region === 'stadt' ? 0.5 : 0;
+      : this.region === 'hafen' ? 0.9 : this.region === 'stadt' ? 0.7 : 0;
     const dichteAn = this.dichte > 0 ? 1 : 0;
     // Über 100 % ist der Partikel-Pool voll – dann etwas kräftiger zeigen.
     const alphaBoost = this.dichte > 1 ? 1.25 : 1;
@@ -503,10 +505,10 @@ export class EffektSystem {
       const pos = this.pollen.pos;
       for (let i = 0; i < POLLEN; i++) {
         const ph = this.pollenPhase[i];
-        // Langsames Treiben + Windhauch, in 56-m-Box um den Spieler.
-        pos[i * 3] = wickeln(pos[i * 3] + schritt * (0.35 + Math.sin(t * 0.6 + ph) * 0.25), px, 56);
-        pos[i * 3 + 1] = py + 0.3 + ((pos[i * 3 + 1] - py + schritt * Math.sin(t * 0.9 + ph * 2) * 0.22) % 7 + 7) % 7;
-        pos[i * 3 + 2] = wickeln(pos[i * 3 + 2] + schritt * Math.cos(t * 0.5 + ph) * 0.22, pz, 56);
+        // Langsames Treiben + Windhauch, in 84-m-Box um den Spieler.
+        pos[i * 3] = wickeln(pos[i * 3] + schritt * (0.35 + Math.sin(t * 0.6 + ph) * 0.25), px, 84);
+        pos[i * 3 + 1] = py + 0.3 + ((pos[i * 3 + 1] - py + schritt * Math.sin(t * 0.9 + ph * 2) * 0.22) % 9 + 9) % 9;
+        pos[i * 3 + 2] = wickeln(pos[i * 3 + 2] + schritt * Math.cos(t * 0.5 + ph) * 0.22, pz, 84);
         // Im Sonnenlicht funkeln: Alpha pulsiert leicht.
         this.pollen.alpha[i] = 0.45 + 0.4 * Math.sin(t * 1.7 + ph * 3);
       }
@@ -516,7 +518,7 @@ export class EffektSystem {
     // --- Blätter: tagsüber, bei Regen kaum, Nebel gedämpft.
     // Region: Wald voll, Stadt wenige, Hafen/Nacht/Keller keine.
     const blattRegion = this.region === 'wald' ? 1
-      : this.region === 'stadt' ? 0.35 : 0;
+      : this.region === 'stadt' ? 0.5 : 0;
     this.blaetter.zielAlpha = (istNacht ? 0
       : wetter === 'regen' ? 0.25 : wetter === 'nebel' ? 0.55 : 0.95) * blattRegion * dichteAn;
     if (this.blaetter.istAlpha > 0.01 || this.blaetter.zielAlpha > 0) {
@@ -524,18 +526,18 @@ export class EffektSystem {
       for (let i = 0; i < BLAETTER; i++) {
         const ph = this.blattPhase[i];
         let y = pos[i * 3 + 1] - this.blattFall[i] * schritt;
-        if (y < py + 0.15) y = py + 8 + Math.random() * 5; // oben neu rein
+        if (y < py + 0.15) y = py + 9 + Math.random() * 6; // oben neu rein
         pos[i * 3 + 1] = y;
         // Taumeln: seitliches Pendeln + leichter Wind.
-        pos[i * 3] = wickeln(pos[i * 3] + schritt * (0.5 + Math.sin(t * 1.9 + ph) * 0.85), px, 70);
-        pos[i * 3 + 2] = wickeln(pos[i * 3 + 2] + schritt * Math.cos(t * 1.6 + ph) * 0.7, pz, 70);
+        pos[i * 3] = wickeln(pos[i * 3] + schritt * (0.5 + Math.sin(t * 1.9 + ph) * 0.85), px, 96);
+        pos[i * 3 + 2] = wickeln(pos[i * 3 + 2] + schritt * Math.cos(t * 1.6 + ph) * 0.7, pz, 96);
       }
     }
     systemAktualisieren(this.blaetter, schritt, alphaBoost);
 
     // --- Rauch: steigt, wächst, verweht mit dem Wind (+x) ---
     const rauchNah = this.rauchQuellen.some(
-      (q) => (q.x - px) ** 2 + (q.z - pz) ** 2 < 230 * 230,
+      (q) => (q.x - px) ** 2 + (q.z - pz) ** 2 < 320 * 320,
     );
     this.rauch.zielAlpha = this.rauchQuellen.length > 0 && rauchNah ? dichteAn : 0;
     this.rauch.uniforms.uToenung.value.setScalar(istNacht ? 0.38 : 1);
@@ -544,18 +546,19 @@ export class EffektSystem {
       let idx = 0;
       for (const q of this.rauchQuellen) {
         for (let k = 0; k < RAUCH_PRO_QUELLE; k++, idx++) {
-          // Lebenszyklus 7,5 s, versetzt gestartet.
-          const leben = (t / 7.5 + this.rauchPhase[idx]) % 1;
-          const alter = leben * 7.5;
+          // Lebenszyklus 9 s, versetzt gestartet (höhere Säulen).
+          const leben = (t / 9 + this.rauchPhase[idx]) % 1;
+          const alter = leben * 9;
           const wirbel = this.rauchPhase[idx] * Math.PI * 2;
           pos[idx * 3] = q.x + Math.sin(wirbel + alter * 0.55) * 0.35 * leben
             + alter * alter * 0.07; // Wind biegt die Säule zunehmend
-          pos[idx * 3 + 1] = q.y + alter * 1.05;
+          pos[idx * 3 + 1] = q.y + alter * 1.2;
           pos[idx * 3 + 2] = q.z + Math.cos(wirbel + alter * 0.48) * 0.35 * leben
             + alter * 0.12;
-          this.rauch.groesse[idx] = 0.7 + leben * 2.7;
-          // Sanft einblenden, oben ausdünnen.
-          this.rauch.alpha[idx] = Math.sin(leben * Math.PI) * 0.17;
+          this.rauch.groesse[idx] = 0.7 + leben * 3.4;
+          // Sanft einblenden, oben ausdünnen. Alpha je Partikel niedriger
+          // als früher, weil jetzt fast doppelt so viele überlagern.
+          this.rauch.alpha[idx] = Math.sin(leben * Math.PI) * 0.125;
         }
       }
     }
@@ -569,9 +572,9 @@ export class EffektSystem {
       for (let i = 0; i < GLUEHWUERMCHEN; i++) {
         const ph = this.gluehPhase[i];
         // Eigenes Wander-Feld pro Tier (Sinus-Überlagerung), Box um Spieler.
-        pos[i * 3] = wickeln(pos[i * 3] + schritt * Math.sin(t * 0.7 + ph) * 0.65, px, 60);
-        pos[i * 3 + 1] = py + 1.5 + Math.sin(t * 0.9 + ph * 2.3) * 1.15;
-        pos[i * 3 + 2] = wickeln(pos[i * 3 + 2] + schritt * Math.cos(t * 0.6 + ph * 1.7) * 0.65, pz, 60);
+        pos[i * 3] = wickeln(pos[i * 3] + schritt * Math.sin(t * 0.7 + ph) * 0.65, px, 84);
+        pos[i * 3 + 1] = py + 1.6 + Math.sin(t * 0.9 + ph * 2.3) * 1.3;
+        pos[i * 3 + 2] = wickeln(pos[i * 3 + 2] + schritt * Math.cos(t * 0.6 + ph * 1.7) * 0.65, pz, 84);
         // Blinken: kurze helle Pulse statt Dauerleuchten.
         const puls = Math.max(0, Math.sin(t * 1.35 + ph * 4));
         this.glueh.alpha[i] = puls * puls * 0.95;
@@ -581,7 +584,7 @@ export class EffektSystem {
 
     // --- Teleporter-Glitzer: aufsteigende Spirale, Tag wie Nacht ---
     const teleNah = this.teleporterPunkte.some(
-      (q) => (q.x - px) ** 2 + (q.z - pz) ** 2 < 130 * 130,
+      (q) => (q.x - px) ** 2 + (q.z - pz) ** 2 < 180 * 180,
     );
     this.teleporter.zielAlpha = this.teleporterPunkte.length > 0 && teleNah ? dichteAn : 0;
     if (this.teleporter.istAlpha > 0.01 || this.teleporter.zielAlpha > 0) {

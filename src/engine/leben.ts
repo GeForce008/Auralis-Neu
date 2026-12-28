@@ -1,11 +1,12 @@
-// Auralis Neu – Leben (v0.9.0): Fauna & Ambient-Bewegung x4, aber als
-// InstancedMesh-Pools statt Einzelwesen: Herden (Rehe/Schafe/Ziegen/
-// Wildschweine), Vogelschwärme/Möwen, Fische (Fluss + Hafenbecken,
-// springend), Schmetterlinge/Libellen, Wimpel/Fahnen im Wind, schaukelnde
-// Boote, Meeresfläche der Salzbucht, Leuchtturm-Strahl bei Nacht.
-// Jeder Pool = 1 Draw Call, Distanz-Gating blendet ganze Pools aus.
-// Ersetzt die alte Einzel-Fauna in main.ts (14 Vögel + 6 Falter à 3 Meshes
-// = bis 60 Draw Calls) durch ~10 Pools mit >300 Wesen.
+// Auralis Neu – Leben (v1.1.0): Fauna & Ambient-Bewegung, als
+// InstancedMesh-Pools statt Einzelwesen: große Herden (Rehe/Schafe/
+// Ziegen/Wildschweine + Hühner in Stadt/Dörfern/Hafen), große Vogel-/
+// Möwen-/Taubenschwärme, Fische (Fluss + Hafenbecken, springend),
+// Schmetterlinge/Libellen, Wimpel/Fahnen im Wind, schaukelnde Boote,
+// eine fahrende Galeone auf Hafen-Route, Meeresfläche der Salzbucht,
+// Leuchtturm-Strahl bei Nacht.
+// Jeder Pool = 1 Draw Call, Distanz-Gating an die größere Sichtweite
+// angepasst (Herden 260 m, Vögel 320 m). ~700 Wesen in ~12 Pools.
 
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -161,6 +162,29 @@ function schweinGeo(): THREE.BufferGeometry {
     parts.push(cyl(0.07, 0.055, 0.58, fell, sx * 0.3, 0.29, sz * 0.48, 0, 0, 6));
   return merged(parts);
 }
+function huhnGeo(): THREE.BufferGeometry {
+  // Stadt-/Dorf-Huhn (Front +Z, Boden y=0, ~0,55 m hoch): runder Körper,
+  // Schwanzfedern hoch, roter Kamm + Kehllappen, Schnabel, dünne Beine.
+  // Picken kommt aus dem Graze-Pitch der Herden-Logik.
+  const feder = 0xf2ead8, fluegel = 0xd8c4a0, rot = 0xc23b2e;
+  const parts = [
+    sph(0.21, feder, 0, 0.34, -0.02, 0.92, 0.95, 1.25),
+    sph(0.16, fluegel, -0.17, 0.36, -0.06, 0.45, 0.8, 1.15), // Flügel
+    sph(0.16, fluegel, 0.17, 0.36, -0.06, 0.45, 0.8, 1.15),
+    sph(0.115, feder, 0, 0.56, 0.24),                        // Kopf
+    cone(0.045, 0.16, 0xe8a33d, 0, 0.53, 0.4, Math.PI / 2),  // Schnabel
+    box(0.05, 0.13, 0.2, rot, 0, 0.7, 0.22),                 // Kamm
+    sph(0.055, rot, 0, 0.43, 0.32, 0.7, 1.15, 0.7),          // Kehllappen
+    cone(0.13, 0.34, fluegel, 0, 0.52, -0.3, -0.85),         // Schwanz hoch
+    cone(0.09, 0.3, feder, -0.09, 0.55, -0.3, -0.7, 0.35),
+    cone(0.09, 0.3, feder, 0.09, 0.55, -0.3, -0.7, -0.35),
+  ];
+  for (const sx of [-1, 1]) {
+    parts.push(cyl(0.018, 0.015, 0.2, 0xe8a33d, sx * 0.08, 0.1, 0.02, 0, 0, 5));
+    parts.push(box(0.11, 0.025, 0.15, 0xe8a33d, sx * 0.08, 0.015, 0.06)); // Fuß
+  }
+  return merged(parts);
+}
 function vogelGeo(): THREE.BufferGeometry {
   // Flügel als flache V-Flächen; Flattern über Instanz-Skalierung X + Rollen.
   return merged([
@@ -215,21 +239,40 @@ interface Tier {
 interface Herde {
   mesh: THREE.InstancedMesh; tiere: Tier[];
   cx: number; cz: number; r: number; speed: number; scheu: number;
+  /** War im letzten Frame in Sichtweite (sonst Instanzen auf Skala 0). */
+  aktiv: boolean;
 }
 const HERDEN_DEF: { art: string; cx: number; cz: number; r: number; n: number; speed: number; scheu: number }[] = [
-  { art: 'reh', cx: -62, cz: 598, r: 34, n: 7, speed: 1.5, scheu: 11 },
-  { art: 'reh', cx: 72, cz: 545, r: 30, n: 6, speed: 1.5, scheu: 11 },
-  { art: 'reh', cx: -128, cz: 512, r: 28, n: 5, speed: 1.5, scheu: 11 },
-  { art: 'reh', cx: 150, cz: -330, r: 36, n: 5, speed: 1.5, scheu: 11 },
-  { art: 'schaf', cx: -72, cz: 34, r: 26, n: 9, speed: 0.8, scheu: 5 },
-  { art: 'schaf', cx: -232, cz: 138, r: 30, n: 8, speed: 0.8, scheu: 5 },
-  { art: 'schaf', cx: 96, cz: -52, r: 30, n: 7, speed: 0.8, scheu: 5 },
-  { art: 'ziege', cx: -262, cz: 150, r: 24, n: 6, speed: 1.0, scheu: 6 },
-  { art: 'ziege', cx: 142, cz: -452, r: 26, n: 5, speed: 1.0, scheu: 6 },
-  { art: 'ziege', cx: -150, cz: 648, r: 26, n: 5, speed: 1.0, scheu: 6 },
-  { art: 'schwein', cx: -104, cz: 664, r: 28, n: 6, speed: 1.1, scheu: 9 },
-  { art: 'schwein', cx: 118, cz: 648, r: 26, n: 5, speed: 1.1, scheu: 9 },
-  { art: 'schwein', cx: -168, cz: -318, r: 30, n: 5, speed: 1.1, scheu: 9 },
+  // Rehe (Wald/Feldränder) – 59 Tiere in 6 Herden
+  { art: 'reh', cx: -62, cz: 598, r: 36, n: 12, speed: 1.5, scheu: 11 },
+  { art: 'reh', cx: 72, cz: 545, r: 32, n: 10, speed: 1.5, scheu: 11 },
+  { art: 'reh', cx: -128, cz: 512, r: 30, n: 9, speed: 1.5, scheu: 11 },
+  { art: 'reh', cx: 150, cz: -330, r: 38, n: 9, speed: 1.5, scheu: 11 },
+  { art: 'reh', cx: 210, cz: 560, r: 34, n: 10, speed: 1.5, scheu: 11 },
+  { art: 'reh', cx: -340, cz: 520, r: 32, n: 9, speed: 1.5, scheu: 11 },
+  // Schafe (Weiden vor Stadt/Goldmarkt) – 64 Tiere in 5 Herden
+  { art: 'schaf', cx: -72, cz: 34, r: 28, n: 15, speed: 0.8, scheu: 5 },
+  { art: 'schaf', cx: -232, cz: 138, r: 32, n: 13, speed: 0.8, scheu: 5 },
+  { art: 'schaf', cx: 96, cz: -52, r: 32, n: 12, speed: 0.8, scheu: 5 },
+  { art: 'schaf', cx: 520, cz: 55, r: 30, n: 13, speed: 0.8, scheu: 5 },
+  { art: 'schaf', cx: -60, cz: -95, r: 26, n: 11, speed: 0.8, scheu: 5 },
+  // Ziegen (Dorf, Hafenrand, Bergdorf, Stadt-Ost) – 46 Tiere in 5 Herden
+  { art: 'ziege', cx: -262, cz: 150, r: 26, n: 10, speed: 1.0, scheu: 6 },
+  { art: 'ziege', cx: 142, cz: -452, r: 28, n: 9, speed: 1.0, scheu: 6 },
+  { art: 'ziege', cx: -150, cz: 648, r: 28, n: 9, speed: 1.0, scheu: 6 },
+  { art: 'ziege', cx: 470, cz: 350, r: 28, n: 10, speed: 1.0, scheu: 6 },
+  { art: 'ziege', cx: 95, cz: 60, r: 17, n: 8, speed: 1.0, scheu: 6 },
+  // Wildschweine (Wald) – 37 Tiere in 4 Herden
+  { art: 'schwein', cx: -104, cz: 664, r: 30, n: 10, speed: 1.1, scheu: 9 },
+  { art: 'schwein', cx: 118, cz: 648, r: 28, n: 9, speed: 1.1, scheu: 9 },
+  { art: 'schwein', cx: -168, cz: -318, r: 32, n: 9, speed: 1.1, scheu: 9 },
+  { art: 'schwein', cx: -370, cz: 640, r: 30, n: 9, speed: 1.1, scheu: 9 },
+  // Hühner (Stadt/Dörfer/Hafen, kleiner Radius, picken am Boden) – 60 in 5 Gruppen
+  { art: 'huhn', cx: -95, cz: 55, r: 15, n: 14, speed: 0.55, scheu: 4 },
+  { art: 'huhn', cx: -250, cz: 200, r: 14, n: 12, speed: 0.55, scheu: 4 },
+  { art: 'huhn', cx: 150, cz: -600, r: 14, n: 12, speed: 0.55, scheu: 4 },
+  { art: 'huhn', cx: 520, cz: -120, r: 15, n: 12, speed: 0.55, scheu: 4 },
+  { art: 'huhn', cx: 55, cz: -530, r: 14, n: 10, speed: 0.55, scheu: 4 },
 ];
 
 // ---------- Vögel / Fische / Falter ----------
@@ -263,6 +306,10 @@ export class LebenSystem {
   private flaggenMesh: THREE.InstancedMesh | null = null;
   private flaggen: Flagge[] = [];
   private boote: BootDyn[] = [];
+  private schiff: THREE.Group | null = null;
+  private schiffFlaggen: THREE.Mesh | null = null;
+  private schiffKielwasser: THREE.Mesh | null = null;
+  private schiffU = 0.6; // Routen-Parameter (Ellipse im Hafenbecken/Meer)
   private meer: THREE.Mesh | null = null;
   private meerMat: THREE.ShaderMaterial | null = null;
   private strahl: THREE.Group | null = null;
@@ -281,13 +328,14 @@ export class LebenSystem {
     scene.add(this.gruppe);
   }
 
-  stats(): { voegel: number; schmetterlinge: number; fische: number; tiere: number; flaggen: number } {
+  stats(): { voegel: number; schmetterlinge: number; fische: number; tiere: number; flaggen: number; schiff: number } {
     return {
       voegel: this.voegel.length,
       schmetterlinge: this.falter.length,
       fische: this.fische.length,
       tiere: this.herden.reduce((a, h) => a + h.tiere.length, 0),
       flaggen: this.flaggen.length,
+      schiff: this.schiff ? 1 : 0,
     };
   }
 
@@ -300,6 +348,7 @@ export class LebenSystem {
     this.gruppe.clear();
     this.herden = []; this.voegel = []; this.fische = []; this.falter = [];
     this.flaggen = []; this.boote = [];
+    this.schiff = null; this.schiffFlaggen = null; this.schiffKielwasser = null;
     this.vogelMesh = this.fischMesh = this.falterMesh = this.flaggenMesh = null;
     this.meer = null; this.meerMat = null; this.strahl = null; this.strahlMat = null;
     this.aktiv = false;
@@ -316,7 +365,8 @@ export class LebenSystem {
     // --- Herden (nur Oberwelt mit den bekannten Weiden/Wäldern) ---
     if (istWelt) {
       const geos: Record<string, THREE.BufferGeometry> = {
-        reh: rehGeo(), schaf: schafGeo(), ziege: ziegeGeo(), schwein: schweinGeo(),
+        reh: rehGeo(), schaf: schafGeo(), ziege: ziegeGeo(),
+        schwein: schweinGeo(), huhn: huhnGeo(),
       };
       const proArt = new Map<string, Herde[]>();
       for (const def of HERDEN_DEF) {
@@ -335,6 +385,7 @@ export class LebenSystem {
         const herde: Herde = {
           mesh: null as unknown as THREE.InstancedMesh, tiere,
           cx: def.cx, cz: def.cz, r: def.r, speed: def.speed, scheu: def.scheu,
+          aktiv: false,
         };
         const liste = proArt.get(def.art) ?? [];
         liste.push(herde);
@@ -369,16 +420,20 @@ export class LebenSystem {
       }
     };
     if (istWelt) {
-      schwarm(-95, -575, 16, 26, 55, 0xffffff, 1.7);       // Möwen Hafenbecken
-      schwarm(-120, -700, 9, 30, 42, 0xf2f5f7, 1.7);      // Möwen Leuchtturm
-      schwarm(0, 585, 13, 36, 70, 0x5c6b52, 1.5);         // Waldvögel
-      schwarm(125, 130, 11, 34, 62, 0x6a7a8c, 1.5);       // Felder Ost
-      schwarm(-150, -120, 10, 38, 66, 0x4a5a6a, 1.5);     // Felder West
-      schwarm(0, 4, 9, 24, 34, 0x9aa4ae, 1.25);           // Tauben Marktplatz
-      schwarm(-250, 185, 8, 30, 48, 0x7a8a6a, 1.4);       // Dorf
-      schwarm(85, -565, 8, 28, 45, 0xd8dde2, 1.6);        // Salzpfannen
+      schwarm(-95, -575, 30, 26, 58, 0xffffff, 1.7);       // Möwen Hafenbecken
+      schwarm(-120, -700, 18, 30, 46, 0xf2f5f7, 1.7);     // Möwen Leuchtturm
+      schwarm(150, -640, 18, 24, 44, 0xffffff, 1.6);       // Möwen Seebrück
+      schwarm(0, 585, 26, 36, 74, 0x5c6b52, 1.5);          // Waldvögel
+      schwarm(-430, 545, 16, 34, 58, 0x5c6b52, 1.5);       // Fichtenhain
+      schwarm(125, 130, 22, 34, 66, 0x6a7a8c, 1.5);        // Felder Ost
+      schwarm(-150, -120, 20, 38, 70, 0x4a5a6a, 1.5);      // Felder West
+      schwarm(0, 4, 24, 24, 36, 0x9aa4ae, 1.25);           // Tauben Marktplatz
+      schwarm(520, -60, 18, 26, 42, 0x9aa4ae, 1.25);       // Tauben Goldmarkt
+      schwarm(-250, 185, 16, 30, 50, 0x7a8a6a, 1.4);       // Dorf
+      schwarm(560, 390, 14, 36, 52, 0x7a8a6a, 1.4);        // Steinfall
+      schwarm(85, -565, 16, 28, 48, 0xd8dde2, 1.6);        // Salzpfannen
     } else {
-      schwarm(0, 0, 14, 34, 60, 0x6a7a8c, 1.5);
+      schwarm(0, 0, 28, 34, 64, 0x6a7a8c, 1.5);
     }
     this.vogelMesh = pool(vogelGeo(), glattMat, Math.max(1, this.voegel.length));
     this.vogelMesh.name = 'voegel';
@@ -395,7 +450,7 @@ export class LebenSystem {
         const a = this.flussPunkte[i - 1], b = this.flussPunkte[i];
         this.flussLaenge += Math.hypot(b.x - a.x, b.z - a.z);
       }
-      for (let i = 0; i < 42; i++) {
+      for (let i = 0; i < 90; i++) {
         this.fische.push({
           art: 'fluss', s: rand() * this.flussLaenge,
           speed: (1.1 + rand() * 1.3) * (rand() < 0.5 ? 1 : -1),
@@ -405,8 +460,9 @@ export class LebenSystem {
       }
     }
     if (istWelt) {
-      for (let i = 0; i < 40; i++) {
-        const zentrum = [[-98, -540], [-102, -600], [-95, -655], [-110, -500]][i % 4];
+      for (let i = 0; i < 90; i++) {
+        const zentrum = [[-98, -540], [-102, -600], [-95, -655], [-110, -500],
+          [-120, -460], [-90, -575], [-115, -700]][i % 7];
         this.fische.push({
           art: 'hafen', s: rand() * Math.PI * 2,
           speed: (0.14 + rand() * 0.2) * (rand() < 0.5 ? 1 : -1),
@@ -431,10 +487,10 @@ export class LebenSystem {
     }
 
     // --- Schmetterlinge + Libellen (bleiben in Spielernähe) ---
-    for (let i = 0; i < 44; i++) {
+    for (let i = 0; i < 110; i++) {
       this.falter.push({
         x: 0, z: 0, phase: rand() * 6.28,
-        scale: 0.34 + rand() * 0.3, libelle: i >= 30,
+        scale: 0.34 + rand() * 0.3, libelle: i >= 75,
       });
     }
     const falterMat = new THREE.MeshStandardMaterial({
@@ -465,6 +521,7 @@ export class LebenSystem {
     if (istWelt) {
       this.meerBauen();
       this.booteBauen(rand);
+      this.schiffBauen();
       this.strahlBauen(map, terrain);
     }
   }
@@ -620,6 +677,72 @@ export class LebenSystem {
     }
   }
 
+  /**
+   * Fahrende Galeone (Katalog-Geometrie 'galeone', Segel/Takelage schon
+   * enthalten): Material-Slots wie bei den Booten gemergt (planks/plain/
+   * emissive/glas = 4 Draw Calls) + 1 gemergte Flaggen-Mesh (Mast- +
+   * Heckflaggen, farbige Wimpel) + 1 Kielwasser-Fläche. Fährt in update()
+   * langsam eine Ellipsen-Route westlich der festen Galeonen/Kais
+   * (Mitte -168/-590, Radien 38/135 m) und schaukelt; nur in Hafen-Nähe
+   * sichtbar. Keine Kollision (Route liegt frei im Meer, x <= -130).
+   */
+  private schiffBauen(): void {
+    const group = new THREE.Group();
+    const byMat = new Map<string, THREE.BufferGeometry[]>();
+    for (const part of buildGeometry('galeone')) {
+      const arr = byMat.get(part.materialKey) ?? [];
+      arr.push(part.geometry.clone());
+      byMat.set(part.materialKey, arr);
+    }
+    for (const [matKey, geos] of byMat) {
+      const g = mergeGeometries(geos, false);
+      for (const gg of geos) gg.dispose();
+      if (!g) continue;
+      const mesh = new THREE.Mesh(g, this.materialFn(matKey));
+      mesh.castShadow = true;
+      group.add(mesh);
+    }
+    // Flaggen an den drei Mastspitzen + Heckflagge: ein gemergtes Mesh,
+    // Vertex-Farben je Flagge, flattert als Ganzes leicht (update()).
+    const flaggenTeile: THREE.BufferGeometry[] = [];
+    const flaggenDef: [number, number, number, number, number][] = [
+      // [x, y, z, Skala, Farbe] – Mastspitzen der Galeone + Heck
+      [0, 20.2, 4.6, 2.0, 0xa63a3a], [0, 22.0, -0.6, 2.5, 0xc9a227],
+      [0, 18.0, -6.4, 1.7, 0x2e5f7a], [0, 8.9, -13.1, 2.2, 0xa63a3a],
+    ];
+    for (const [fx, fy, fz, fs, farbe] of flaggenDef) {
+      const g = wimpelGeo();
+      const c = new THREE.Color(farbe);
+      const attr = g.getAttribute('color') as THREE.BufferAttribute;
+      for (let i = 0; i < attr.count; i++) attr.setXYZ(i, c.r, c.g, c.b);
+      g.scale(fs, fs, fs);
+      g.rotateY(Math.PI / 2); // Spitze nach achtern (Fahrtwind)
+      g.translate(fx, fy, fz);
+      flaggenTeile.push(g);
+    }
+    const flaggenGeo = merged(flaggenTeile);
+    this.schiffFlaggen = new THREE.Mesh(flaggenGeo, new THREE.MeshStandardMaterial({
+      roughness: 0.9, metalness: 0, vertexColors: true, side: THREE.DoubleSide,
+    }));
+    group.add(this.schiffFlaggen);
+    group.scale.setScalar(1.05);
+    group.visible = false;
+    this.gruppe.add(group);
+    this.schiff = group;
+    // Kielwasser: weiche helle Fläche hinter dem Heck (1 Draw Call,
+    // folgt Position/Kurs in update(), liegt flach auf dem Meer).
+    const kielGeo = new THREE.PlaneGeometry(7.5, 34);
+    kielGeo.rotateX(-Math.PI / 2);
+    kielGeo.translate(0, 0, -26); // hinter dem Heck (Bug = +Z)
+    this.schiffKielwasser = new THREE.Mesh(kielGeo, new THREE.MeshBasicMaterial({
+      color: 0xdff2f8, transparent: true, opacity: 0.16,
+      depthWrite: false, fog: true,
+    }));
+    this.schiffKielwasser.renderOrder = 3;
+    this.schiffKielwasser.visible = false;
+    this.gruppe.add(this.schiffKielwasser);
+  }
+
   private strahlBauen(map: GameMap, terrain: Terrain): void {
     const lt = map.objects.find((o) => o.type === 'leuchtturm');
     if (!lt) return;
@@ -672,11 +795,27 @@ export class LebenSystem {
     const meshSichtbar = new Map<THREE.InstancedMesh, boolean>();
     for (const herde of this.herden) {
       const dHerde = Math.hypot(herde.cx - px, herde.cz - pz);
-      const nah = dHerde < 195;
+      const nah = dHerde < 260;
       if (nah) meshSichtbar.set(herde.mesh, true);
       else if (!meshSichtbar.has(herde.mesh)) meshSichtbar.set(herde.mesh, false);
-      if (!nah) continue;
       const startIdx = (herde as Herde & { startIdx: number }).startIdx;
+      if (!nah) {
+        // Ferne Herde einmal auf Skala 0 setzen, damit sie nicht als
+        // Standbild stehen bleibt, wenn eine andere Herde derselben Art
+        // das gemeinsame Mesh sichtbar schaltet.
+        if (herde.aktiv) {
+          herde.aktiv = false;
+          this.tmpQ.identity();
+          for (let i = 0; i < herde.tiere.length; i++) {
+            this.tmpM.compose(this.tmpV.set(herde.cx, -50, herde.cz),
+              this.tmpQ, this.tmpS.setScalar(0.0001));
+            herde.mesh.setMatrixAt(startIdx + i, this.tmpM);
+          }
+          herde.mesh.instanceMatrix.needsUpdate = true;
+        }
+        continue;
+      }
+      herde.aktiv = true;
       herde.tiere.forEach((tier, i) => {
         const dx = tier.x - px, dz = tier.z - pz;
         const dSpieler = Math.hypot(dx, dz);
@@ -740,7 +879,7 @@ export class LebenSystem {
         const a = t * v.speed + v.phase;
         const x = v.cx + Math.cos(a) * v.r;
         const z = v.cz + Math.sin(a) * v.r;
-        const nah = Math.hypot(x - px, z - pz) < 230;
+        const nah = Math.hypot(x - px, z - pz) < 320;
         if (nah) sichtbar = true;
         const y = this.terrain!.heightAt(x, z) + v.h + Math.sin(t * 0.7 + v.phase) * 2.4;
         const flap = 0.72 + Math.sin(t * 7 + v.phase * 3) * 0.38;
@@ -787,7 +926,7 @@ export class LebenSystem {
           y += Math.sin(u * Math.PI) * 0.85;
           pitch = (0.5 - u) * 1.5;
         }
-        const nah = Math.hypot(x - px, z - pz) < 150;
+        const nah = Math.hypot(x - px, z - pz) < 190;
         if (nah) sichtbar = true;
         this.tmpE.set(pitch, yaw, Math.sin(t * 7 + f.phase) * 0.18, 'YXZ');
         this.tmpQ.setFromEuler(this.tmpE);
@@ -805,15 +944,15 @@ export class LebenSystem {
       this.falterMesh.visible = tag;
       if (tag) {
         this.falter.forEach((f, i) => {
-          if (Math.hypot(f.x - px, f.z - pz) > 58 || (f.x === 0 && f.z === 0)) {
+          if (Math.hypot(f.x - px, f.z - pz) > 86 || (f.x === 0 && f.z === 0)) {
             const a = Math.random() * Math.PI * 2;
-            const r = 7 + Math.random() * 30;
+            const r = 8 + Math.random() * 46;
             f.x = px + Math.sin(a) * r;
             f.z = pz + Math.cos(a) * r;
           }
           const tempo = f.libelle ? 1.5 : 0.5;
-          const x = f.x + Math.sin(t * tempo + f.phase) * (f.libelle ? 5.5 : 3.4);
-          const z = f.z + Math.cos(t * tempo * 0.83 + f.phase * 1.3) * (f.libelle ? 5.5 : 3.4);
+          const x = f.x + Math.sin(t * tempo + f.phase) * (f.libelle ? 7.5 : 4.6);
+          const z = f.z + Math.cos(t * tempo * 0.83 + f.phase * 1.3) * (f.libelle ? 7.5 : 4.6);
           const y = this.terrain!.groundAt(x, z)
             + (f.libelle ? 1.1 : 1.6) + Math.sin(t * 1.7 + f.phase) * 0.55;
           const flap = 0.35 + Math.abs(Math.sin(t * (f.libelle ? 30 : 17) + f.phase)) * 0.75;
@@ -833,7 +972,7 @@ export class LebenSystem {
       let sichtbar = false;
       const boe = 0.75 + Math.sin(t * 0.6) * 0.25;
       this.flaggen.forEach((f, i) => {
-        const nah = Math.hypot(f.x - px, f.z - pz) < 185;
+        const nah = Math.hypot(f.x - px, f.z - pz) < 240;
         if (nah) sichtbar = true;
         const yaw = Math.PI / 2 + Math.sin(t * 1.8 + f.phase) * 0.42 * boe;
         const pitch = Math.sin(t * 3.1 + f.phase * 2) * 0.16 * boe - 0.06;
@@ -849,7 +988,7 @@ export class LebenSystem {
     }
 
     // --- Meer + Boote + Leuchtturm-Strahl (nur Hafen-Nähe) ---
-    const hafenNah = Math.hypot(HAFEN_MITTE.x - px, HAFEN_MITTE.z - pz) < 430;
+    const hafenNah = Math.hypot(HAFEN_MITTE.x - px, HAFEN_MITTE.z - pz) < 500;
     if (this.meer && this.meerMat) {
       this.meer.visible = hafenNah;
       if (hafenNah) {
@@ -858,7 +997,7 @@ export class LebenSystem {
       }
     }
     for (const boot of this.boote) {
-      const nah = Math.hypot(boot.x - px, boot.z - pz) < 210;
+      const nah = Math.hypot(boot.x - px, boot.z - pz) < 300;
       boot.group.visible = nah;
       if (!nah) continue;
       const driftZ = boot.drift ? Math.sin(t * 0.045 + boot.phase) * 26 : 0;
@@ -870,6 +1009,40 @@ export class LebenSystem {
         Math.sin(t * 0.9 + boot.phase) * 0.045,
         boot.yaw + (boot.drift ? Math.cos(t * 0.045 + boot.phase) * 0.5 : 0),
         Math.sin(t * 1.25 + boot.phase * 1.7) * 0.06);
+    }
+    // --- Fahrende Galeone: Ellipsen-Route im Meer westlich des Kais ---
+    if (this.schiff) {
+      // ~3,2 m/s Fahrt; Parameter läuft auch bei ausgeblendetem Schiff
+      // weiter, damit es bei Rückkehr nicht an derselben Stelle steht.
+      this.schiffU += dt * 0.034;
+      const u = this.schiffU;
+      const sx = -168 + Math.cos(u) * 38;
+      const sz = -590 + Math.sin(u) * 135;
+      const nah = Math.hypot(sx - px, sz - pz) < 480 && hafenNah;
+      this.schiff.visible = nah;
+      if (this.schiffKielwasser) this.schiffKielwasser.visible = nah;
+      if (nah) {
+        // Kurs aus der Routen-Tangente (Bug zeigt lokal +Z)
+        const yaw = Math.atan2(-Math.sin(u) * 38, Math.cos(u) * 135);
+        const y = MEER_Y - 0.84 + Math.sin(t * 0.55) * 0.16;
+        this.schiff.position.set(sx, y, sz);
+        // Schaukeln: Rollen (mit leichter Krängung zur Kurven-Innenseite)
+        // + Stampfen, langsam und schwer wie ein Großschiff.
+        this.schiff.rotation.set(
+          Math.sin(t * 0.42 + 1.3) * 0.016,
+          yaw,
+          0.028 + Math.sin(t * 0.5) * 0.022);
+        if (this.schiffFlaggen) {
+          // Klein halten: Rotation um den Schiffsmittelpunkt, sonst
+          // wandern die Flaggen von den Mastspitzen weg.
+          this.schiffFlaggen.rotation.y = Math.sin(t * 2.1) * 0.04
+            + Math.sin(t * 3.7) * 0.015;
+        }
+        if (this.schiffKielwasser) {
+          this.schiffKielwasser.position.set(sx, MEER_Y + 0.05, sz);
+          this.schiffKielwasser.rotation.y = yaw;
+        }
+      }
     }
     if (this.strahl && this.strahlMat) {
       const an = nachtFaktor > 0.25

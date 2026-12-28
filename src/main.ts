@@ -306,7 +306,7 @@ let kameraMax = 18;
 let kameraStandard = 9.5;
 let camDist = 9.5;
 let fpsLimit = 0;
-let sichtweite = 205;
+let sichtweite = 285;
 let letzteSchattenSignatur = '';
 let floraNeuaufbauLaeuft = false;
 
@@ -697,20 +697,92 @@ const HAENDLER_ROUTE: [number, number][] = [
 const HAENDLER_HALTE = new Set([0, 6, 13]);
 
 function spawnNpcs(m: GameMap, terr: Terrain): void {
-  for (const def of m.npcs) {
+  // v1.1.0 Leben Max: Ambient-Bürger/Arbeiter/Tiere in Städten & Dörfern
+  // (nur Anzeige/Alltag, keine Quest-/Map-Daten – Editor-Map bleibt rein).
+  const ambient: MapNpc[] = [];
+  if ((m.regions ?? []).some((r) => r.id === 'hafen')) {
+    const orte: [string, number, number, number, number][] = [
+      // Rolle, x, z, Anzahl, Patrol-Radius
+      ['Bürgerin', 0, 6, 5, 16], ['Bürger', -14, 26, 4, 14], ['Marktfrau', 16, -8, 3, 10],
+      ['Arbeiter', 8, 48, 3, 18], ['Bürgerin', -30, -30, 3, 15], ['Wache', 0, 72, 2, 12],
+      ['Hafenarbeiter', -58, -545, 4, 22], ['Matrose', -66, -590, 3, 14],
+      ['Fischer', -40, -640, 3, 16], ['Bürger', 30, -560, 3, 18],
+      ['Händlergehilfe', 520, -38, 5, 20], ['Bürgerin', 492, -12, 3, 16],
+      ['Arbeiter', 548, -66, 3, 18], ['Fischer', 164, -625, 3, 16],
+      ['Bergmann', 560, 408, 3, 16], ['Holzfäller', -430, 561, 3, 18],
+      ['Bürger', 0, 585, 2, 14],
+    ];
+    const namen = ['Marta','Jonas','Lena','Finn','Greta','Paul','Rosa','Emil','Ida','Otto','Clara','Hugo','Alma','Ben','Frieda','Karl','Luise','Anton','Emma','Wilhelm','Selma','Bruno','Agnes','Fritz','Hedwig','Ernst','Minna','Georg','Bertha','Ludwig','Johanna','August','Elise','Heinrich','Mathilde','Walter','Gertrud','Albert','Olga','Rudolf','Irma','Theodor','Paula','Max','Anna','Leopold','Sophie','Richard','Clara','Oskar','Lotte','Erich','Martha','Kurt','Else','Alfred','Helene','Werner','Dora','Hermann'];
+    let ni = 0;
+    for (const [rolle, x, z, n, patrol] of orte) {
+      for (let i = 0; i < n; i++) {
+        const a = (i / Math.max(1, n)) * Math.PI * 2 + x * 0.01;
+        ambient.push({
+          name: `${rolle} ${namen[ni++ % namen.length]}`,
+          kind: rolle === 'Wache' ? 'wache' : 'haendler',
+          x: x + Math.sin(a) * (4 + (i % 3) * 3.5),
+          z: z + Math.cos(a) * (4 + (i % 3) * 3.5),
+          ry: a + Math.PI, patrol,
+        } as MapNpc);
+      }
+    }
+    // v1.1.0: Gegner-Dichte massiv hoch – Rudel & Lager in allen Regionen,
+    // weg von Stadtzentren, mit Patrol + Level nach Entfernung/Schwierigkeit.
+    const zonen: [string, number, number, number, number, number][] = [
+      // Name, x, z, Anzahl, Level, Patrol
+      ['Eichenwolf', -40, 520, 5, 3, 26], ['Eichenwolf', 90, 610, 5, 4, 28],
+      ['Waldwolf', -150, 470, 4, 3, 30], ['Schattenwolf', 170, 700, 4, 6, 26],
+      ['Leitwolf', -90, 690, 1, 7, 20], ['Wildschwein', 60, 430, 4, 3, 20],
+      ['Keiler', -190, 600, 3, 5, 22], ['Waldspinne', 130, 520, 4, 5, 16],
+      ['Bandit', 210, 640, 4, 6, 18], ['Räuber', -240, 380, 4, 4, 20],
+      ['Strandräuber', -70, -700, 4, 5, 22], ['Strandräuber', 90, -680, 4, 5, 20],
+      ['Skelettkrieger', 300, -190, 4, 7, 18], ['Grabspinne', -180, -280, 4, 6, 16],
+      ['Grabräuber', 250, -260, 3, 7, 18], ['Bandit', 380, -80, 4, 6, 22],
+      ['Räuber', 440, 60, 4, 7, 20], ['Schattenwolf', 620, 220, 4, 9, 28],
+      ['Frostwolf', 640, 470, 4, 10, 26], ['Bandit', 500, 300, 4, 8, 20],
+      ['Waldspinne', -520, 480, 4, 8, 18], ['Eichenwolf', -560, 650, 5, 8, 28],
+      ['Wildschwein', -380, 700, 4, 6, 22], ['Skelettkrieger', -320, -60, 4, 6, 18],
+      ['Aschenkultist', 180, -420, 4, 8, 18], ['Sumpfspinne', 240, -520, 4, 7, 16],
+      ['Keiler', 300, 180, 3, 5, 20], ['Waldwolf', -280, 180, 4, 4, 26],
+      ['Bandit', 120, 260, 3, 4, 16], ['Eichenwolf', -120, 300, 4, 3, 24],
+    ];
+    for (const [name, x, z, n, level, patrol] of zonen) {
+      for (let i = 0; i < n; i++) {
+        const a = (i / Math.max(1, n)) * Math.PI * 2 + z * 0.013;
+        ambient.push({
+          name, kind: 'gegner', level,
+          x: x + Math.sin(a) * (3 + (i % 4) * 2.6),
+          z: z + Math.cos(a) * (3 + (i % 4) * 2.6),
+          ry: a, patrol,
+        } as MapNpc);
+      }
+    }
+    for (const [name, x, z] of [
+      ['Huhn', -18, 18], ['Huhn', 22, 30], ['Katze', 6, -18], ['Hund', -8, 42],
+      ['Ziege', -36, 8], ['Huhn', -52, -560], ['Katze', 512, -30], ['Hund', 532, -52],
+      ['Huhn', 158, -618], ['Katze', 554, 400], ['Hund', -424, 552],
+    ] as const) {
+      ambient.push({ name, kind: 'tier', x, z, ry: x, patrol: 7 } as MapNpc);
+    }
+  }
+  for (const def of [...m.npcs, ...ambient]) {
     const group = new THREE.Group();
     let fig: Figure | null = null;
     let creature: Creature | null = null;
     if (def.kind === 'tier') {
       creature = tierFigur(def.name);
       group.add(creature.group);
-    } else if (def.kind === 'gegner' && (def.name.includes('Skelett') || def.name.includes('Bandit') || def.name.includes('Räuber'))) {
+    } else if (def.kind === 'gegner' && (def.name.includes('Skelett') || def.name.includes('Bandit') || def.name.includes('Räuber') || def.name.includes('Kultist') || def.name.includes('Priester'))) {
       fig = def.name.includes('Skelett') ? makeSkeleton() : makeBandit();
       group.add(fig.group);
     } else if (def.kind === 'gegner') {
-      creature = def.name.includes('Wolf') ? makeWolf()
+      creature = def.name.includes('Wolf') ? makeWolf(
+          def.name.includes('Frost') ? 'weiss'
+          : def.name.includes('Schatten') ? 'schwarz'
+          : def.name.includes('Eichen') ? 'braun' : 'grau')
         : def.name.includes('Wildschwein') || def.name.includes('Keiler') ? makeBoar()
-        : def.name.includes('Spinne') ? makeSpider() : makeRat();
+        : def.name.includes('Spinne') ? makeSpider()
+        : def.name.includes('Bestie') || def.name.includes('Geist') || def.name.includes('Elementar') ? makeWolf() : makeRat();
       group.add(creature.group);
     } else {
       fig = makeFigure(npcStyle(def));
@@ -1147,7 +1219,7 @@ function talkTo(n: RuntimeNpc): void {
   } else if (n.def.kind === 'wache') {
     text = 'Alles ruhig in Grauwacht. Draußen vor den Mauern streifen Wölfe umher – seid wachsam.';
   } else {
-    text = 'Ein schöner Tag in Grauwacht, nicht wahr?';
+    text = 'Ein schöner Tag hier, nicht wahr? Die Straßen sind voller Leben.';
   }
   hud.showDialog(name, text);
   mausFreigeben();
@@ -1215,7 +1287,7 @@ function attack(): void {
 
 function killNpc(n: RuntimeNpc): void {
   n.alive = false;
-  n.respawnT = 45;
+  n.respawnT = 30;
   n.group.visible = false;
   const xp = 18 + (n.def.level ?? 1) * 9;
   gainXp(xp);
@@ -1537,7 +1609,7 @@ function logicStep(dt: number): void {
     n.attackCd = Math.max(0, n.attackCd - dt);
     const distToPlayer = n.pos.distanceTo(player.pos);
     let moveSpeed = 0;
-    if (n.def.kind === 'gegner' && distToPlayer < 11 && started) {
+    if (n.def.kind === 'gegner' && distToPlayer < (n.def.name.includes('Wolf') ? 15 : 13) && started) {
       // Aggro: verfolgen und angreifen
       n.yaw = Math.atan2(player.pos.x - n.pos.x, player.pos.z - n.pos.z);
       if (distToPlayer > 1.55) {
@@ -1547,9 +1619,9 @@ function logicStep(dt: number): void {
         collision.resolve(n.pos, 0.4);
       } else if (n.attackCd <= 0) {
         n.attackCd = 1.3;
-        hurtPlayer(n.def.name.includes('Leitwolf') ? 16 : n.def.name.includes('Wolf') ? 11
-          : n.def.name.includes('Skelett') || n.def.name.includes('Bandit') ? 13
-          : n.def.name.includes('Spinne') ? 9 : 6, n.def.name);
+        hurtPlayer(Math.round((n.def.name.includes('Leitwolf') ? 16 : n.def.name.includes('Wolf') ? 11
+          : n.def.name.includes('Skelett') || n.def.name.includes('Bandit') || n.def.name.includes('Räuber') ? 13
+          : n.def.name.includes('Spinne') ? 9 : 6) + (n.def.level ?? 1) * 0.9), n.def.name);
       }
     } else if (n.def.kind === 'tier' && distToPlayer < 9 && started
       && (n.def.name.includes('Reh') || n.def.name.includes('Hase')
@@ -1723,15 +1795,15 @@ function frame(now: number): void {
     chunks.updateVisibility(player.pos);
     // NPCs/Portale nur in der Nähe rendern (Draw Calls!). Basis 42 m
     // (v0.9.1), skaliert mit der Sichtweite-Einstellung (205 m = 1×).
-    const sichtFaktor = sichtweite / 205;
+    const sichtFaktor = sichtweite / 285;
     npcDistanzGating(npcs.map((n) => ({
       group: n.group, pos: n.pos, alive: n.alive, hpSichtbar: n.hp < n.maxHp,
     })), player.pos, {
-      sichtWeite: Math.min(80, Math.max(24, 42 * sichtFaktor)),
-      schildWeite: Math.min(40, Math.max(16, 24 * sichtFaktor)),
+      sichtWeite: Math.min(72, Math.max(28, 48 * sichtFaktor)),
+      schildWeite: Math.min(40, Math.max(18, 28 * sichtFaktor)),
     });
     for (const pv of portalVisuals) {
-      pv.group.visible = pv.group.position.distanceTo(player.pos) < 125 * sichtFaktor;
+      pv.group.visible = pv.group.position.distanceTo(player.pos) < 175 * sichtFaktor;
     }
   }
   loader.timeUniform.value = t;
@@ -1747,7 +1819,7 @@ function frame(now: number): void {
   if (visTimer <= 0.01 || nachtFaktor > 0) {
     const nah = lichtQuellen
       .map((q) => ({ q, d: Math.hypot(q.x - player.pos.x, q.z - player.pos.z) }))
-      .filter((e) => e.d < 70).sort((a, b) => a.d - b.d).slice(0, nachtLichter.length);
+      .filter((e) => e.d < 95).sort((a, b) => a.d - b.d).slice(0, nachtLichter.length);
     nachtLichter.forEach((l, i) => {
       const e = nah[i];
       if (e && nachtFaktor > 0.03) {
@@ -1910,10 +1982,15 @@ const BENCH_SEGMENTE: BenchmarkSegment[] = [
     beschreibung: 'Vom Hafen ostwärts zu den Ruinen, Skelette und Tiere im Blick',
     route: [[-76, -545, 10], [-30, -430, 18], [120, -300, 20], [285, -185, 10]],
     blick: [[-95, -580, 6], [60, -380, 4], [240, -240, 4], [310, -180, 4]] },
-  { id: 'friedhof-nebel', name: 'Friedhof (Nebel)', dauerS: 8, stunde: 17.5,
+  { id: 'goldmarkt', name: 'Goldmarkt / Handelsstadt (Leben Max)', dauerS: 10, stunde: 14,
+    wetter: 'klar', effekt: 'npcs',
+    beschreibung: 'Über die Oststraße in die Handelsstadt: Markt, Bürger, Arbeiter, Tiere, Auktionshaus',
+    route: [[285, -185, 12], [400, -120, 18], [492, -62, 12], [520, -38, 8]],
+    blick: [[380, -110, 4], [500, -50, 4], [520, -38, 3], [545, -20, 3]] },
+  { id: 'friedhof-nebel', name: 'Friedhof (Nebel)', dauerS: 10, stunde: 17.5,
     wetter: 'nebel', effekt: 'nebel',
     beschreibung: 'Im Abendnebel über den Friedhof, Kapelle und Grabsteine',
-    route: [[285, -185, 10], [120, -215, 16], [-80, -235, 12], [-168, -252, 7]],
+    route: [[520, -38, 14], [300, -150, 20], [40, -220, 16], [-168, -252, 7]],
     blick: [[200, -220, 3], [0, -240, 3], [-150, -250, 3], [-180, -262, 3]] },
   { id: 'nacht-stadt', name: 'Nacht in Grauwacht', dauerS: 10, stunde: 23,
     wetter: 'klar', effekt: 'nacht',
@@ -2298,7 +2375,7 @@ const hooks: AuralisHooks = {
 // ---------- Boot ----------
 async function boot(): Promise<void> {
   const cat = catalogStats();
-  log.info(`Auralis Neu v1.0.0 startet · Katalog: ${cat.types} Typen · Eine Welt (1792 m): ${GEBIETE.map((g) => g.name).join(', ')}`);
+  log.info(`Auralis Neu v1.1.0 startet · Katalog: ${cat.types} Typen · Eine Welt (1792 m): ${GEBIETE.map((g) => g.name).join(', ')}`);
   // Editor-Testmap: ?testmap=1 liest den Entwurf aus localStorage (Editor-Knopf „Im Spiel testen“)
   const bootParams = new URLSearchParams(window.location.search);
   let startMap = WELT_ID;
