@@ -646,3 +646,270 @@ html, body { background: #08090b; color: var(--pergament); }
 .questlog-entscheidung { color: #d8c9ff; margin-top: 6px; font-size: 13.5px; }
 .questlog-wendung { color: #b9d7a8; margin-top: 6px; font-size: 13.5px; font-style: italic; }
 .codex-eintrag summary { cursor: pointer; font-weight: 700; color: #f4e7c3; }
+
+/* ===== Strand B UI/Erklären: HUD/Menü modern, Hilfe, Berufe,
+   Tutorial, Charakter/Spiegel, Schilder, kein Ladescreen =====
+   Anthrazit + Messing (v1.2.0-Linie), Serif-Titel, ruhige Bewegung
+   (150-260 ms, nur transform/opacity), Meldungen klein am Rand. */
+
+/* Fokus sichtbar (Tastatur) + Knopf-Druck sofort spuerbar */
+#ui button:focus-visible, #ui a:focus-visible, #ui input:focus-visible,
+#ui select:focus-visible, #ui summary:focus-visible {
+  outline: 2px solid var(--messing-hell); outline-offset: 2px;
+}
+.btn:active { transform: translateY(1px); }
+.btn:disabled { opacity: .45; cursor: not-allowed; transform: none; }
+.btn:disabled:hover { background: linear-gradient(180deg, #2c2416, #1a1409); }
+
+/* Panel-Einzug: kurz, erklaert das Erscheinen, blockiert nichts */
+@keyframes panelEinzug {
+  from { opacity: 0; transform: translate(-50%, -48.5%); }
+  to { opacity: 1; transform: translate(-50%, -50%); }
+}
+.panel:not(.hidden) { animation: panelEinzug .2s ease-out; }
+.admin:not(.hidden) { animation: none; } /* eigene Position ohne translate */
+
+/* Aktionsleiste unten Mitte */
+.hotbar { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%);
+  display: flex; gap: 6px; padding: 6px; border-radius: 10px; z-index: 5;
+  background: rgba(9,10,12,.78); border: 1px solid rgba(176,141,74,.5);
+  box-shadow: 0 8px 28px rgba(0,0,0,.55); pointer-events: auto; }
+.hotbar-knopf { position: relative; display: flex; flex-direction: column;
+  align-items: center; gap: 1px; min-width: 58px; min-height: 52px;
+  padding: 5px 6px 4px; cursor: pointer; color: var(--pergament);
+  background: linear-gradient(180deg, rgba(255,255,255,.06), rgba(255,255,255,.02));
+  border: 1px solid rgba(176,141,74,.35); border-radius: 7px; font: inherit;
+  transition: transform .08s ease, background .15s ease, border-color .15s ease; }
+.hotbar-knopf:hover { border-color: var(--messing-hell);
+  background: linear-gradient(180deg, rgba(217,180,92,.18), rgba(217,180,92,.05));
+  transform: translateY(-2px); }
+.hotbar-knopf:active { transform: translateY(0); }
+.hotbar-icon { font-size: 20px; line-height: 1.15; }
+.hotbar-label { font-size: 10.5px; font-weight: 700; letter-spacing: .02em; }
+.hotbar-taste { position: absolute; top: 3px; right: 4px; font-size: 9.5px;
+  font-weight: 800; color: #201806; background: var(--messing-hell);
+  border-radius: 3px; padding: 0 4px; line-height: 1.5; }
+/* Tooltip ueber dem Knopf (statt nativem title, ohne Doppelung) */
+.hotbar-knopf::after { content: attr(data-tooltip); position: absolute;
+  left: 50%; bottom: calc(100% + 8px); transform: translate(-50%, 3px);
+  white-space: nowrap; font-size: 12.5px; font-weight: 700; color: #f2e7c8;
+  background: rgba(9,10,12,.94); border: 1px solid rgba(176,141,74,.65);
+  border-radius: 5px; padding: 4px 9px; opacity: 0; pointer-events: none;
+  transition: opacity .15s ease, transform .15s ease; z-index: 20; }
+.hotbar-knopf:hover::after, .hotbar-knopf:focus-visible::after {
+  opacity: 1; transform: translate(-50%, 0); }
+
+/* Dienst-Schilder unten links (Schmiede/Lager/Schneiderei in der Naehe) */
+.dienst-schilder { position: absolute; left: 14px; bottom: 86px; z-index: 5;
+  display: flex; flex-direction: column; gap: 6px; pointer-events: none; }
+.dienst-schild { display: flex; align-items: center; gap: 8px; cursor: pointer;
+  pointer-events: auto; text-align: left; font: inherit; font-size: 13.5px;
+  font-weight: 700; color: #f2e7c8; padding: 7px 12px 7px 9px;
+  background: rgba(9,10,12,.82); border: 1px solid var(--dienst-farbe, var(--messing));
+  border-left: 4px solid var(--dienst-farbe, var(--messing)); border-radius: 5px;
+  box-shadow: 0 5px 18px rgba(0,0,0,.5);
+  transition: transform .1s ease, background .15s ease; }
+.dienst-schild:hover { transform: translateX(3px);
+  background: rgba(24,20,12,.92); }
+.dienst-schild-pfeil { display: inline-block; color: var(--dienst-farbe, var(--messing-hell));
+  font-size: 15px; line-height: 1; transition: transform .15s linear; }
+
+/* KEIN Ladescreen: kleine Aufbau-Karte, Welt sichtbar, nichts blockiert */
+.loading.welt-aufbau { inset: auto; right: 14px; bottom: 14px; z-index: 26;
+  display: block; background: none; pointer-events: none; }
+.loading.welt-aufbau.hidden { display: none; }
+.loading.welt-aufbau .lade-inhalt { width: min(340px, 86vw); align-items: stretch;
+  gap: 8px; background: rgba(9,10,12,.88); border: 1px solid rgba(176,141,74,.6);
+  border-radius: 9px; padding: 12px 14px; box-shadow: 0 10px 34px rgba(0,0,0,.6); }
+.lade-kopf { display: flex; align-items: center; gap: 10px; }
+.loading.welt-aufbau .loading-title { font-size: 16px; letter-spacing: .04em;
+  margin: 0; animation: none; }
+.loading.welt-aufbau .lade-ring { width: 20px; height: 20px; flex: 0 0 auto;
+  border-width: 3px; }
+.loading.welt-aufbau .lade-tipp { min-height: 0; font-size: 12.5px;
+  text-align: left; padding: 7px 10px; }
+.loading.welt-aufbau .load-track { height: 10px; }
+
+/* Tutorial-Karte links unten (ueber den Schildern, klein am Rand) */
+.tutorial { position: absolute; left: 14px; bottom: 228px; z-index: 12;
+  width: min(320px, 88vw); pointer-events: auto;
+  background: rgba(11,12,14,.94); border: 1px solid rgba(176,141,74,.7);
+  border-left: 4px solid var(--messing-hell); border-radius: 8px;
+  padding: 13px 15px; box-shadow: 0 12px 40px rgba(0,0,0,.65); }
+.tutorial-kopf { display: flex; justify-content: space-between; gap: 10px;
+  align-items: baseline; }
+.tutorial-titel { font-family: Georgia, 'Times New Roman', serif;
+  font-weight: 800; color: var(--messing-hell); font-size: 15.5px; }
+.tutorial-zaehler { font-size: 12px; font-weight: 800; color: #b9ab8e; }
+.tutorial-balken { height: 6px; border-radius: 3px; margin: 8px 0;
+  background: rgba(255,255,255,.13); overflow: hidden; }
+.tutorial-fill { height: 100%; background: linear-gradient(90deg, #8a6c2e, var(--messing-hell));
+  transition: width .25s ease; }
+.tutorial-text { font-size: 14.5px; line-height: 1.5; color: #ece3ce; }
+.tutorial-taste { margin-top: 8px; font-size: 13px; color: #cdbfa3; }
+.tutorial-taste kbd, .hilfe-text kbd, .hilfe-weg kbd, .charakter-sperre kbd {
+  background: rgba(255,255,255,.13); border: 1px solid rgba(255,255,255,.3);
+  border-bottom-width: 2px; border-radius: 5px; padding: 1px 7px;
+  font: 700 12px system-ui, sans-serif; color: #fff; white-space: nowrap; }
+.tutorial-btns { display: flex; gap: 8px; margin-top: 11px; }
+.tutorial-ok { flex: 1 1 auto; margin-bottom: 0 !important; }
+.tutorial-skip { flex: 0 1 auto; margin-bottom: 0 !important; opacity: .85; }
+
+/* Hilfe-Panel */
+.hilfe { width: min(780px, 97vw); max-height: 92vh; display: flex;
+  flex-direction: column; z-index: 29; }
+.hilfe-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 10px;
+  border-bottom: 1px solid rgba(176,141,74,.4); padding-bottom: 10px; }
+.hilfe-tab { flex: 1 1 118px; width: auto !important; margin-bottom: 0 !important; }
+.hilfe-inhalt { overflow-y: auto; padding-right: 6px; }
+.hilfe-text { font-size: 15px; line-height: 1.55; color: #ece3ce; margin: 6px 0 10px; }
+.hilfe-aktion { display: block; width: 100%; margin: 8px 0 12px; }
+.hilfe-tasten { display: grid; grid-template-columns: auto 1fr; gap: 6px 18px;
+  font-size: 14px; margin-bottom: 10px; align-items: baseline; }
+.hilfe-taste kbd { background: rgba(255,255,255,.13);
+  border: 1px solid rgba(255,255,255,.3); border-bottom-width: 2px;
+  border-radius: 5px; padding: 1px 8px; font: 700 12.5px system-ui, sans-serif;
+  color: #fff; white-space: nowrap; }
+.hilfe-was { color: #e6dcc2; line-height: 1.4; }
+.hilfe-liste { margin: 4px 0 12px 20px; font-size: 15px; line-height: 1.55;
+  color: #ece3ce; }
+.hilfe-liste li { margin-bottom: 6px; }
+.hilfe-stadt { font-size: 15px; color: var(--messing-hell); margin-top: 14px; }
+.hilfe-dienst { border: 1px solid rgba(255,255,255,.12);
+  border-left: 4px solid var(--dienst-farbe, var(--messing));
+  border-radius: 7px; padding: 10px 13px; margin-bottom: 9px;
+  background: rgba(255,255,255,.035); }
+.hilfe-dienst-kopf { display: flex; justify-content: space-between; gap: 12px;
+  align-items: baseline; }
+.hilfe-dienst-name { font-size: 16px; font-weight: 800; color: #f2e7c8; }
+.hilfe-dienst-dist { font-size: 13px; font-weight: 800; color: var(--messing-hell);
+  white-space: nowrap; }
+.hilfe-dienst .hilfe-text { margin: 4px 0 5px; font-size: 14.5px; }
+.hilfe-weg { font-size: 13.5px; line-height: 1.45; color: #cdbfa3; margin-bottom: 8px; }
+.hilfe-weg-btn { width: auto !important; margin-bottom: 0 !important; }
+.hilfe-seltenheit, .inv-legende { display: flex; flex-wrap: wrap; gap: 6px;
+  align-items: center; margin: 6px 0 12px; }
+.hilfe-chip { font-size: 12.5px; font-weight: 800; border: 1.5px solid;
+  border-radius: 999px; padding: 2px 10px; background: rgba(8,10,14,.6); }
+.hilfe-bauteile { display: grid; grid-template-columns: 1fr auto; gap: 6px 18px;
+  font-size: 14.5px; margin-bottom: 10px; }
+.hilfe-bauteil-name { font-weight: 700; color: #f2e7c8; }
+.hilfe-bauteil-kosten { color: #cdbfa3; text-align: right; }
+.hilfe-berufe { display: flex; flex-direction: column; gap: 7px; margin-bottom: 10px; }
+.hilfe-beruf { display: grid; grid-template-columns: 150px 1fr; gap: 12px;
+  font-size: 14.5px; align-items: baseline; }
+.hilfe-beruf-name { font-weight: 800; color: #f2e7c8; }
+.hilfe-beruf-text { color: #e6dcc2; line-height: 1.45; }
+.hilfe-schliessen { width: 100%; margin-top: 12px; }
+
+/* Inventar-Legende */
+.inv-legende { margin: 0 0 10px; padding: 8px 11px; border-radius: 7px;
+  background: rgba(255,255,255,.04); border: 1px solid rgba(176,141,74,.35); }
+.inv-legende-text { flex: 1 1 100%; font-size: 13px; color: #cdbfa3; line-height: 1.45; }
+
+/* Karte: Dienst-Liste rechts */
+.karte-dienste { display: flex; flex-direction: column; gap: 5px;
+  max-height: 300px; overflow-y: auto; margin-bottom: 8px; padding-right: 4px; }
+.karte-dienst-stadt { font-size: 12px; font-weight: 800; letter-spacing: .06em;
+  text-transform: uppercase; color: var(--messing-hell); margin-top: 7px; }
+.btn.small.karte-dienst { display: flex; justify-content: space-between; gap: 10px;
+  text-align: left; margin-bottom: 0; }
+.karte-dienst-dist { color: var(--messing-hell); font-weight: 800; white-space: nowrap; }
+.karte-legende { font-size: 12.5px; line-height: 1.5; color: #b9ab8e; margin-bottom: 10px; }
+
+/* Berufe-Panel */
+.berufe { width: min(760px, 97vw); max-height: 92vh; overflow-y: auto; z-index: 29; }
+.berufe-intro { font-size: 14.5px; line-height: 1.5; color: #e6dcc2; margin-bottom: 12px; }
+.berufe-liste { display: grid; grid-template-columns: 1fr 1fr; gap: 11px; }
+.beruf-karte { border: 1px solid rgba(255,255,255,.12);
+  border-top: 3px solid var(--beruf-farbe, var(--messing));
+  border-radius: 8px; padding: 12px 14px; background: rgba(255,255,255,.035); }
+.beruf-zeile { display: flex; align-items: baseline; gap: 9px; }
+.beruf-icon { font-size: 21px; }
+.beruf-name { font-family: Georgia, 'Times New Roman', serif; font-size: 18px;
+  font-weight: 800; color: #f2e7c8; flex: 1 1 auto; }
+.beruf-stufe { font-weight: 900; color: var(--beruf-farbe, var(--messing-hell)); }
+.beruf-balken { height: 9px; border-radius: 5px; margin: 9px 0 6px;
+  background: rgba(255,255,255,.12); overflow: hidden; }
+.beruf-fill { height: 100%; border-radius: 5px;
+  background: linear-gradient(90deg, rgba(255,255,255,.25), var(--beruf-farbe, var(--messing-hell)));
+  transition: width .3s ease; }
+.beruf-xp { font-size: 12.5px; color: #cdbfa3; line-height: 1.45; }
+.beruf-text { font-size: 13.5px; line-height: 1.5; color: #ece3ce; margin: 7px 0; }
+.beruf-wo { display: flex; flex-direction: column; gap: 7px; font-size: 13px;
+  color: #b9d7a8; line-height: 1.45; }
+.beruf-weg { width: auto !important; align-self: flex-start; margin-bottom: 0 !important; }
+.berufe-schliessen { width: 100%; margin-top: 14px; }
+
+/* Charakter / Erstellung / Spiegeltisch */
+.charakter { width: min(780px, 97vw); max-height: 94vh; overflow-y: auto; z-index: 30; }
+.charakter-hinweis { font-size: 14px; line-height: 1.5; color: #cdbfa3; margin-bottom: 10px; }
+.charakter-name-zeile { display: flex; align-items: center; gap: 12px;
+  margin-bottom: 10px; font-weight: 800; color: #f2e7c8; }
+.charakter-name { flex: 1 1 auto; pointer-events: auto; font-size: 17px;
+  font-weight: 700; color: #f0e9da; background: rgba(0,0,0,.45);
+  border: 1px solid rgba(176,141,74,.65); border-radius: 7px; padding: 10px 12px; }
+.charakter-vorlagen { display: flex; flex-wrap: wrap; gap: 7px; align-items: center;
+  margin-bottom: 12px; }
+.charakter-vorlage { width: auto !important; margin-bottom: 0 !important; }
+.charakter-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 26px; }
+.charakter-abschnitt { font-family: Georgia, 'Times New Roman', serif;
+  color: var(--messing-hell); font-size: 17px; margin: 8px 0 9px; }
+.charakter-zeile { display: flex; align-items: center; gap: 10px; margin: 8px 0;
+  min-height: 34px; }
+.charakter-label { flex: 0 0 104px; font-size: 14px; font-weight: 700; color: #ece3ce; }
+.charakter-swatches { display: flex; flex-wrap: wrap; gap: 6px; }
+.charakter-swatch { width: 30px; height: 30px; border-radius: 50%; cursor: pointer;
+  pointer-events: auto; background: var(--swatch);
+  border: 2px solid rgba(255,255,255,.28);
+  box-shadow: inset 0 -6px 10px rgba(0,0,0,.35), 0 2px 6px rgba(0,0,0,.45);
+  transition: transform .09s ease, border-color .12s ease, box-shadow .12s ease; }
+.charakter-swatch:hover:not(:disabled) { transform: scale(1.14); }
+.charakter-swatch.aktiv { border-color: var(--messing-hell);
+  box-shadow: 0 0 0 2px rgba(9,10,12,.9), 0 0 0 4px var(--messing-hell),
+    inset 0 -6px 10px rgba(0,0,0,.35); }
+.charakter-swatch:disabled { opacity: .42; cursor: not-allowed; }
+.charakter-wert { font-size: 13px; font-weight: 700; color: #cdbfa3; }
+.charakter-segmente { display: flex; flex-wrap: wrap; gap: 5px; }
+.charakter-segment { width: auto !important; margin-bottom: 0 !important;
+  padding: 6px 11px !important; }
+.charakter-regler { flex: 1 1 auto; accent-color: var(--messing); height: 26px; cursor: pointer; }
+.charakter-sperre { border: 1px solid rgba(255,154,77,.55);
+  border-left: 4px solid #ff9a4d; border-radius: 7px; padding: 10px 12px;
+  margin-bottom: 10px; background: rgba(255,154,77,.08);
+  font-size: 14px; line-height: 1.5; color: #f0e2cc;
+  display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.charakter-weg { width: auto !important; margin-bottom: 0 !important; }
+.charakter-upgrade { width: 100%; margin: 8px 0 6px; text-align: left; }
+.charakter-verzauberung { text-align: left; }
+.charakter-fuss { margin-top: 16px; position: sticky; bottom: -18px;
+  padding: 10px 0 2px; background: linear-gradient(180deg, transparent, rgba(11,12,14,.97) 34%); }
+.charakter-fertig { width: 100%; }
+
+/* Kleine Bildschirme: nichts darf ueberlappen oder abgeschnitten sein */
+@media (max-width: 760px) {
+  .hotbar { max-width: 98vw; overflow-x: auto; bottom: 8px; }
+  .hotbar-knopf { min-width: 50px; }
+  .hotbar-label { display: none; }
+  .dienst-schilder { bottom: 76px; max-width: 72vw; }
+  .tutorial { bottom: auto; top: 210px; }
+  .charakter-grid, .berufe-liste { grid-template-columns: 1fr; }
+  .hilfe-beruf { grid-template-columns: 1fr; gap: 2px; }
+  .charakter-label { flex-basis: 88px; }
+  .menu-title { font-size: 42px; }
+}
+
+/* Bewegung reduzieren: keine Einzug-/Deko-Animation, nur Zustand */
+@media (prefers-reduced-motion: reduce) {
+  .panel:not(.hidden), .menu-title, .loading-title, .partikel,
+  .menu-verlauf, .navi-marke, .bar.hp.niedrig { animation: none !important; }
+  .hotbar-knopf, .dienst-schild, .charakter-swatch, .btn,
+  .tutorial-fill, .beruf-fill, .quest-fill { transition: none !important; }
+  .hotbar-knopf:hover, .dienst-schild:hover,
+  .charakter-swatch:hover:not(:disabled) { transform: none; }
+}
+
+/* Grosse Panels ueber Hotbar/Schildern; Karten-Spalte scrollt selbst */
+.gebiete, .questlog, .inventory { z-index: 28; }
+.gebiete { max-height: 94vh; overflow: hidden; }
+.karte-rechts { overflow-y: auto; max-height: calc(94vh - 96px); padding-right: 4px; }

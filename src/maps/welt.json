@@ -909,7 +909,7 @@
   },
   {
    "id": "haus2-4",
-   "type": "haus2",
+   "type": "gildenhaus",
    "x": 38,
    "y": 0,
    "z": -28,
@@ -990,7 +990,7 @@
   },
   {
    "id": "haus2-6",
-   "type": "haus2",
+   "type": "gasthaus",
    "x": 15,
    "y": 0,
    "z": 29,
@@ -4644,7 +4644,7 @@
   },
   {
    "id": "hafen-haus2-1",
-   "type": "haus2",
+   "type": "gasthaus",
    "x": -30,
    "y": 0,
    "z": -560,
@@ -10548,7 +10548,7 @@
   },
   {
    "id": "v100-11-haus2",
-   "type": "haus2",
+   "type": "haus-reihenhaus",
    "x": 486,
    "y": 0,
    "z": -90,
@@ -10566,7 +10566,7 @@
   },
   {
    "id": "v100-13-haus2",
-   "type": "haus2",
+   "type": "haus-reihenhaus",
    "x": 480,
    "y": 0,
    "z": -58,
@@ -10602,7 +10602,7 @@
   },
   {
    "id": "v100-17-haus",
-   "type": "haus",
+   "type": "gasthaus",
    "x": 508,
    "y": 0,
    "z": -18,
@@ -10611,7 +10611,7 @@
   },
   {
    "id": "v100-18-haus",
-   "type": "haus",
+   "type": "haus-reihenhaus",
    "x": 534,
    "y": 0,
    "z": -18,
@@ -11394,7 +11394,7 @@
   },
   {
    "id": "v100-127-haus-klein",
-   "type": "haus-klein",
+   "type": "haus-fischer",
    "x": 154,
    "y": 0,
    "z": -639,
@@ -11403,7 +11403,7 @@
   },
   {
    "id": "v100-128-haus-klein",
-   "type": "haus-klein",
+   "type": "haus-fischer",
    "x": 186,
    "y": 0,
    "z": -637,
@@ -11439,7 +11439,7 @@
   },
   {
    "id": "v100-132-haus-klein",
-   "type": "haus-klein",
+   "type": "haus-fischer",
    "x": 140,
    "y": 0,
    "z": -625,
@@ -11934,7 +11934,7 @@
   },
   {
    "id": "v100-194-haus-klein",
-   "type": "haus-klein",
+   "type": "haus-berg",
    "x": 536,
    "y": 0,
    "z": 402,
@@ -11943,7 +11943,7 @@
   },
   {
    "id": "v100-195-haus-klein",
-   "type": "haus-klein",
+   "type": "haus-berg",
    "x": 584,
    "y": 0,
    "z": 404,
@@ -12474,7 +12474,7 @@
   },
   {
    "id": "v100-262-haus-holzhuette",
-   "type": "haus-holzhuette",
+   "type": "gasthaus",
    "x": -404,
    "y": 0,
    "z": 549,
@@ -12483,7 +12483,7 @@
   },
   {
    "id": "v100-263-haus-holzhuette",
-   "type": "haus-holzhuette",
+   "type": "gildenhaus",
    "x": -444,
    "y": 0,
    "z": 571,
@@ -14118,6 +14118,24 @@
    "z": -615,
    "ry": 1.57,
    "s": 1.15
+  },
+  {
+   "id": "v160-gildenhaus-salzbucht",
+   "type": "gildenhaus",
+   "x": -16,
+   "y": 0,
+   "z": -534,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "v160-gildenhaus-goldmarkt",
+   "type": "gildenhaus",
+   "x": 542,
+   "y": 0,
+   "z": -86,
+   "ry": 3.14,
+   "s": 1
   }
  ],
  "npcs": [

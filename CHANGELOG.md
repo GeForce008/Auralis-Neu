@@ -2,6 +2,44 @@
 
 Alle nennenswerten Änderungen, neueste zuerst. Format: Version – Datum – Stufe. Jeder Eintrag sagt ehrlich, was drin ist und was noch offen ist. Einzelne Bugfixes stehen zusätzlich in [HOTFIXES.md](HOTFIXES.md).
 
+## v1.6.0 – Welt lebt: Ereignisse, Gasthaus/Gilde, KI, Stimmen, Cutscenes (2026-12-28)
+- **Dynamische Welt-Ereignisse (Strang A):** Markttag, Salzfest,
+  Wolfsrudel, Karawane, Ascheregen, Erntefest, Sternschnuppen,
+  Banditen an der Salzstraße – Kalender tickt mit Spieltag/Uhrzeit,
+  Requisiten + Zusatz-NPCs spawnen sichtbar, Toast klein links,
+  Buffs (XP/Gold/Schaden) wirken wirklich, Wetter-/Nacht-Stimmung.
+- **Gasthaus + Gildenhaus:** Bei Wirtin Marla (und anderen Wirten)
+  Essen/Trinken/Zimmer kaufen = Heilung + zeitlicher Buff, Zimmer =
+  bis morgens schlafen. Gildenhäuser in Grauwacht/Salzbucht/
+  Goldmarkt/Fichtenhain: Beispielgilden beitreten, eigene gründen
+  (500 Gold, ab Stufe 5), Ränge, Gilden-Buff, verlassen. Stand
+  (Name/Berufe/Buffs/Gilde/Spieltag/Kapitel) lokal + Cloud gespeichert.
+  Gasthaus-/Gildenhaus-Gebäude + Fischer-/Berg-/Reihenhäuser in
+  welt.json platziert (bestehende Häuser umgewidmet).
+- **Grafik:** Nachtlicht-Pool mit Hysterese/Faden statt Aufploppen,
+  Grafik-Material im Loader (Welt-Noise gegen Kachelung, Kontakt-AO,
+  Rauheits-Variation, Materialwerte je Oberfläche; Emissive/Glas
+  bleiben warm). Kein Ladescreen: kleine Welt-Aufbau-Fortschrittskarte.
+- **KI (Strang C):** NPCs/Tiere mit Tagesablauf, Patrol, Herde,
+  Flucht, Gruß und Stuck-Eskalation (Seitenschritt → Ziel aufgeben →
+  gemeldeter Heimat-Reset); Gegner-Aggro unverändert, Treffer
+  alarmieren Rudel/Herde. Patrol-Ziele nie in Hindernissen
+  (Bürgerin Finn klebt nicht mehr am Brunnen). Armbrust ist jetzt
+  Fernkampf (Fadenkreuz, Zielen, Bolzen, langsames Nachladen).
+- **Stimmen:** Jeder NPC spricht mit eigener TTS-Stimme bei Dialogen,
+  Quest-Szenen und Grüßen; F3 schaltet Stimmen an/aus (gespeichert).
+- **Cutscenes:** Quest-Annahme/Abgabe und Kapitel-Intros (1–7,
+  einmalig) mit Kamera-Fahrten, Letterbox, Untertiteln, Stimmen,
+  E = weiter, ESC/Knopf = überspringen, Entscheidungen bleiben.
+- **UI/Erklären (Strang B):** HUD-Aktionsleiste verdrahtet, F2 Hilfe,
+  Tutorial-Ereignisse aus dem Spiel, Berufe-XP bei Sammeln
+  (Holzfällen/Bergbau/Sammeln), Bauen und Schmieden. Charakter-
+  Erstellung beim neuen Spielstart (Name/Aussehen, Kamera vorne),
+  Spiegeltisch in Marlas Taverne (Kamera vorne + Rückkehr),
+  Waffen-Anpassung nur an der Schmiede.
+- Ehrlich offen: Look/FPS/Stimmen auf Ronnys RTX 3060/Windows prüfen;
+  TTS-Stimmen hängen vom Gerät ab.
+
 ## v1.5.0 – Story-Tiefe: Aschekrone erzählt (2026-12-28)
 - **Cutscene-Dialoge:** Alle 14 Hauptquests haben Annahme- und
   Abgabe-Szenen mit mehreren Sprechern (Letterbox, Weiter/

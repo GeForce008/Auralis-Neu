@@ -151,6 +151,8 @@ export interface CharakterStand {
   lager?: unknown;
   basis?: unknown;
   anpassung?: unknown;
+  /** v1.6.0: Name, Berufe, Gasthaus-Buffs, Gilde, Spieltag, Kapitel. */
+  v160?: unknown;
 }
 
 export interface SpielerDokument {
@@ -188,7 +190,7 @@ export function charakterLesen(raw: unknown): CharakterStand | null {
     x: zahl(c.x, 0, -4096, 4096),
     z: zahl(c.z, 0, -4096, 4096),
     yaw: zahl(c.yaw, Math.PI, -Math.PI * 4, Math.PI * 4),
-    quest, items, lager: c.lager, basis: c.basis, anpassung: c.anpassung,
+    quest, items, lager: c.lager, basis: c.basis, anpassung: c.anpassung, v160: c.v160,
   };
 }
 

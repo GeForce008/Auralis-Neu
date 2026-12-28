@@ -116,3 +116,25 @@ export function distanzGating(
   if (group.visible !== vis) group.visible = vis;
   return vis;
 }
+
+/**
+ * Gating mit Hysterese-Band (v1.5.0, gegen Aufploppen an der Grenze):
+ * Einschalten erst unter `weite`, Ausschalten erst über `weite + band`.
+ * Wer genau auf der Grenze steht/läuft, sieht kein Flackern mehr.
+ * Für Laternen-Glow/Portale/Deko; Figuren bleiben bei npcDistanzGating
+ * (Nebel deckt dort den Rand). Zustand steckt in group.userData.
+ */
+export function distanzGatingHysterese(
+  group: THREE.Object3D,
+  pos: THREE.Vector3,
+  spielerPos: THREE.Vector3,
+  weite: number,
+  band = 8,
+): boolean {
+  const d = pos.distanceTo(spielerPos);
+  const warAn = group.userData.gatingAn === true;
+  const an = warAn ? d < weite + band : d < weite;
+  group.userData.gatingAn = an;
+  if (group.visible !== an) group.visible = an;
+  return an;
+}

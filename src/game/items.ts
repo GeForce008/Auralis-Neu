@@ -26,7 +26,8 @@ export const SELTENHEITEN: Record<Seltenheit, SeltenheitInfo> = {
 };
 
 export type ItemArt = 'waffe' | 'ruestung' | 'verbrauch' | 'material' | 'quest';
-export type WaffenArt = 'schwert' | 'axt' | 'bogen' | 'stab' | 'dolch' | 'streitkolben';
+export type WaffenArt = 'schwert' | 'axt' | 'bogen' | 'stab' | 'dolch' | 'streitkolben'
+  | 'speer' | 'armbrust';
 export type AusruestungsSlot = 'waffe' | 'schild' | 'kopf' | 'brust' | 'beine';
 
 export const SLOT_LABELS: Record<AusruestungsSlot, string> = {
@@ -67,7 +68,7 @@ export interface ItemDef {
 }
 
 // ---------- Katalog ----------
-// Waffen: 30 Stück (6 Arten × 5 Stufenbänder). Eisenschwert = alte ID
+// Waffen: 40 Stück (8 Arten × 5 Stufenbänder, v1.5.0 +Speer/Armbrust). Eisenschwert = alte ID
 // 'schwert', Werte so gewählt, dass der bisherige Schaden (~14–22 + Stufe)
 // bei Stufe 1 ungefähr gleich bleibt.
 
@@ -123,6 +124,24 @@ export const WAFFEN: ItemDef[] = [
     ['schmiedehammer', 'Schmiedehammer von Bram', 'selten', 8, 44, 1.2, 2.9, 155],
     ['donnerkeil', 'Donnerkeil', 'episch', 12, 65, 1.3, 3.0, 430],
     ['bergbrecher', 'Bergbrecher', 'legendaer', 16, 94, 1.3, 3.1, 1380],
+  ]),
+  // v1.5.0 Strand A: zwei neue Waffenarten. Speer = längste Nahkampf-
+  // Reichweite (4,2 m), mittleres Tempo; Armbrust = langsamster, härtester
+  // Fernschuss (Koordinator: istFernkampf() um 'armbrust' erweitern,
+  // figures.ts-Modell ist da). DPS-Bänder wie die übrigen Arten.
+  ...waffen('speer', '🔱', [
+    ['jagdspeer', 'Jagdspeer', 'gewoehnlich', 1, 14, 1.5, 4.2, 14],
+    ['wachenspeer', 'Speer der Stadtwache', 'ungewoehnlich', 4, 25, 1.5, 4.2, 58],
+    ['salzspeer', 'Salzspeer der Bucht', 'selten', 8, 37, 1.6, 4.3, 158],
+    ['eichenlanze', 'Eichenlanze', 'episch', 12, 54, 1.6, 4.4, 435],
+    ['kronenspeer', 'Kronenspeer der Asche', 'legendaer', 16, 79, 1.7, 4.5, 1360],
+  ]),
+  ...waffen('armbrust', '🏹', [
+    ['holzarmbrust', 'Holzarmbrust', 'gewoehnlich', 2, 24, 0.8, 16, 30],
+    ['jagdarmbrust', 'Jagdarmbrust', 'ungewoehnlich', 5, 40, 0.8, 18, 95],
+    ['stahlbogen-armbrust', 'Stahlbogen-Armbrust', 'selten', 9, 58, 0.85, 20, 240],
+    ['gildenarmbrust', 'Armbrust der Händlergilde', 'episch', 13, 82, 0.9, 22, 620],
+    ['donnerarmbrust', 'Donnerarmbrust', 'legendaer', 17, 118, 0.95, 24, 1850],
   ]),
 ];
 

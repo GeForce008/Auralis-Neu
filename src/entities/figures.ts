@@ -113,7 +113,7 @@ export interface FigureStyle {
   umhangAn?: boolean;
   /** Körperbreite als Faktor (0,9 schmal … 1,18 kräftig). */
   breite?: number;
-  waffenArt?: 'schwert'|'axt'|'bogen'|'stab'|'dolch'|'streitkolben';
+  waffenArt?: 'schwert'|'axt'|'bogen'|'stab'|'dolch'|'streitkolben'|'speer'|'armbrust';
   griffFarbe?: number; klingenFarbe?: number; verzauberungFarbe?: number;
 }
 
@@ -330,6 +330,8 @@ export function makeFigure(style: FigureStyle): Figure {
     else if(art==='bogen') teile.push(tor(0.62,0.035,griff,0,0.28,0.1,0,Math.PI/2,0.55),seg([0,0.86,-0.18],[0,-0.32,0.34],0.01,0.01,0xd8d2c2,4));
     else if(art==='stab') teile.push(cyl(0.035,0.045,1.85,griff,0,0.55,0),sph(0.13,vz??0x7a5ca8,0,1.55,0),cone(0.08,0.28,vz??0x8e62a8,0,1.78,0));
     else if(art==='dolch') teile.push(box(0.18,0.04,0.055,0xa9873f,0,0.18,0),box(0.035,0.48,0.085,klinge,0,0.44,0),cone(0.045,0.16,klinge,0,0.75,0));
+    else if(art==='speer') teile.push(cyl(0.03,0.036,2.35,griff,0,0.62,0),cone(0.065,0.42,klinge,0,1.98,0),box(0.045,0.34,0.17,0x9c3b32,0,1.52,0.02,0,0,0.18),sph(0.05,0xa9873f,0,-0.58,0));
+    else if(art==='armbrust') teile.push(box(0.09,0.14,0.95,griff,0,0.32,0.28,Math.PI/2-0.25),seg([-0.55,0.8,0.4],[0,0.62,0.66],0.03,0.035,klinge,6),seg([0.55,0.8,0.4],[0,0.62,0.66],0.03,0.035,klinge,6),seg([-0.55,0.8,0.4],[0.55,0.8,0.4],0.008,0.008,0xd8d2c2,4),seg([0,0.72,0.68],[0,0.72,0.05],0.016,0.008,klinge,4),box(0.16,0.2,0.3,griff,0,0.05,0.02));
     else if(art==='streitkolben') teile.push(cyl(0.035,0.04,0.82,griff,0,0.42,0),sph(0.17,klinge,0,0.92,0,1,1.15,1),cone(0.06,0.2,klinge,0,1.14,0),cone(0.06,0.2,klinge,0.16,0.92,0,0,-Math.PI/2),cone(0.06,0.2,klinge,-0.16,0.92,0,0,Math.PI/2));
     else teile.push(box(0.26,0.05,0.07,0xa9873f,0,0.18,0),box(0.045,1.02,0.11,klinge,0,0.72,0),box(0.018,0.92,0.025,0xd8dee2,0,0.7,0.055),cone(0.055,0.2,klinge,0,1.32,0));
     if(vz) teile.push(sph(0.07,vz,0,art==='stab'?1.55:0.72,0.09),tor(0.16,0.018,vz,0,0.28,0,Math.PI/2));

@@ -27,6 +27,17 @@ export interface InventarCallbacks {
 
 import { SPIEL_VERSION } from '../version';
 export { SPIEL_VERSION };
+// Strand B UI/Erklären: Hilfe, Berufe, Tutorial, Stadt-Dienste.
+import { HilfePanel, type HilfeReiter } from './hilfe';
+import { BerufePanel, type BerufeStand, type BerufId } from './berufe';
+import { Tutorial, type TutorialEreignis } from './tutorial';
+import {
+  DIENSTE, dienstOrt, entfernung, naechsteDienste, peilungGrad, wegText,
+  type DienstOrt,
+} from './orte';
+export { HilfePanel, BerufePanel, Tutorial };
+export type { HilfeReiter, BerufeStand, BerufId, TutorialEreignis, DienstOrt };
+export { DIENSTE, dienstOrt };
 
 export interface GebietInfo {
   id: string;
@@ -206,6 +217,14 @@ export interface HudCallbacks {
   onBenchmarkCancel: () => void;
   /** Questlog-Klick: diese Quest verfolgen (Navi zeigt dorthin, v1.1.3). */
   onQuestWaehlen?: (questId: string) => void;
+  /**
+   * Aktionsleiste unten (Strand B): Knöpfe, die main ausführen muss
+   * (Inventar/Charakter/Bauen/Heiltrank). Karte/Questlog/Hilfe/Berufe
+   * öffnet das HUD selbst. Ohne Hook zeigen die Knöpfe einen Hinweis.
+   */
+  onHudAktion?: (aktion: 'inventar' | 'charakter' | 'bauen' | 'heiltrank') => void;
+  /** „Weg zeigen“ zu einem Dienst wurde gewählt (Navi setzt das HUD selbst). */
+  onDienstWeg?: (ort: DienstOrt) => void;
 }
 
 const ZEIT_OPTIONEN: [ZeitPreset, string][] = [
@@ -227,11 +246,17 @@ const LADE_TIPPS = [
   'Tipp: Im Eichenwald streifen Wölfe umher. Bleib wachsam!',
   'Tipp: Mit J siehst du dein Questlog, mit I dein Inventar.',
   'Tipp: ESC öffnet Pause und Einstellungen (Grafik, Audio, Steuerung, Tuning).',
+  'Tipp: Waffe anpassen geht nur an der Schmiede bei Bram – dem ⚒-Schild folgen.',
+  'Tipp: G lagert Materialien ins Stadtlager ein, H nimmt sie heraus. Jede Stadt hat ihr eigenes Lager.',
+  'Tipp: B startet den Bau-Modus auf deinem Bauplatz östlich von Grauwacht.',
+  'Tipp: F2 öffnet die Hilfe – Stadt, Inventar, Bauen und Berufe erklärt.',
+  'Tipp: Aussehen änderst du am Spiegeltisch in Marlas Taverne.',
 ];
 
 // Karten-Geografie (grob, aus welt.json: Wege/Fluss/Orte). Nord = oben (-Z).
 const KARTE = {
-  xMin: -430, xMax: 430, zMin: -850, zMax: 850,
+  // xMax 740: Goldmarkt (520) und Steinfall (560) muessen draufpassen.
+  xMin: -520, xMax: 740, zMin: -850, zMax: 850,
   fluss: [[460, 840], [350, 700], [230, 560], [110, 440], [18, 345], [90, 210],
     [185, 60], [215, -90], [120, -240], [-8, -395], [30, -540], [120, -690], [270, -850]],
   wege: [
@@ -252,6 +277,10 @@ const KARTE = {
     { id: 'ruinen', name: 'Alte Ruinen', icon: '🏛', x: 300, z: -180, art: 'ruinen' },
     { id: 'friedhof', name: 'Friedhof', icon: '🪦', x: -180, z: -262, art: 'friedhof' },
     { id: 'keller', name: 'Keller der Taverne', icon: '🍺', x: 26, z: 34, art: 'dungeon' },
+    { id: 'handelsstadt', name: 'Goldmarkt', icon: '🪙', x: 520, z: -38, art: 'stadt' },
+    { id: 'bergdorf', name: 'Steinfall', icon: '⛏', x: 560, z: 408, art: 'dorf' },
+    { id: 'fischerdorf', name: 'Seebrück', icon: '🐟', x: 164, z: -625, art: 'dorf' },
+    { id: 'holzfaellerdorf', name: 'Fichtenhain', icon: '🪓', x: -430, z: 561, art: 'dorf' },
   ] as { id: string; name: string; icon: string; x: number; z: number; art: string }[],
 };
 
@@ -369,6 +398,17 @@ export class Hud {
   benchmarkOpen = false;
   /** Platz für die Login-Box im Hauptmenü (wird von main.ts gefüllt). */
   menuLoginSlot!: HTMLElement;
+  // Strand B: Hilfe/Berufe/Tutorial + Dienst-Schilder + Aktionsleiste.
+  hilfePanel!: HilfePanel;
+  berufePanel!: BerufePanel;
+  tutorialPanel!: Tutorial;
+  private schilderBox!: HTMLElement;
+  private schildChips: { box: HTMLElement; pfeil: HTMLElement; text: HTMLElement }[] = [];
+  private hotbarBox!: HTMLElement;
+  private karteDienste!: HTMLElement;
+  private dienstZiel: DienstOrt | null = null;
+  private menuOffen = true;
+  private schilderTextCache = '';
 
   private gebiete: GebietInfo[] = [];
   private aktuellesGebiet: string | null = null;
@@ -560,6 +600,9 @@ export class Hud {
     this.questBox.style.display = e.hudAn && e.questtrackerAn && this.questText.textContent
       ? '' : 'none';
     this.gradingOverlay.className = `grading-overlay stil-${e.stilPaket}`;
+    const hudFrei = e.hudAn && !this.menuOffen && !this.escOpen;
+    if (this.hotbarBox) this.hotbarBox.style.display = hudFrei ? '' : 'none';
+    if (this.schilderBox) this.schilderBox.style.display = hudFrei ? '' : 'none';
   }
 
   /**
@@ -731,7 +774,8 @@ export class Hud {
         <span><kbd>Rechtsklick halten</kbd> Zielen / Bogen spannen</span><span><kbd>Linksklick</kbd> Angriff / Schuss</span>
         <span><kbd>Q</kbd> Heiltrank</span><span><kbd>C</kbd> Charakter &amp; Waffe</span>
         <span><kbd>M</kbd> Karte · <kbd>J</kbd> Questlog · <kbd>I</kbd> Inventar</span><span><kbd>ESC</kbd> Pause &amp; Einstellungen</span>
-        <span><kbd>Rad</kbd> Zoom</span><span><kbd>N</kbd> Zeit · <kbd>L</kbd> Log</span>
+        <span><kbd>B</kbd> Bau-Modus (Bauplatz östlich) · <kbd>Tab/R/X</kbd> Teil/Drehen/Entfernen</span><span><kbd>G/H</kbd> Stadtlager einlagern/entnehmen</span>
+        <span><kbd>F2</kbd> Hilfe</span><span><kbd>Rad</kbd> Zoom · <kbd>N</kbd> Zeit · <kbd>L</kbd> Log</span>
       </div>`);
 
     // ----- HUD -----
@@ -892,6 +936,42 @@ export class Hud {
     el('span', 'crosshair-treffer t1', this.crosshairBox);
     el('span', 'crosshair-treffer t2', this.crosshairBox);
 
+    // Dienst-Schilder (Strand B): naechste Schmiede/Lager/Schneiderei
+    // als kleine Schilder unten links mit Richtungs-Pfeil + Entfernung.
+    // Aktualisiert sich aus setKartenSpieler/setKompass (main meldet laufend).
+    this.schilderBox = el('div', 'dienst-schilder', r);
+    this.schilderBox.setAttribute('aria-label', 'Nahe Dienste in der Stadt');
+    for (let i = 0; i < 3; i++) {
+      const box = el('button', 'dienst-schild hidden', this.schilderBox) as HTMLButtonElement;
+      const pfeil = el('span', 'dienst-schild-pfeil', box, '➤');
+      const text = el('span', 'dienst-schild-text', box, '');
+      box.title = 'Klick: Weg per Kompass zeigen';
+      this.schildChips.push({ box, pfeil, text });
+    }
+
+    // Aktionsleiste unten Mitte: die wichtigsten Fenster als Knoepfe
+    // mit Taste + Tooltip (modernes HUD, kurze Wege, auch mit Maus).
+    this.hotbarBox = el('div', 'hotbar', r);
+    const hotbarAktionen: { icon: string; label: string; taste: string; klick: () => void }[] = [
+      { icon: '🎒', label: 'Inventar', taste: 'I', klick: () => this.hudAktion('inventar') },
+      { icon: '🧍', label: 'Charakter', taste: 'C', klick: () => this.hudAktion('charakter') },
+      { icon: '🗺', label: 'Karte', taste: 'M', klick: () => this.showGebiete(true) },
+      { icon: '📜', label: 'Questlog', taste: 'J', klick: () => this.showQuestlog(true) },
+      { icon: '🏠', label: 'Bauen', taste: 'B', klick: () => this.hudAktion('bauen') },
+      { icon: '🧪', label: 'Heiltrank', taste: 'Q', klick: () => this.hudAktion('heiltrank') },
+      { icon: '⚒', label: 'Berufe', taste: '', klick: () => this.showBerufe() },
+      { icon: '❓', label: 'Hilfe', taste: 'F2', klick: () => this.showHilfe() },
+    ];
+    for (const a of hotbarAktionen) {
+      const b = el('button', 'hotbar-knopf', this.hotbarBox) as HTMLButtonElement;
+      b.innerHTML = `<span class="hotbar-icon" aria-hidden="true">${a.icon}</span>` +
+        `<span class="hotbar-label">${a.label}</span>` +
+        (a.taste ? `<kbd class="hotbar-taste">${a.taste}</kbd>` : '');
+      b.dataset.tooltip = a.taste ? `${a.label} (${a.taste})` : a.label;
+      b.setAttribute('aria-label', b.dataset.tooltip);
+      b.onclick = a.klick;
+    }
+
     // Debug-Log
     this.logBox = el('div', 'log-panel hidden', r);
     el('div', 'panel-title', this.logBox, 'Debug-Log (L)');
@@ -928,6 +1008,12 @@ export class Hud {
     const invKopf = el('div', 'panel-kopf', this.invBox);
     el('div', 'panel-title', invKopf, '🎒 Inventar');
     el('span', 'panel-taste', invKopf, 'I schließt · Klick = ausrüsten/benutzen');
+    const invLegende = el('div', 'inv-legende', this.invBox);
+    invLegende.innerHTML =
+      '<span class="inv-legende-text">Oben: Ausrüstung (Klick = ablegen) · ' +
+      'Raster: Klick = ausrüsten/benutzen · Darüberfahren = Details + Vergleich</span>' +
+      Object.values(SELTENHEITEN).map((info) =>
+        `<span class="hilfe-chip" style="border-color:${info.farbe};color:${info.farbe}">${info.label}</span>`).join('');
     this.invAusruestung = el('div', 'inv-ausruestung', this.invBox);
     this.invAusruestung.style.cssText =
       'display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin-bottom:10px';
@@ -987,6 +1073,12 @@ export class Hud {
     const einstellungenMenu = el('button', 'btn big', menuInhalt, '⚙ Einstellungen') as HTMLButtonElement;
     einstellungenMenu.title = 'Grafik, Audio, Steuerung, HUD, Tuning und Spiel – alles sofort wirksam';
     einstellungenMenu.onclick = () => this.showEinstellungen('menu');
+    const hilfeMenu = el('button', 'btn big', menuInhalt, '❓ Hilfe – Stadt, Inventar, Bauen, Berufe') as HTMLButtonElement;
+    hilfeMenu.title = 'Alles erklärt: Dienste in der Stadt, Inventar, Bauplatz, Berufe (F2)';
+    hilfeMenu.onclick = () => this.showHilfe();
+    const berufeMenu = el('button', 'btn big', menuInhalt, '⚒ Berufe') as HTMLButtonElement;
+    berufeMenu.title = 'Schmieden, Schneidern, Holzfällen, Bergbau, Sammeln, Bauen – Stufen und Orte';
+    berufeMenu.onclick = () => this.showBerufe();
     const editor = el('a', 'btn big link', menuInhalt, '🛠 Editor öffnen') as HTMLAnchorElement;
     editor.href = 'editor.html';
     this.menuLoginSlot = el('div', 'menu-login-slot', menuInhalt);
@@ -1019,6 +1111,10 @@ export class Hud {
     einstellungenEsc.title = 'Grafik, Audio, Steuerung, HUD, Tuning und Spiel – alles sofort wirksam';
     einstellungenEsc.onclick = () => { this.showEsc(false); this.showEinstellungen('esc'); };
 
+    const hilfeEsc = el('button', 'btn big', escInhalt, '❓ Hilfe (F2)') as HTMLButtonElement;
+    hilfeEsc.onclick = () => { this.showEsc(false); this.showHilfe(); };
+    const berufeEsc = el('button', 'btn big', escInhalt, '⚒ Berufe') as HTMLButtonElement;
+    berufeEsc.onclick = () => { this.showEsc(false); this.showBerufe(); };
     const toMenu = el('button', 'btn big', escInhalt, 'Hauptmenü') as HTMLButtonElement;
     toMenu.onclick = () => this.cb.onMainMenu();
 
@@ -1044,6 +1140,11 @@ export class Hud {
     el('div', 'gebiete-hinweis', karteRechts,
       'Alles liegt in einer Welt – du kannst überall zu Fuß hin. ' +
       'Reisepunkte bringen dich nur schneller ans Ziel. Der Keller ist eine eigene Instanz unter der Taverne.');
+    el('div', 'admin-label', karteRechts, 'Dienste (Schmiede · Lager · Schneiderei …):');
+    this.karteDienste = el('div', 'karte-dienste', karteRechts);
+    el('div', 'karte-legende', karteRechts,
+      '⚒ Schmiede (Waffe nur dort) · 📦 Stadtlager (G/H) · 🧵 Schneiderei · ' +
+      '🪞 Spiegeltisch (Aussehen) · 🏠 dein Bauplatz. „Weg zeigen“ setzt die Kompass-Marke.');
     const gebieteClose = el('button', 'btn small', karteRechts, 'Schließen (M)') as HTMLButtonElement;
     gebieteClose.onclick = () => { this.showGebiete(false); this.cb.onGebieteClose(); };
     this.karteCanvas.addEventListener('click', (ev) => this.karteKlick(ev));
@@ -1055,14 +1156,16 @@ export class Hud {
 
     this.mouseHint = el('div', 'mouse-hint hidden', r, '🖱 F7 = Maus frei/fangen');
 
-    // Laden mit rotierenden Tipps + Fehler
-    this.loadingBox = el('div', 'loading hidden', r);
-    el('div', 'menu-verlauf', this.loadingBox);
-    this.partikel(this.loadingBox, 26);
+    // KEIN Ladescreen (Strand B): Die Welt baut sich sichtbar auf, die UI
+    // zeigt nur eine kleine Fortschritts-Karte unten links und blockiert
+    // nichts (pointer-events: none). showLoading/hideLoading bleiben API.
+    this.loadingBox = el('div', 'loading welt-aufbau hidden', r);
+    this.loadingBox.setAttribute('role', 'status');
+    this.loadingBox.setAttribute('aria-live', 'polite');
     const ladeInhalt = el('div', 'lade-inhalt', this.loadingBox);
-    el('div', 'loading-title', ladeInhalt, 'AURALIS');
-    el('div', 'loading-sub', ladeInhalt, `Version ${SPIEL_VERSION} · Die Welt erwacht …`);
-    el('div', 'lade-ring', ladeInhalt);
+    const ladeKopf = el('div', 'lade-kopf', ladeInhalt);
+    el('span', 'lade-ring', ladeKopf);
+    el('span', 'loading-title', ladeKopf, 'Die Welt baut sich auf …');
     const track = el('div', 'load-track', ladeInhalt);
     this.loadBar = el('div', 'load-bar', track);
     const ladeZeile = el('div', 'lade-zeile', ladeInhalt);
@@ -1111,6 +1214,153 @@ export class Hud {
       'Schließen (Hauptmenü)') as HTMLButtonElement;
     schliessen.onclick = () => this.hideBenchmark();
     this.benchKopiert = el('div', 'bench-kopiert', this.benchErgebnis, '');
+
+    // Strand B: Hilfe / Berufe / Tutorial (eigene Module, hier verdrahtet)
+    this.hilfePanel = new HilfePanel();
+    this.berufePanel = new BerufePanel();
+    this.tutorialPanel = new Tutorial();
+    this.hilfePanel.setCallbacks({
+      onWegZeigen: (ort) => this.dienstWegZeigen(ort),
+      onTutorialNeu: () => this.tutorialPanel.neuStarten(),
+      onBerufeOeffnen: () => this.showBerufe(),
+    });
+    this.berufePanel.setCallbacks({
+      onWegZeigen: (dienstId) => {
+        const ort = dienstOrt(dienstId);
+        if (ort) { this.berufePanel.hide(); this.dienstWegZeigen(ort); }
+      },
+    });
+    this.tutorialPanel.setOnFertig(() =>
+      this.toast('✅ Tutorial geschafft! Hilfe gibt es jederzeit mit F2.'));
+    r.append(this.hilfePanel.element, this.berufePanel.element, this.tutorialPanel.element);
+    this.karteDiensteZeichnen();
+  }
+
+  // ---------- Strand B: Hilfe / Berufe / Tutorial / Dienste ----------
+  get hilfeOpen(): boolean { return this.hilfePanel?.open ?? false; }
+  get berufeOpen(): boolean { return this.berufePanel?.open ?? false; }
+
+  showHilfe(reiter: HilfeReiter = 'start'): void {
+    this.berufePanel.hide();
+    this.hilfePanel.setSpielerPos(this.spielerKarte.x, this.spielerKarte.z);
+    this.hilfePanel.show(reiter);
+  }
+  hideHilfe(): void { this.hilfePanel.hide(); }
+  toggleHilfe(reiter: HilfeReiter = 'start'): void {
+    if (this.hilfePanel.open) this.hilfePanel.hide(); else this.showHilfe(reiter);
+  }
+
+  showBerufe(stand?: BerufeStand): void {
+    this.hilfePanel.hide();
+    this.berufePanel.show(stand);
+  }
+  hideBerufe(): void { this.berufePanel.hide(); }
+  /** Berufs-Stand aus dem Spiel melden (Hook fuer main.ts). */
+  setBerufe(stand: BerufeStand): void { this.berufePanel.setStand(stand); }
+  /** Berufs-XP melden; Toast bei Stufenaufstieg (Hook fuer main.ts). */
+  berufXp(id: BerufId, xp: number): void {
+    const r = this.berufePanel.xpDazu(id, xp);
+    if (r.stufeNachher > r.stufeVorher) {
+      this.toast(`⚒ Beruf aufgestiegen: Stufe ${r.stufeNachher}! (Berufe-Panel ansehen)`);
+    }
+  }
+
+  /** Tutorial beim Spielstart zeigen, wenn noch nicht abgeschlossen. */
+  startTutorial(): boolean { return this.tutorialPanel.startWennNeu(); }
+  tutorialNeuStarten(): void { this.tutorialPanel.neuStarten(); }
+  /** Spiel-Ereignis ans Tutorial melden (Hook fuer main.ts). */
+  tutorialEreignis(id: TutorialEreignis): void { this.tutorialPanel.ereignis(id); }
+
+  private hudAktion(aktion: 'inventar' | 'charakter' | 'bauen' | 'heiltrank'): void {
+    if (this.cb.onHudAktion) { this.cb.onHudAktion(aktion); return; }
+    const taste = { inventar: 'I', charakter: 'C', bauen: 'B', heiltrank: 'Q' }[aktion];
+    this.toast(`Taste ${taste} benutzen (Knopf wird vom Spiel verdrahtet).`);
+  }
+
+  /**
+   * Weg zu einem Dienst zeigen: Kompass-Marke + Rand-Pfeil + Karten-Ziel.
+   * Kein Teleport – gelaufen wird zu Fuss, Ankunft meldet setKartenSpieler.
+   */
+  dienstWegZeigen(ort: DienstOrt): void {
+    this.dienstZiel = ort;
+    this.setKartenZiel({ x: ort.x, z: ort.z, label: ort.name });
+    this.dienstNaviAktualisieren();
+    this.toast(`🧭 ${wegText(this.spielerKarte.x, this.spielerKarte.z, ort)} – ${ort.weg}`);
+    this.cb.onDienstWeg?.(ort);
+  }
+
+  dienstWegZeigenNachId(id: string): void {
+    const ort = dienstOrt(id);
+    if (ort) this.dienstWegZeigen(ort);
+  }
+
+  private dienstNaviAktualisieren(): void {
+    const ort = this.dienstZiel;
+    if (!ort) return;
+    const dist = entfernung(this.spielerKarte.x, this.spielerKarte.z, ort);
+    if (dist <= 7) {
+      this.dienstZiel = null;
+      this.setNavi(null);
+      this.setKartenZiel(null);
+      this.toast(`📍 ${ort.icon} ${ort.name} – du bist da! ${ort.taste ?? ''}`.trim());
+      if (ort.art === 'schmiede') this.tutorialEreignis('schmiede');
+      if (ort.art === 'lager') this.tutorialEreignis('lager');
+      if (ort.art === 'bauplatz') this.tutorialEreignis('bauen');
+      return;
+    }
+    this.setNavi({
+      bearingGrad: peilungGrad(this.spielerKarte.x, this.spielerKarte.z, ort),
+      dist, label: ort.name,
+    });
+  }
+
+  /** Dienst-Liste in der grossen Karte (Entfernung ab Spieler). */
+  private karteDiensteZeichnen(): void {
+    if (!this.karteDienste) return;
+    this.karteDienste.innerHTML = '';
+    let stadt = '';
+    for (const ort of DIENSTE) {
+      if (ort.stadt !== stadt) {
+        stadt = ort.stadt;
+        el('div', 'karte-dienst-stadt', this.karteDienste, stadt);
+      }
+      const b = el('button', 'btn small karte-dienst', this.karteDienste) as HTMLButtonElement;
+      b.innerHTML = `<span>${ort.icon} ${ort.name}</span>` +
+        `<span class="karte-dienst-dist">${Math.round(entfernung(this.spielerKarte.x, this.spielerKarte.z, ort))} m</span>`;
+      b.title = `${ort.beschreibung} Klick: Weg zeigen (kein Teleport).`;
+      b.onclick = () => { this.showGebiete(false); this.cb.onGebieteClose(); this.dienstWegZeigen(ort); };
+    }
+  }
+
+  /**
+   * Schilder unten links: bis zu 3 naechste Dienste in 160 m, Pfeil
+   * relativ zur Blickrichtung. DOM-Pool, nur Text/Transform aktualisieren.
+   */
+  private schilderAktualisieren(): void {
+    if (!this.schilderBox) return;
+    const sichtbar = this.einstellungen.hudAn && !this.spielerKarte.imKeller;
+    const nahe = sichtbar
+      ? naechsteDienste(this.spielerKarte.x, this.spielerKarte.z,
+          { maxEntfernung: 160, anzahl: 3 })
+      : [];
+    const cache = nahe.map((n) => `${n.ort.id}:${Math.round(n.dist)}`).join('|')
+      + `@${Math.round(this.kompassGrad)}`;
+    if (cache === this.schilderTextCache) return;
+    this.schilderTextCache = cache;
+    this.schildChips.forEach((chip, i) => {
+      const eintrag = nahe[i];
+      if (!eintrag) { chip.box.classList.add('hidden'); return; }
+      const { ort, dist } = eintrag;
+      chip.box.classList.remove('hidden');
+      chip.box.style.setProperty('--dienst-farbe', ort.farbe);
+      const rel = ((peilungGrad(this.spielerKarte.x, this.spielerKarte.z, ort)
+        - this.kompassGrad + 540) % 360) - 180;
+      chip.pfeil.style.transform = `rotate(${rel - 90}deg)`;
+      chip.text.textContent = dist <= 7
+        ? `${ort.icon} ${ort.name} – hier!`
+        : `${ort.icon} ${ort.name} · ${Math.round(dist)} m`;
+      chip.box.onclick = () => this.dienstWegZeigen(ort);
+    });
   }
 
   // ---------- Updates ----------
@@ -1137,6 +1387,7 @@ export class Hud {
     const versatz = 180 - 720 - (norm / 45) * 90 - 45;
     this.kompassBand.style.transform = `translateX(${versatz}px)`;
     this.naviAnzeige();
+    this.schilderAktualisieren();
   }
 
   /** Quest-Navi-Ziel melden (null = kein Ziel). Peilung 0=Nord, 90=Ost. */
@@ -1244,6 +1495,10 @@ export class Hud {
   setKartenSpieler(x: number, z: number, yaw: number, imKeller: boolean): void {
     this.spielerKarte = { x, z, yaw, imKeller };
     if (this.gebieteOpen) this.karteZeichnen();
+    // Strand B: Dienst-Weg + Schilder + Hilfe-Entfernungen live halten.
+    this.hilfePanel?.setSpielerPos(x, z);
+    this.dienstNaviAktualisieren();
+    this.schilderAktualisieren();
   }
 
   setQuest(title: string, text: string): void {
@@ -1379,6 +1634,28 @@ export class Hud {
       ctx.fill();
       if (d.diamond) { ctx.strokeStyle = '#201806'; ctx.lineWidth = 1.2; ctx.stroke(); }
     }
+    // Strand B: Dienste als farbige Punkte mit Symbol (Schmiede/Lager/…)
+    ctx.font = '11px system-ui';
+    ctx.textAlign = 'center';
+    const gezeichnet: [number, number][] = [];
+    const prioritaet = ['schmiede', 'lager', 'schneiderei', 'spiegeltisch', 'bauplatz', 'haendler'];
+    for (const ort of [...DIENSTE].sort((a, b) =>
+      prioritaet.indexOf(a.art) - prioritaet.indexOf(b.art))) {
+      const ox = px(ort.x), oz = pz(ort.z);
+      if (ox < 6 || ox > S - 6 || oz < 6 || oz > S - 6) continue;
+      // Stadt-Dienste liegen eng beieinander: nicht verklumpen lassen.
+      if (gezeichnet.some(([gx, gz]) => Math.hypot(gx - ox, gz - oz) < 17)) continue;
+      gezeichnet.push([ox, oz]);
+      ctx.beginPath();
+      ctx.arc(ox, oz, 8, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(10,13,18,0.85)';
+      ctx.fill();
+      ctx.lineWidth = 1.6;
+      ctx.strokeStyle = ort.farbe;
+      ctx.stroke();
+      ctx.fillText(ort.icon, ox, oz + 4);
+    }
+    ctx.textAlign = 'left';
     const x = px(player.x), z = pz(player.z);
     const fx = Math.sin(player.yaw), fz = Math.cos(player.yaw);
     ctx.fillStyle = '#ffd75e';
@@ -1594,6 +1871,28 @@ export class Hud {
       ctx.textAlign = 'left';
     }
 
+    // Strand B: Dienst-Marker (Schmiede/Lager/Schneiderei/Spiegel/Bauplatz)
+    ctx.textAlign = 'center';
+    const markerGesetzt: [number, number][] = [];
+    const markerPrio = ['schmiede', 'lager', 'schneiderei', 'spiegeltisch', 'bauplatz', 'haendler'];
+    for (const ort of [...DIENSTE].sort((a, b) =>
+      markerPrio.indexOf(a.art) - markerPrio.indexOf(b.art))) {
+      const [ox, oy] = P(ort.x, ort.z);
+      if (ox < 8 || ox > W - 8 || oy < 8 || oy > H - 8) continue;
+      if (markerGesetzt.some(([gx, gy]) => Math.hypot(gx - ox, gy - oy) < 19)) continue;
+      markerGesetzt.push([ox, oy]);
+      ctx.beginPath();
+      ctx.arc(ox, oy, 9, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(10,13,18,0.88)';
+      ctx.fill();
+      ctx.lineWidth = 1.8;
+      ctx.strokeStyle = ort.farbe;
+      ctx.stroke();
+      ctx.font = '11px system-ui';
+      ctx.fillText(ort.icon, ox, oy + 4);
+    }
+    ctx.textAlign = 'left';
+
     // Quest-Ziel (v1.1.3): goldene Raute + Name
     if (this.kartenZiel) {
       const [zx, zy] = P(
@@ -1668,19 +1967,34 @@ export class Hud {
   }
 
   // ---------- Panels ----------
-  showMenu(show: boolean): void { this.menuBox.classList.toggle('hidden', !show); }
-  showEsc(show: boolean): void { this.escOpen = show; this.escBox.classList.toggle('hidden', !show); }
+  showMenu(show: boolean): void {
+    this.menuOffen = show;
+    this.menuBox.classList.toggle('hidden', !show);
+    this.anzeigeAnwenden();
+  }
+  showEsc(show: boolean): void {
+    this.escOpen = show;
+    this.escBox.classList.toggle('hidden', !show);
+    this.anzeigeAnwenden();
+  }
   showGebiete(show: boolean): void {
     this.gebieteOpen = show;
     this.gebieteBox.classList.toggle('hidden', !show);
-    if (show) this.karteZeichnen();
+    if (show) {
+      this.karteDiensteZeichnen();
+      this.karteZeichnen();
+      this.tutorialEreignis('karte');
+    }
   }
   toggleGebiete(): void { this.showGebiete(!this.gebieteOpen); }
   showQuestlog(show: boolean): void {
     this.questlogOpen = show;
     this.questlogBox.classList.toggle('hidden', !show);
   }
-  toggleQuestlog(): void { this.showQuestlog(!this.questlogOpen); }
+  toggleQuestlog(): void {
+    this.showQuestlog(!this.questlogOpen);
+    if (this.questlogOpen) this.tutorialEreignis('questlog');
+  }
   toggleLog(): void { this.logOpen = !this.logOpen; this.logBox.classList.toggle('hidden', !this.logOpen); }
   showDialog(name: string, text: string): void {
     this.dialogOpen = true;
@@ -1773,6 +2087,7 @@ export class Hud {
     this.inventoryOpen = true;
     this.invBox.classList.remove('hidden');
     this.inventarZeichnen();
+    this.tutorialEreignis('inventar');
   }
 
   hideInventar(): void {
@@ -1970,6 +2285,21 @@ export class Hud {
       window.clearInterval(this.tippTimer);
       this.tippTimer = null;
     }
+  }
+
+  /**
+   * Welt-Aufbau ohne Ladescreen (Strand B): kleine Karte unten links,
+   * Welt bleibt sichtbar/bedienbar. Alias auf showLoading – main kann
+   * schrittweise melden, waehrend Chunks/Texturen sichtbar aufbauen.
+   */
+  weltAufbauFortschritt(text: string, frac: number): void {
+    this.showLoading(text, frac);
+  }
+  weltAufbauFertig(): void {
+    this.loadBar.style.width = '100%';
+    this.loadProzent.textContent = '100 %';
+    this.loadText.textContent = 'Fertig – viel Erfolg!';
+    window.setTimeout(() => this.hideLoading(), 650);
   }
 
   // ---------- Benchmark ----------

@@ -9,7 +9,7 @@
 
 import * as THREE from 'three';
 import { validateMap, type GameMap, type MapNpc, type MapPortal } from './world/mapformat';
-import { textureSetsForTypes, catalogStats } from './world/catalog';
+import { textureSetsForTypes, catalogStats, buildGeometry, CATALOG } from './world/catalog';
 import { ResourceLoader } from './world/loader';
 import { Terrain } from './world/terrain';
 import { ChunkManager } from './world/chunks';
@@ -63,6 +63,19 @@ import { BauSystem, BAUTEILE } from './game/bauen';
 import { GEBIETE as GEBIETE_REGISTRY, WELT_ID, LEGACY_OFFSETS } from './maps/registry';
 import { anpassungLesen, STANDARD_ANPASSUNG, VERZAUBERUNGEN, upgradeKosten, waffenBonus, type CharakterAnpassung, type Verzauberung } from './game/charakter';
 import { CharakterPanel } from './ui/charakter';
+import { WeltEreignisse, EREIGNISSE, type EreignisDef } from './game/welt-ereignisse';
+import {
+  GasthausBuffs, GildenStand, GASTHAUS_KARTE, GASTHAEUSER, BEISPIELGILDEN,
+  GILDEN_GRUENDUNG, RANG_LABELS, buffsKombinieren, type BuffWirkung,
+} from './game/gasthaus-gilde';
+import { patrolZiel, heimatKorrigieren, type HindernisKreis } from './game/npc-ziele';
+import { NachtlichtPool, type LichtQuelle } from './engine/nachtlicht';
+import { GRAFIK_UNIFORMS } from './engine/grafik-material';
+import { KiSystem } from './engine/ki';
+import { StimmenSystem } from './engine/stimme';
+import { CutsceneSpieler, CutsceneBuehne, cutsceneAusDialog, kapitelCutscene } from './game/cutscene';
+import { naechsterDienst, wegText } from './ui/orte';
+import type { BerufId, BerufeStand } from './ui/berufe';
 
 // Alle Maps generisch: Cloud-Cache/Versionen und Charakterstand-MapId
 // laufen über diese Tabelle, neue Gebiete brauchen nur einen Eintrag hier
@@ -154,7 +167,7 @@ scene.add(chunks.group);
 // InstancedMesh-Pools (engine/leben.ts), ersetzt die alte Einzel-Fauna.
 const leben = new LebenSystem(scene, (key) => loader.material(key));
 const loot = new LootSystem(scene, { onAufsammeln: (d) => {
-  if (d.art === 'gold') { player.gold += d.betrag; hud.toast(`🪙 +${d.betrag} Gold`); }
+  if (d.art === 'gold') { const betrag = goldMitBuff(d.betrag); player.gold += betrag; hud.toast(`🪙 +${betrag} Gold`); }
   else itemErhalten(d.id, d.anzahl);
   spielerAktion.trigger('loot', AKTIONS_DAUER.loot, 2);
   effekte.heilGlitzer(player.pos.clone().add(new THREE.Vector3(0, 1, 0)), 0xffd75e, 22);
@@ -201,6 +214,7 @@ function lagerAktion(entnehmen: boolean): void {
   hud.showDialog(`📦 ${ort.art === 'stadt' ? 'Stadtlager' : 'Hauslager'} – ${ort.id}`,
     ((neu.stapel?.length ?? 0) ? (neu.stapel ?? []).map((st) => `${itemDef(st.id)?.icon ?? ''} ${itemDef(st.id)?.name ?? st.id} ×${st.anzahl}`).join('\n') : 'Leer.')
     + '\n\nG = Materialien einlagern · H = alles entnehmen. Dieses Lager ist strikt getrennt und nur hier erreichbar.');
+  hud.tutorialEreignis('lager');
   mausFreigeben(); charakterSpeichernBald();
 }
 
@@ -242,12 +256,12 @@ function itemErhalten(id: string, n = 1, still = false): void {
 function questEreignis(e: { art: string; text: string; belohnung?: { gold: number; xp: number; items: { id: string; anzahl: number }[] } }): void {
   hud.toast(e.text);
   if (e.art !== 'abgeschlossen' && e.belohnung && (e.belohnung.gold || e.belohnung.xp)) {
-    player.gold += e.belohnung.gold;
+    player.gold += goldMitBuff(e.belohnung.gold);
     if (e.belohnung.xp) gainXp(e.belohnung.xp);
     charakterSpeichernBald();
   }
   if (e.art === 'abgeschlossen' && e.belohnung) {
-    player.gold += e.belohnung.gold;
+    player.gold += goldMitBuff(e.belohnung.gold);
     hud.toast(`🎁 Belohnung: +${e.belohnung.gold} Gold · +${e.belohnung.xp} XP${e.belohnung.items.length ? ' · ' + e.belohnung.items.map((i) => itemDef(i.id)?.name ?? i.id).join(', ') : ''}`);
     for (const it of e.belohnung.items) itemErhalten(it.id, it.anzahl, true);
     gainXp(e.belohnung.xp);
@@ -294,11 +308,11 @@ const spielerAktion = new AktionsSpieler();
 scene.add(camera); // für Viewmodel (Waffe in Ego-Ansicht)
 let viewWeapon: THREE.Group | null = null;
 function waffenArtJetzt(): string { return inventar.ausgeruesteteDef('waffe')?.waffenArt ?? 'schwert'; }
-function istFernkampf(): boolean { const a = waffenArtJetzt(); return a === 'bogen' || a === 'stab'; }
+function istFernkampf(): boolean { const a = waffenArtJetzt(); return a === 'bogen' || a === 'stab' || a === 'armbrust'; }
 function viewWeaponNeu(): void {
   if (viewWeapon) { camera.remove(viewWeapon); disposeFigure(viewWeapon); }
   viewWeapon = makeViewWeapon(spielerStyle());
-  const bogen = waffenArtJetzt() === 'bogen';
+  const bogen = waffenArtJetzt() === 'bogen' || waffenArtJetzt() === 'armbrust';
   viewWeapon.position.set(bogen ? 0.04 : 0.34, bogen ? -0.1 : -0.34, bogen ? -1.02 : -0.62);
   viewWeapon.scale.setScalar(bogen ? 0.72 : 1);
   viewWeapon.visible = erstePerson;
@@ -335,19 +349,15 @@ interface RuntimeNpc {
   hpBar: HpBar;
   cart?: Cart; horse?: Creature; routeIdx?: number; routeDir?: number; routeWait?: number;
   aktion?: AktionsSpieler; todT?: number; sprechenT?: number;
+  kiId?: string; ereignisId?: string; kiAktion?: string;
 }
 let npcs: RuntimeNpc[] = [];
 let portalVisuals: { def: MapPortal; group: THREE.Group; ring: THREE.Mesh }[] = [];
 let mapLights: THREE.PointLight[] = [];
-// Nachtlicht-Pool: wenige echte Punktlichter an den nächsten Laternen/
-// Fackeln/Teleportern (Budget!), Rest leuchtet nur emissiv.
-const nachtLichter: THREE.PointLight[] = [];
-for (let i = 0; i < 8; i++) {
-  const l = new THREE.PointLight(0xffb84d, 0, 24, 1.9);
-  scene.add(l);
-  nachtLichter.push(l);
-}
-let lichtQuellen: { x: number; y: number; z: number; farbe: number }[] = [];
+// Nachtlicht-Pool (v1.6.0, engine/nachtlicht.ts): 8 echte Punktlichter
+// mit Hysterese + Ein-/Ausfaden statt Teleport-Aufploppen (alter Block).
+const nachtlichtPool = new NachtlichtPool(scene, 8);
+let lichtQuellen: LichtQuelle[] = [];
 let lastTravelAt = 0;
 
 let map: GameMap | null = null;
@@ -494,7 +504,26 @@ function einstellungenAnwenden(e: Einstellungen): void {
 }
 
 const hud = new Hud(document.getElementById('ui')!, {
-  onPlay: () => { if (benchmarkLaeuft) return; started = true; paused = false; hud.showMenu(false); mausFangen(); log.info('Spiel gestartet'); },
+  onPlay: () => {
+    if (benchmarkLaeuft) return;
+    started = true; paused = false; hud.showMenu(false);
+    log.info('Spiel gestartet');
+    if (!erstellungFertig) { erstellungOeffnen(); return; }
+    hud.startTutorial();
+    kapitelCutscenePruefen();
+    mausFangen();
+  },
+  onHudAktion: (aktion) => {
+    if (aktion === 'inventar') {
+      hud.toggleInventar(inventar, player.gold, player.level);
+      if (hud.inventoryOpen) mausFreigeben(); else mausFangen();
+    } else if (aktion === 'charakter') charakterPanelZeigen(false);
+    else if (aktion === 'bauen') {
+      if (bauen.istModusAn()) { bauen.modusAus(); hud.toast('🏠 Bau-Modus aus'); }
+      else { bauen.modusAn(); hud.tutorialEreignis('bauen'); hud.toast('🏠 Bau-Modus: Bauplatz östlich von Grauwacht (86,86) · Tab Teil · R drehen · Klick bauen'); }
+    } else if (aktion === 'heiltrank') usePotion();
+  },
+  onDienstWeg: (ort) => log.info(`Weg zeigen: ${ort.name}`),
   onResume: () => { paused = false; hud.showEsc(false); mausFangen(); },
   onMainMenu: () => { charakterSpeichernBald(); paused = true; hud.showEsc(false); hud.showMenu(true); started = false; mausFreigeben(); },
   onDialogClose: () => { hud.hideDialog(); mausFangen(); },
@@ -526,7 +555,7 @@ hud.setGebiete(GEBIETE, null);
 hud.setInventarCallbacks({
   onAusruesten: (i) => { const r = inventar.ausruesten(i, player.level); if (!r.ok) hud.toast(`⚠ ${r.grund}`); else { hud.toast('⚔ Ausgerüstet – Modell in der Hand aktualisiert'); spielerFigurNeu(); } hud.inventarAktualisieren(inventar, player.gold, player.level); charakterSpeichernBald(); },
   onAblegen: (slot) => { if (!inventar.ablegen(slot)) hud.toast('🎒 Inventar voll!'); hud.inventarAktualisieren(inventar, player.gold, player.level); },
-  onBenutzen: (id) => { const def = inventar.benutzen(id); if (def?.heilung) { player.hp = Math.min(player.maxHp, player.hp + def.heilung); hud.toast(`🧪 +${def.heilung} HP`); } hud.inventarAktualisieren(inventar, player.gold, player.level); updateStatsHud(); },
+  onBenutzen: (id) => { const def = inventar.benutzen(id); if (def?.heilung) { player.hp = Math.min(effektivesMaxHp(), player.hp + def.heilung); hud.toast(`🧪 +${def.heilung} HP`); } hud.inventarAktualisieren(inventar, player.gold, player.level); updateStatsHud(); },
 });
 const charakterPanel = new CharakterPanel(
   (a) => { anpassung = a; spielerFigurNeu(); charakterSpeichernBald(); },
@@ -537,11 +566,9 @@ document.getElementById('ui')!.appendChild(charakterPanel.element);
 let beimSchmiedPanel = false;
 function charakterPanelZeigen(schmied = false): void {
   beimSchmiedPanel = schmied;
-  charakterPanel.show(anpassung, {
-    gold: player.gold, beimSchmied: schmied,
-    waffeName: inventar.ausgeruesteteDef('waffe')?.name ?? 'Fäuste',
-    material: (id) => inventar.anzahlVon(id),
-  });
+  // Waffe ändern NUR beim Schmied (schmied=true), sonst gesperrt mit
+  // Weg-Hinweis; Aussehen nur am Spiegeltisch (Panel-Modus 'charakter').
+  charakterPanel.show(anpassung, charakterInfo(schmied, 'charakter'));
   mausFreigeben();
 }
 function waffeVerbessern(): void {
@@ -553,6 +580,7 @@ function waffeVerbessern(): void {
   player.gold -= k.gold; inventar.entfernen(k.material, k.anzahl);
   anpassung.waffe.stufe++; spielerFigurNeu(); sound.quest(); updateStatsHud(); charakterSpeichernBald();
   hud.toast(`⚒ Waffe verbessert auf +${anpassung.waffe.stufe} (+9% Schaden)`);
+  berufXpGeben('schmieden', 40);
   charakterPanelZeigen(true);
 }
 function waffeVerzaubern(v: Verzauberung): void {
@@ -564,51 +592,354 @@ function waffeVerzaubern(v: Verzauberung): void {
   player.gold -= def.kosten; inventar.entfernen(def.material, def.anzahl);
   anpassung.waffe.verzauberung = v; spielerFigurNeu(); sound.quest(); updateStatsHud(); charakterSpeichernBald();
   hud.toast(`✨ Waffe verzaubert: ${def.label}`);
+  berufXpGeben('schmieden', 35);
   charakterPanelZeigen(true);
 }
 hud.setWetterState(wetter.automatik, wetter.wetter);
 einstellungenAnwenden(hud.einstellungen);
-wetter.onWetterWechsel = (art) => {
-  const charakterPanel = new CharakterPanel(
-  (a) => { anpassung = a; spielerFigurNeu(); charakterSpeichernBald(); },
-  () => waffeVerbessern(),
-  (v) => waffeVerzaubern(v),
-);
-document.getElementById('ui')!.appendChild(charakterPanel.element);
-let beimSchmiedPanel = false;
-function charakterPanelZeigen(schmied = false): void {
-  beimSchmiedPanel = schmied;
-  charakterPanel.show(anpassung, {
-    gold: player.gold, beimSchmied: schmied,
-    waffeName: inventar.ausgeruesteteDef('waffe')?.name ?? 'Fäuste',
-    material: (id) => inventar.anzahlVon(id),
+
+// ---------- v1.6.0 Stränge A/B/C: Ereignisse, Gasthaus/Gilde, KI,
+// Stimmen, Cutscenes, Berufe, Charakter-Erstellung/Spiegel ----------
+// Zustand (Name/Berufe/Buffs/Gilde/Spieltag/Kapitel) liegt lokal in
+// localStorage UND im Cloud-Charakterstand (Feld v160, welt-paket.ts).
+interface StandV160 {
+  name: string; erstellungFertig: boolean; berufe: BerufeStand;
+  buffs: unknown; gilde: unknown; spielTag: number; kapitelGesehen: number[];
+}
+const STAND_V160_KEY = 'auralis-neu-stand-v160';
+const hatteAnpassung = (() => {
+  try { return localStorage.getItem('auralis-neu-anpassung') !== null; } catch { return false; }
+})();
+let spielerName = 'Reisender';
+let erstellungFertig = false;
+let berufeStand: BerufeStand = {};
+let gasthausBuffs = new GasthausBuffs();
+let gildenStand = new GildenStand();
+let spielTag = 1;
+let kapitelGesehen = new Set<number>();
+const weltEreignisse = new WeltEreignisse();
+let ereignisNachtBoost = 0;
+let kameraVorSpieler = false;
+let eigenesPanelOffen = false;
+let cutsceneEntscheidungCb: ((optionId: string) => void) | null = null;
+
+function standV160Snapshot(): StandV160 {
+  return {
+    name: spielerName, erstellungFertig, berufe: { ...berufeStand },
+    buffs: gasthausBuffs.serialisieren(), gilde: gildenStand.serialisieren(),
+    spielTag, kapitelGesehen: [...kapitelGesehen],
+  };
+}
+function standV160Anwenden(roh: unknown): void {
+  if (!roh || typeof roh !== 'object') return;
+  const d = roh as Partial<StandV160>;
+  if (typeof d.name === 'string' && d.name.trim()) spielerName = d.name.slice(0, 24);
+  erstellungFertig = d.erstellungFertig === true;
+  if (d.berufe && typeof d.berufe === 'object') berufeStand = { ...d.berufe };
+  gasthausBuffs = GasthausBuffs.laden(d.buffs);
+  gildenStand = GildenStand.laden(d.gilde);
+  if (typeof d.spielTag === 'number' && d.spielTag >= 1) spielTag = Math.floor(d.spielTag);
+  if (Array.isArray(d.kapitelGesehen)) {
+    kapitelGesehen = new Set(d.kapitelGesehen.filter((k) => typeof k === 'number'));
+  }
+  hud.setBerufe(berufeStand);
+}
+function standV160Speichern(): void {
+  try { localStorage.setItem(STAND_V160_KEY, JSON.stringify(standV160Snapshot())); }
+  catch { /* Cloud bleibt */ }
+  charakterSpeichernBald();
+}
+try {
+  const roh = localStorage.getItem(STAND_V160_KEY);
+  if (roh) standV160Anwenden(JSON.parse(roh));
+} catch { /* frischer Stand */ }
+if (hatteAnpassung && !erstellungFertig) erstellungFertig = true; // Altspieler nicht neu erstellen lassen
+
+/** Alle Buff-Quellen kombiniert: Gasthaus + Gilde + Welt-Ereignisse. */
+function buffFaktoren(): BuffWirkung {
+  const e = weltEreignisse.faktoren();
+  return buffsKombinieren(gasthausBuffs.faktoren(), gildenStand.faktoren(), {
+    xpFaktor: e.xp, goldFaktor: e.gold, schadenFaktor: e.schaden,
+    maxHpBonus: 0, tempoFaktor: 1,
   });
+}
+const effektivesMaxHp = (): number => player.maxHp + buffFaktoren().maxHpBonus;
+const goldMitBuff = (betrag: number): number =>
+  Math.max(0, Math.round(betrag * buffFaktoren().goldFaktor));
+
+function berufXpGeben(id: BerufId, xp: number): void {
+  hud.berufXp(id, xp);
+  berufeStand = hud.berufePanel.getStand();
+  standV160Speichern();
+}
+
+// Stimmen (Strand C): jede Figur eigene TTS-Stimme, F3 schaltet um.
+const stimmen = new StimmenSystem();
+function stimmeSprechen(name: string, text: string, distanz?: number, sofort = false): number {
+  return stimmen.sprechen(name, text, { distanz, sofort, prioritaet: sofort ? 5 : 2 });
+}
+function stimmenToggle(): void {
+  stimmen.setAktiv(!stimmen.aktiv);
+  hud.toast(stimmen.aktiv
+    ? '🔊 Stimmen AN – NPCs sprechen jetzt (F3 = aus)'
+    : '🔇 Stimmen AUS (F3 = wieder an)');
+  log.info(`Stimmen ${stimmen.aktiv ? 'an' : 'aus'} (F3)`);
+}
+
+// Cutscenes (Strand C): Kamera + Letterbox + Stimmen + Skip.
+const cutsceneBuehne = new CutsceneBuehne(
+  () => cutsceneSpieler.weiter(),
+  () => cutsceneSpieler.ueberspringen(),
+);
+const cutsceneSpieler = new CutsceneSpieler({
+  sprechen: (sprecher, text, onEnde) =>
+    stimmen.sprechen(sprecher, text, { sofort: true, prioritaet: 10, onEnde }),
+  onEreignis: (e) => {
+    if (e.art === 'start') {
+      cutsceneBuehne.zeigen(e.titel);
+      mausFreigeben();
+      log.info(`Cutscene startet: ${e.titel} (E = weiter, ESC = überspringen)`);
+    } else if (e.art === 'zeile') {
+      cutsceneBuehne.zeile(e.zeile.sprecher, e.zeile.text);
+      const npc = npcs.find((n) => n.def.name === e.zeile.sprecher);
+      if (npc) npc.sprechenT = 3;
+    } else if (e.art === 'entscheidung') {
+      wahlPanelZeigen('⚖ Deine Entscheidung', e.entscheidung.frage,
+        e.entscheidung.optionen.map((o) => ({
+          label: o.label, detail: o.folge,
+          aktion: () => {
+            const cb = cutsceneEntscheidungCb; cutsceneEntscheidungCb = null;
+            cb?.(o.id);
+            cutsceneSpieler.entscheidungGetroffen();
+          },
+        })), null);
+    } else if (e.art === 'ende') {
+      cutsceneBuehne.verstecken();
+      wahlPanelSchliessen();
+      stimmen.stopp();
+      log.info(`Cutscene ${e.uebersprungen ? 'übersprungen' : 'fertig'}: ${e.id}`);
+      if (started && !paused) mausFangen();
+    }
+  },
+});
+
+// Eigenes Auswahl-Panel (Gasthaus-Karte, Gilde, Entscheidungen):
+// große Knöpfe, Maus frei, ESC schließt. Kein HUD-Umbau nötig.
+interface WahlOption { label: string; detail?: string; aktion: () => void }
+const wahlPanel = document.createElement('div');
+wahlPanel.className = 'panel hidden';
+wahlPanel.setAttribute('role', 'dialog');
+wahlPanel.style.cssText = 'position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);'
+  + 'z-index:70;width:min(560px,94vw);max-height:88vh;overflow:auto;padding:18px;'
+  + 'background:rgba(24,19,13,.96);border:2px solid #c9a227;border-radius:14px;'
+  + 'color:#f2ead6;font-family:Georgia,serif;box-shadow:0 18px 60px rgba(0,0,0,.6)';
+document.getElementById('ui')!.appendChild(wahlPanel);
+function wahlPanelZeigen(titel: string, text: string, optionen: WahlOption[],
+                         schliessenLabel: string | null = 'Schließen'): void {
+  eigenesPanelOffen = true;
+  wahlPanel.innerHTML = '';
+  const h = document.createElement('div');
+  h.textContent = titel;
+  h.style.cssText = 'font-size:21px;font-weight:700;color:#e8dcc0;margin-bottom:8px';
+  const p = document.createElement('p');
+  p.textContent = text;
+  p.style.cssText = 'line-height:1.5;margin:0 0 14px;white-space:pre-line';
+  wahlPanel.append(h, p);
+  for (const o of optionen) {
+    const b = document.createElement('button');
+    b.className = 'btn big';
+    b.style.cssText = 'display:block;width:100%;min-height:48px;margin:8px 0;text-align:left';
+    b.textContent = o.detail ? `${o.label} — ${o.detail}` : o.label;
+    b.onclick = () => o.aktion();
+    wahlPanel.appendChild(b);
+  }
+  if (schliessenLabel) {
+    const c = document.createElement('button');
+    c.className = 'btn big';
+    c.style.cssText = 'display:block;width:100%;min-height:48px;margin-top:14px';
+    c.textContent = schliessenLabel;
+    c.onclick = () => { wahlPanelSchliessen(); if (started && !paused) mausFangen(); };
+    wahlPanel.appendChild(c);
+  }
+  wahlPanel.classList.remove('hidden');
   mausFreigeben();
 }
-function waffeVerbessern(): void {
-  const k = upgradeKosten(anpassung.waffe.stufe);
-  if (!k || !beimSchmiedPanel) return;
-  if (player.gold < k.gold || inventar.anzahlVon(k.material) < k.anzahl) {
-    hud.toast(`⚒ Nicht genug: ${k.gold} Gold + ${k.anzahl}× ${itemDef(k.material)?.name ?? k.material} nötig.`); return;
-  }
-  player.gold -= k.gold; inventar.entfernen(k.material, k.anzahl);
-  anpassung.waffe.stufe++; spielerFigurNeu(); sound.quest(); updateStatsHud(); charakterSpeichernBald();
-  hud.toast(`⚒ Waffe verbessert auf +${anpassung.waffe.stufe} (+9% Schaden)`);
-  charakterPanelZeigen(true);
+function wahlPanelSchliessen(): void {
+  eigenesPanelOffen = false;
+  wahlPanel.classList.add('hidden');
 }
-function waffeVerzaubern(v: Verzauberung): void {
-  const def = VERZAUBERUNGEN[v];
-  if (!beimSchmiedPanel || v === 'keine') return;
-  if (player.gold < def.kosten || inventar.anzahlVon(def.material) < def.anzahl) {
-    hud.toast(`✨ Nicht genug: ${def.kosten} Gold + ${def.anzahl}× ${itemDef(def.material)?.name ?? def.material} nötig.`); return;
-  }
-  player.gold -= def.kosten; inventar.entfernen(def.material, def.anzahl);
-  anpassung.waffe.verzauberung = v; spielerFigurNeu(); sound.quest(); updateStatsHud(); charakterSpeichernBald();
-  hud.toast(`✨ Waffe verzaubert: ${def.label}`);
-  charakterPanelZeigen(true);
+
+// Gasthaus: Karte kaufen (Buff + Heilung), Spiegeltisch, Zimmer = Nacht.
+function gasthausOeffnen(wirtName: string): void {
+  const ort = GASTHAEUSER.find((g) => g.wirt === wirtName)
+    ?? GASTHAEUSER.find((g) => Math.hypot(g.x - player.pos.x, g.z - player.pos.z) < 40)
+    ?? GASTHAEUSER[0];
+  const aktiv = gasthausBuffs.buffs.map((b) =>
+    `${b.label} (noch ${Math.ceil(b.restMin)} Min.)`).join(', ');
+  stimmeSprechen(ort.wirt, 'Willkommen! Setz dich, iss was Warmes. Die Karte hängt gleich hier.', 3);
+  wahlPanelZeigen(`🍺 ${ort.name} – ${ort.wirt}`,
+    `Du hast ${player.gold} Gold · Leben ${Math.ceil(player.hp)}/${effektivesMaxHp()}`
+    + (aktiv ? `\nWirkt gerade: ${aktiv}` : '')
+    + '\nEssen, Trinken und Zimmer geben Heilung + einen Buff für eine Weile.',
+    [
+      ...GASTHAUS_KARTE.map((a) => ({
+        label: `${a.art === 'zimmer' ? '🛏' : a.art === 'essen' ? '🍲' : '🍺'} ${a.name} · ${a.preis} Gold`,
+        detail: a.beschreibung,
+        aktion: () => {
+          const r = gasthausBuffs.kaufen(a.id, player.gold);
+          if (!r.ok || !r.angebot) { hud.toast(`⚠ ${r.grund}`); sound.fehler(); return; }
+          player.gold = r.goldDanach ?? player.gold;
+          player.hp = r.heilung === 'voll' ? effektivesMaxHp()
+            : Math.min(effektivesMaxHp(), player.hp + (r.heilung ?? 0));
+          spielerAktion.trigger('trinken', AKTIONS_DAUER.trinken, 3);
+          effekte.heilGlitzer(player.pos.clone().add(new THREE.Vector3(0, 0.6, 0)));
+          sound.heilung();
+          hud.toast(`🍺 ${r.angebot.name}: Buff „${r.angebot.buffLabel}“ für ${r.angebot.dauerMin} Min.`
+            + (r.ersetzt ? ` (ersetzt „${r.ersetzt}“)` : ''));
+          stimmeSprechen(ort.wirt, r.angebot.art === 'zimmer'
+            ? 'Schlaf gut. Morgen früh bist du wieder fit.' : 'Guten Appetit! Lass es dir schmecken.', 3);
+          if (r.angebot.art === 'zimmer') {
+            if (wetter.stunde > 7) spielTag++;
+            wetter.setTime(7);
+            hud.toast(`🌅 Du wachst ausgeruht auf – Tag ${spielTag}, 7 Uhr.`);
+          }
+          updateStatsHud(); standV160Speichern();
+          gasthausOeffnen(wirtName);
+        },
+      })),
+      {
+        label: '🪞 Spiegeltisch – Aussehen ändern',
+        detail: 'Frisur, Bart, Kleidung und Farben, Kamera von vorne',
+        aktion: () => { wahlPanelSchliessen(); spiegelOeffnen(); },
+      },
+    ]);
+  log.info(`Gasthaus geöffnet: ${ort.name} (${ort.wirt})`);
 }
-hud.setWetterState(wetter.automatik, wetter.wetter);
-  hud.toast(`🌦 Wetter wechselt: ${WETTER_LABEL[art]}`);
+
+// Gildenhaus: beitreten / gründen / verlassen, Rang + Buff.
+const GILDENHAUS_ORTE = [
+  { name: 'Gildenhaus Grauwacht', x: 38, z: -28 },
+  { name: 'Gildenhaus Salzbucht (Salzkronen)', x: -16, z: -534 },
+  { name: 'Gildenhaus Goldmarkt (Händlergilde)', x: 542, z: -86 },
+  { name: 'Gildenhaus Fichtenhain (Eichenwächter)', x: -444, z: 571 },
+];
+function gildeOeffnen(): void {
+  gildenStand.rangPruefen(spielerName, spielTag);
+  const g = gildenStand.gilde;
+  const f = gildenStand.faktoren();
+  const status = g
+    ? `Du bist ${RANG_LABELS[gildenStand.meinRang ?? 'mitglied']} bei „${g.name}“ (Stufe ${g.stufe}).\n`
+      + `Motto: ${g.motto}\nGilden-Buff: +${Math.round((f.xpFaktor - 1) * 100)} % XP, `
+      + `+${Math.round((f.goldFaktor - 1) * 100)} % Gold, +${f.maxHpBonus} max. Leben.\n`
+      + `Mitglieder: ${g.mitglieder.map((m) => `${m.name} (${RANG_LABELS[m.rang]})`).join(', ')}`
+    : `Du bist in keiner Gilde. Beitreten geht ab Stufe 2–5 je nach Gilde, `
+      + `selber gründen kostet ${GILDEN_GRUENDUNG.gold} Gold ab Stufe ${GILDEN_GRUENDUNG.minLevel}. `
+      + `Eine Gilde gibt dauerhaft mehr XP, Gold und Leben.`;
+  const optionen: WahlOption[] = [];
+  if (!g) {
+    for (const b of BEISPIELGILDEN) {
+      optionen.push({
+        label: `🛡 „${b.name}“ beitreten (ab Stufe ${b.minLevel})`,
+        detail: `${b.motto} · ${b.heimat}`,
+        aktion: () => {
+          const r = gildenStand.beitreten(b.id, spielerName, player.level, spielTag);
+          if (!r.ok) { hud.toast(`⚠ ${r.grund}`); sound.fehler(); return; }
+          hud.toast(`🛡 Willkommen bei „${b.name}“! Du bist Anwärter – morgen Mitglied.`);
+          sound.quest(); updateStatsHud(); standV160Speichern(); gildeOeffnen();
+        },
+      });
+    }
+    optionen.push({
+      label: `👑 Eigene Gilde gründen (${GILDEN_GRUENDUNG.gold} Gold, ab Stufe ${GILDEN_GRUENDUNG.minLevel})`,
+      detail: 'Name eingeben, du wirst Gildenmeister',
+      aktion: () => {
+        const name = window.prompt('Wie soll deine Gilde heißen?', '');
+        if (!name) return;
+        const motto = window.prompt('Euer Motto (optional):', 'Gemeinsam stärker.') ?? '';
+        const r = gildenStand.gruenden(name, motto, 0xc9a227, spielerName, player.level, player.gold, spielTag);
+        if (!r.ok || !r.gilde) { hud.toast(`⚠ ${r.grund}`); sound.fehler(); return; }
+        player.gold = r.goldDanach ?? player.gold;
+        hud.toast(`👑 Gilde „${r.gilde.name}“ gegründet – du bist Gildenmeister!`);
+        sound.levelUp(); updateStatsHud(); standV160Speichern(); gildeOeffnen();
+      },
+    });
+  } else {
+    optionen.push({
+      label: `🚪 „${g.name}“ verlassen`,
+      detail: 'Gilden-Buff endet sofort',
+      aktion: () => {
+        gildenStand.verlassen(spielerName);
+        hud.toast('🚪 Du hast die Gilde verlassen.');
+        updateStatsHud(); standV160Speichern(); gildeOeffnen();
+      },
+    });
+  }
+  wahlPanelZeigen('🛡 Gildenhaus', status, optionen);
+  log.info(`Gildenhaus geöffnet (Gilde: ${gildenStand.anzeige() ?? 'keine'})`);
+}
+
+// Charakter-Panel-Modi: Erstellung / Spiegel (Kamera vorne) / Übersicht.
+function charakterInfo(schmied: boolean, modus: 'erstellung' | 'spiegel' | 'charakter') {
+  const schmiede = naechsterDienst(player.pos.x, player.pos.z, 'schmiede');
+  return {
+    gold: player.gold, beimSchmied: schmied, modus, name: spielerName,
+    waffeName: inventar.ausgeruesteteDef('waffe')?.name ?? 'Fäuste',
+    material: (id: string) => inventar.anzahlVon(id),
+    schmiedeWeg: schmiede ? wegText(player.pos.x, player.pos.z, schmiede.ort) : undefined,
+  };
+}
+function spiegelOeffnen(): void {
+  beimSchmiedPanel = false;
+  charakterPanel.showSpiegel(anpassung, charakterInfo(false, 'spiegel'));
+  mausFreigeben();
+  hud.tutorialEreignis('sprechen');
+  log.info('Spiegeltisch geöffnet (Kamera vorne)');
+}
+function erstellungOeffnen(): void {
+  beimSchmiedPanel = false;
+  charakterPanel.showErstellung(anpassung, charakterInfo(false, 'erstellung'));
+  mausFreigeben();
+  log.info('Charakter-Erstellung geöffnet (neuer Spielstart)');
+}
+charakterPanel.setHooks({
+  onKamera: (stellung) => { kameraVorSpieler = stellung === 'vorne'; },
+  onFertig: (a, name) => {
+    anpassung = a;
+    if (name.trim()) spielerName = name.trim().slice(0, 24);
+    erstellungFertig = true;
+    spielerFigurNeu(); standV160Speichern();
+    hud.toast(`🧍 Willkommen in Auralis, ${spielerName}! F2 = Hilfe, F3 = Stimmen an/aus.`);
+    log.info(`Charakter erstellt: ${spielerName}`);
+    hud.startTutorial();
+    kapitelCutscenePruefen(true);
+  },
+  onWegZeigen: (dienstId) => {
+    charakterPanel.hide();
+    hud.dienstWegZeigenNachId(dienstId);
+  },
+  onSchliessen: (modus) => {
+    kameraVorSpieler = false;
+    if (modus === 'erstellung' && !erstellungFertig) {
+      // Erstellung nicht überspringbar: Panel bleibt, bis „Los geht's“.
+      window.setTimeout(() => { if (started && !erstellungFertig) erstellungOeffnen(); }, 60);
+    }
+  },
+});
+
+/** Kapitel-Intro einmalig, wenn der Leitfaden ein neues Kapitel erreicht. */
+function kapitelCutscenePruefen(force = false): void {
+  if (!started || cutsceneSpieler.laeuft() || benchmarkLaeuft) return;
+  const kapitel = quests.leitfaden().kapitel;
+  if (kapitel < 1 || kapitelGesehen.has(kapitel)) return;
+  if (!force && !erstellungFertig) return;
+  const def = kapitelCutscene(kapitel, { x: player.pos.x, y: player.pos.y, z: player.pos.z });
+  if (!def) return;
+  kapitelGesehen.add(kapitel);
+  standV160Speichern();
+  cutsceneSpieler.starten(def);
+}
+wetter.onWetterWechsel = (art) => {
+    hud.toast(`🌦 Wetter wechselt: ${WETTER_LABEL[art]}`);
   log.info(`Auto-Wetterwechsel: ${art}`);
 };
 
@@ -618,46 +949,7 @@ const WETTER_LABEL: Record<WetterArt, string> = {
 
 function zeitPresetSetzen(preset: ZeitPreset): void {
   wetter.setPreset(preset);
-  const charakterPanel = new CharakterPanel(
-  (a) => { anpassung = a; spielerFigurNeu(); charakterSpeichernBald(); },
-  () => waffeVerbessern(),
-  (v) => waffeVerzaubern(v),
-);
-document.getElementById('ui')!.appendChild(charakterPanel.element);
-let beimSchmiedPanel = false;
-function charakterPanelZeigen(schmied = false): void {
-  beimSchmiedPanel = schmied;
-  charakterPanel.show(anpassung, {
-    gold: player.gold, beimSchmied: schmied,
-    waffeName: inventar.ausgeruesteteDef('waffe')?.name ?? 'Fäuste',
-    material: (id) => inventar.anzahlVon(id),
-  });
-  mausFreigeben();
-}
-function waffeVerbessern(): void {
-  const k = upgradeKosten(anpassung.waffe.stufe);
-  if (!k || !beimSchmiedPanel) return;
-  if (player.gold < k.gold || inventar.anzahlVon(k.material) < k.anzahl) {
-    hud.toast(`⚒ Nicht genug: ${k.gold} Gold + ${k.anzahl}× ${itemDef(k.material)?.name ?? k.material} nötig.`); return;
-  }
-  player.gold -= k.gold; inventar.entfernen(k.material, k.anzahl);
-  anpassung.waffe.stufe++; spielerFigurNeu(); sound.quest(); updateStatsHud(); charakterSpeichernBald();
-  hud.toast(`⚒ Waffe verbessert auf +${anpassung.waffe.stufe} (+9% Schaden)`);
-  charakterPanelZeigen(true);
-}
-function waffeVerzaubern(v: Verzauberung): void {
-  const def = VERZAUBERUNGEN[v];
-  if (!beimSchmiedPanel || v === 'keine') return;
-  if (player.gold < def.kosten || inventar.anzahlVon(def.material) < def.anzahl) {
-    hud.toast(`✨ Nicht genug: ${def.kosten} Gold + ${def.anzahl}× ${itemDef(def.material)?.name ?? def.material} nötig.`); return;
-  }
-  player.gold -= def.kosten; inventar.entfernen(def.material, def.anzahl);
-  anpassung.waffe.verzauberung = v; spielerFigurNeu(); sound.quest(); updateStatsHud(); charakterSpeichernBald();
-  hud.toast(`✨ Waffe verzaubert: ${def.label}`);
-  charakterPanelZeigen(true);
-}
-hud.setWetterState(wetter.automatik, wetter.wetter);
-  hud.toast(preset === 'auto'
+    hud.toast(preset === 'auto'
     ? `🕐 Tageszeit läuft wieder automatisch (${wetter.uhrzeit()} Uhr)`
     : `🕐 Tageszeit: ${wetter.uhrzeit()} Uhr${istDungeon(map?.id) ? ' (draußen – im Keller bleibt es dunkel)' : ''}`);
   log.info(`Tageszeit-Preset: ${preset} (${wetter.uhrzeit()} Uhr, Automatik ${wetter.automatik ? 'an' : 'aus'})`);
@@ -665,46 +957,7 @@ hud.setWetterState(wetter.automatik, wetter.wetter);
 
 function wetterSetzen(art: WetterArt): void {
   wetter.setWeather(art);
-  const charakterPanel = new CharakterPanel(
-  (a) => { anpassung = a; spielerFigurNeu(); charakterSpeichernBald(); },
-  () => waffeVerbessern(),
-  (v) => waffeVerzaubern(v),
-);
-document.getElementById('ui')!.appendChild(charakterPanel.element);
-let beimSchmiedPanel = false;
-function charakterPanelZeigen(schmied = false): void {
-  beimSchmiedPanel = schmied;
-  charakterPanel.show(anpassung, {
-    gold: player.gold, beimSchmied: schmied,
-    waffeName: inventar.ausgeruesteteDef('waffe')?.name ?? 'Fäuste',
-    material: (id) => inventar.anzahlVon(id),
-  });
-  mausFreigeben();
-}
-function waffeVerbessern(): void {
-  const k = upgradeKosten(anpassung.waffe.stufe);
-  if (!k || !beimSchmiedPanel) return;
-  if (player.gold < k.gold || inventar.anzahlVon(k.material) < k.anzahl) {
-    hud.toast(`⚒ Nicht genug: ${k.gold} Gold + ${k.anzahl}× ${itemDef(k.material)?.name ?? k.material} nötig.`); return;
-  }
-  player.gold -= k.gold; inventar.entfernen(k.material, k.anzahl);
-  anpassung.waffe.stufe++; spielerFigurNeu(); sound.quest(); updateStatsHud(); charakterSpeichernBald();
-  hud.toast(`⚒ Waffe verbessert auf +${anpassung.waffe.stufe} (+9% Schaden)`);
-  charakterPanelZeigen(true);
-}
-function waffeVerzaubern(v: Verzauberung): void {
-  const def = VERZAUBERUNGEN[v];
-  if (!beimSchmiedPanel || v === 'keine') return;
-  if (player.gold < def.kosten || inventar.anzahlVon(def.material) < def.anzahl) {
-    hud.toast(`✨ Nicht genug: ${def.kosten} Gold + ${def.anzahl}× ${itemDef(def.material)?.name ?? def.material} nötig.`); return;
-  }
-  player.gold -= def.kosten; inventar.entfernen(def.material, def.anzahl);
-  anpassung.waffe.verzauberung = v; spielerFigurNeu(); sound.quest(); updateStatsHud(); charakterSpeichernBald();
-  hud.toast(`✨ Waffe verzaubert: ${def.label}`);
-  charakterPanelZeigen(true);
-}
-hud.setWetterState(wetter.automatik, wetter.wetter);
-  hud.toast(`Wetter: ${WETTER_LABEL[art]}${istDungeon(map?.id) ? ' (draußen – im Keller bleibt es dunkel)' : ''}`);
+    hud.toast(`Wetter: ${WETTER_LABEL[art]}${istDungeon(map?.id) ? ' (draußen – im Keller bleibt es dunkel)' : ''}`);
   log.info(`Wetter: ${art}`);
 }
 
@@ -819,7 +1072,7 @@ function charakterSnapshot(): CharakterStand {
     quest: quests.serialize(),
     items: inventar.serialisieren(),
     lager: lager.serialisieren(),
-    basis: bauen.serialisieren(), anpassung,
+    basis: bauen.serialisieren(), anpassung, v160: standV160Snapshot(),
   };
 }
 
@@ -841,6 +1094,7 @@ async function charakterAnwenden(standRoh: CharakterStand): Promise<void> {
   player.gold = stand.gold;
   inventar = Inventar.deserialisieren(stand.items);
   if (stand.anpassung) anpassung = anpassungLesen(stand.anpassung);
+  if (stand.v160) { standV160Anwenden(stand.v160); standV160Speichern(); }
   spielerFigurNeu();
   for (const w of quests.laden(stand.quest)) log.warn(`Quest-Stand: ${w}`);
   quests.setLevel(player.level);
@@ -962,6 +1216,285 @@ const HAENDLER_ROUTE: [number, number][] = [
 ];
 const HAENDLER_HALTE = new Set([0, 6, 13]);
 
+// Hindernis-Kreise für patrolZiel/heimatKorrigieren (npc-ziele.ts):
+// Kreise direkt, Boxen als umschreibender Kreis.
+function hindernisKreise(): HindernisKreis[] {
+  if (!collision) return [];
+  return [
+    ...collision.colliders.map((c) => ({ x: c.x, z: c.z, r: c.r })),
+    ...collision.boxes.map((b) => ({ x: b.x, z: b.z, r: Math.hypot(b.hw, b.hd) })),
+  ];
+}
+let hindernisseCache: HindernisKreis[] = [];
+
+// KI (Strand C, engine/ki.ts): nur Wesen in Spielernähe registriert
+// (Separation bleibt billig), Entscheidungen je Logik-Schritt.
+const ki = new KiSystem({
+  frei: (x, z) => {
+    if (!collision) return true;
+    const probe = new THREE.Vector3(x, player.pos.y, z);
+    const vorher = probe.clone();
+    collision.resolve(probe, 0.4);
+    return probe.distanceTo(vorher) < 0.12;
+  },
+});
+const kiRegistriert = new Set<string>();
+let kiSyncT = 0;
+const kiEntscheidungen = new Map<string, ReturnType<KiSystem['update']>[number]>();
+function kiIdVon(n: RuntimeNpc): string {
+  if (!n.kiId) n.kiId = `${n.def.name}@${Math.round(n.home.x)},${Math.round(n.home.z)}#${npcs.indexOf(n)}`;
+  return n.kiId;
+}
+function kiSync(dt: number): void {
+  kiSyncT -= dt;
+  if (kiSyncT > 0) return;
+  kiSyncT = 0.5;
+  for (const n of npcs) {
+    const id = kiIdVon(n);
+    const nah = n.alive && !n.cart && (n.def.patrol ?? 0) > 0
+      && n.pos.distanceTo(player.pos) < 110;
+    if (nah && !kiRegistriert.has(id)) {
+      kiRegistriert.add(id);
+      ki.registriere({
+        id, name: n.def.name,
+        art: n.def.kind === 'gegner' ? 'gegner' : n.def.kind === 'tier' ? 'tier' : 'npc',
+        home: { x: n.home.x, z: n.home.z },
+        radius: Math.max(6, n.def.patrol ?? 10),
+        tempo: n.def.kind === 'tier' ? 1.1 : 1.7,
+        fluchtTempo: n.def.kind === 'gegner'
+          ? (n.def.name.toLowerCase().includes('wolf') ? 4.4 : 3.6) : undefined,
+        gruppe: n.def.kind === 'gegner'
+          ? `rudel-${Math.round(n.home.x / 60)},${Math.round(n.home.z / 60)}` : undefined,
+      }, { x: n.pos.x, z: n.pos.z });
+    } else if (!nah && kiRegistriert.has(id)) {
+      kiRegistriert.delete(id);
+      ki.entferne(id);
+    }
+  }
+}
+function kiSchritt(dt: number): void {
+  kiSync(dt);
+  for (const n of npcs) {
+    if (kiRegistriert.has(kiIdVon(n))) {
+      ki.melde(kiIdVon(n), { x: n.pos.x, z: n.pos.z }, n.maxHp > 0 ? n.hp / n.maxHp : 1);
+    }
+  }
+  kiEntscheidungen.clear();
+  if (kiRegistriert.size === 0) return;
+  for (const e of ki.update(dt, {
+    spieler: { x: player.pos.x, z: player.pos.z },
+    spielerLebt: started && player.hp > 0,
+    stunde: wetter.stunde,
+  })) {
+    kiEntscheidungen.set(e.id, e);
+    for (const ev of e.ereignisse) {
+      const n = npcs.find((x) => kiIdVon(x) === e.id);
+      if (!n) continue;
+      if (ev.art === 'heim-teleport') {
+        n.pos.copy(n.home); n.target.copy(n.home);
+        log.warn(`KI: ${ev.text}`);
+      } else if (ev.art === 'gruss' && started) {
+        n.sprechenT = 2;
+        hud.toast(`👋 ${ev.text}`);
+        stimmeSprechen(n.def.name, 'Guten Tag! Schönes Wetter heute, nicht wahr?',
+          n.pos.distanceTo(player.pos));
+      } else if (ev.art === 'rudel-ruf' || ev.art === 'alarm') {
+        log.info(`KI: ${ev.text}`);
+      }
+    }
+  }
+}
+
+// Welt-Ereignisse (Strand A): Requisiten + Zusatz-NPCs spawnen/entfernen.
+const ereignisGruppen = new Map<string, THREE.Group>();
+function ereignisSpawnen(def: EreignisDef, startTag: number): void {
+  const key = `${def.id}@${startTag}`;
+  if (ereignisGruppen.has(key) || !terrain || map?.id !== WELT_ID) return;
+  const gruppe = new THREE.Group();
+  for (const r of def.requisiten) {
+    if (!CATALOG[r.typ]) { log.warn(`Ereignis ${def.id}: Requisit-Typ unbekannt: ${r.typ}`); continue; }
+    const x = def.x + r.dx, z = def.z + r.dz;
+    const teil = new THREE.Group();
+    for (const part of buildGeometry(r.typ)) {
+      let mat: THREE.Material;
+      try { mat = loader.material(part.materialKey); }
+      catch { mat = loader.material('plain'); }
+      const mesh = new THREE.Mesh(part.geometry.clone(), mat);
+      mesh.castShadow = true; mesh.receiveShadow = true;
+      teil.add(mesh);
+    }
+    teil.position.set(x, terrain.groundAt(x, z), z);
+    teil.rotation.y = r.ry ?? 0;
+    teil.scale.setScalar(r.s ?? 1);
+    gruppe.add(teil);
+    if (r.typ === 'lagerfeuer') {
+      lichtQuellen.push({ x, y: terrain.groundAt(x, z) + 1.4, z, farbe: 0xff8c3a, feuer: true });
+      nachtlichtPool.setQuellen(lichtQuellen);
+    }
+  }
+  scene.add(gruppe);
+  ereignisGruppen.set(key, gruppe);
+  for (const en of def.npcs) {
+    const npcDef = {
+      name: en.name, kind: en.kind, level: en.level,
+      x: def.x + en.dx, z: def.z + en.dz, ry: Math.random() * Math.PI * 2,
+      patrol: en.patrol,
+    } as MapNpc;
+    const rt = npcErstellen(npcDef, terrain, true);
+    rt.ereignisId = key;
+  }
+  log.info(`Ereignis aktiv: ${def.name} (${def.requisiten.length} Requisiten, ${def.npcs.length} NPCs)`);
+}
+function ereignisEntfernen(def: EreignisDef, startTag: number): void {
+  const key = `${def.id}@${startTag}`;
+  const gruppe = ereignisGruppen.get(key);
+  if (gruppe) { scene.remove(gruppe); disposeFigure(gruppe); ereignisGruppen.delete(key); }
+  for (let i = npcs.length - 1; i >= 0; i--) {
+    if (npcs[i].ereignisId === key) {
+      scene.remove(npcs[i].group); disposeFigure(npcs[i].group); npcs[i].hpBar.dispose();
+      ki.entferne(kiIdVon(npcs[i])); kiRegistriert.delete(kiIdVon(npcs[i]));
+      npcs.splice(i, 1);
+    }
+  }
+  log.info(`Ereignis vorbei: ${def.name} (Requisiten/NPCs entfernt)`);
+}
+let weltTickT = 0;
+let letzteStunde = -1;
+function weltTick(dt: number): void {
+  if (!map || benchmarkLaeuft) return;
+  // Spieltag zählt bei Mitternachts-Übergang der Spieluhr.
+  if (letzteStunde >= 0 && wetter.stunde < letzteStunde - 12) {
+    spielTag++;
+    const rang = gildenStand.rangPruefen(spielerName, spielTag);
+    hud.toast(`🌅 Tag ${spielTag} in Auralis${rang === 'mitglied' ? ' · Du bist jetzt Gilden-Mitglied!' : ''}`);
+    log.info(`Neuer Spieltag: ${spielTag}`);
+    standV160Speichern();
+  }
+  letzteStunde = wetter.stunde;
+  // Gasthaus-Buffs ticken in Spielminuten (Tageslänge aus Einstellungen).
+  if (started && !paused) {
+    const spielMinuten = dt * (24 * 60) / (Math.max(5, hud.einstellungen.tageslaenge) * 60);
+    for (const label of gasthausBuffs.tick(spielMinuten)) {
+      hud.toast(`🍺 Buff „${label}“ ist ausgelaufen.`);
+      updateStatsHud(); standV160Speichern();
+    }
+  }
+  weltTickT -= dt;
+  if (weltTickT > 0) return;
+  weltTickT = 1;
+  if (map.id !== WELT_ID) { ereignisNachtBoost = 0; return; }
+  for (const w of weltEreignisse.tick(spielTag, wetter.stunde)) {
+    if (started) hud.toast(w.def.meldung[w.phase]);
+    log.info(`Ereignis ${w.def.name}: Phase ${w.phase} (Tag ${w.startTag})`);
+    if (w.phase === 'aktiv' || w.phase === 'abklingend') ereignisSpawnen(w.def, w.startTag);
+    if (w.phase === 'vorbei') ereignisEntfernen(w.def, w.startTag);
+    if (w.phase === 'aktiv' && w.def.stimmung?.wetter && started
+      && (w.def.region === 'welt' || w.def.region === aktuelleRegion())) {
+      wetter.setWeather(w.def.stimmung.wetter);
+      hud.setWetterState(wetter.automatik, wetter.wetter);
+    }
+  }
+  ereignisNachtBoost = weltEreignisse.sichtbare()
+    .reduce((s, e) => s + (e.def.stimmung?.nachtBoost ?? 0), 0);
+}
+function npcErstellen(def: MapNpc, terr: Terrain, ambientFlag = false): RuntimeNpc {
+  const group = new THREE.Group();
+  let fig: Figure | null = null;
+  let creature: Creature | null = null;
+  if (def.kind === 'tier') {
+    creature = tierFigur(def.name);
+    group.add(creature.group);
+  } else if (def.kind === 'gegner' && /skelett|bandit|räuber|kultist|priester|grabwächter|sethos|morvain|malachar|roderik|lene/.test(def.name.toLowerCase())) {
+    // ACHTUNG (HF-5): Namen wie „Waldwolf/Strandräuber/Aschenkultist“
+    // enthalten das Stichwort KLEIN – includes('Wolf') war immer false,
+    // fast alle Gegner fielen auf makeRat() zurück (Ronnys „Mäuse“).
+    // Deshalb hier und unten nur noch Kleinschreibung prüfen.
+    const nm = def.name.toLowerCase();
+    fig = /sethos|morvain/.test(nm) ? makeSkeleton('boss')
+      : nm.includes('skelett') && nm.includes('priester') ? makeSkeleton('priester')
+      : nm.includes('skelett') || nm.includes('grabwächter') ? makeSkeleton()
+      : nm.includes('malachar') ? makeKultist('boss')
+      : nm.includes('aschenkultist') ? makeKultist('aschen')
+      : nm.includes('kultist') || nm.includes('priester') ? makeKultist()
+      : nm.includes('roderik') ? makeBandit(npcStyle(def), 'boss')
+      : nm.includes('hauptmann') ? makeBandit(npcStyle(def), 'hauptmann')
+      : nm.includes('lene') ? makeBandit(npcStyle(def), 'diebin')
+      : nm.includes('strand') ? makeBandit(npcStyle(def), 'strand')
+      : nm.includes('räuber') ? makeBandit(npcStyle(def), 'raeuber')
+      : makeBandit(npcStyle(def));
+    group.add(fig.group);
+  } else if (def.kind === 'gegner') {
+    const nm = def.name.toLowerCase();
+    creature = nm.includes('wolf') ? makeWolf(
+        nm.includes('frost') ? 'weiss'
+        : nm.includes('schatten') ? 'schwarz'
+        : nm.includes('eichen') ? 'braun' : 'grau')
+      : nm.includes('keiler') ? makeBoar('keiler')
+      : nm.includes('wildschwein') ? makeBoar()
+      : nm.includes('arachna') ? makeSpider('boss')
+      : nm.includes('grabspinne') ? makeSpider('grab')
+      : nm.includes('waldspinne') ? makeSpider('wald')
+      : nm.includes('sumpfspinne') ? makeSpider('sumpf')
+      : nm.includes('spinne') ? makeSpider()
+      : nm.includes('salzmutter') ? makeGeist('boss')
+      : nm.includes('salzgeist') ? makeGeist('salz')
+      : nm.includes('eisgeist') ? makeGeist('eis')
+      : nm.includes('geist') ? makeGeist('glut')
+      : nm.includes('pyroth') ? makeElementar('boss')
+      : nm.includes('ymir') ? makeElementar('frostriese')
+      : nm.includes('elementar') ? makeElementar()
+      : nm.includes('bestie') ? makeBestie()
+      : nm.includes('groll') ? makeRat('boss')
+      : nm.includes('kanal') ? makeRat('kanal')
+      : nm.includes('seuchen') ? makeRat('seuche')
+      : makeRat();
+    // Leitwolf = Rudelführer, deutlich größer als das Rudel (v1.1.3)
+    if (nm.includes('leitwolf')) creature.group.scale.setScalar(1.28);
+    group.add(creature.group);
+  } else {
+    fig = makeFigure(npcStyle(def));
+    group.add(fig.group);
+  }
+  const nameColor = def.kind === 'gegner' ? '#ff9a8a'
+    : def.kind === 'questgeber' ? '#ffd75e' : def.kind === 'tier' ? '#d8d3c8' : '#ffffff';
+  const mark = quests.npcMarkierung(def.name);
+  const label = mark === 'verfuegbar' ? `❗ ${def.name}` : mark === 'abgabe' ? `❓ ${def.name}` : def.name;
+  const sprite = makeNameSprite(label, nameColor);
+  const bbox = new THREE.Box3().setFromObject(group);
+  sprite.position.y = Math.max(1.25, (isFinite(bbox.max.y) ? bbox.max.y : 2) + 0.45);
+  group.add(sprite);
+  const hpBar = new HpBar();
+  hpBar.sprite.position.y = sprite.position.y - 0.42;
+  group.add(hpBar.sprite);
+
+  if (ambientFlag && hindernisseCache.length) {
+    const frei = heimatKorrigieren({ x: def.x, z: def.z }, hindernisseCache);
+    def.x = frei.x; def.z = frei.z;
+  }
+  const y = terr.groundAt(def.x, def.z); // Kai/Deck/Steg zählen als Boden
+  const pos = new THREE.Vector3(def.x, y, def.z);
+  group.traverse((o) => { o.castShadow = false; });
+  group.position.copy(pos);
+  group.rotation.y = def.ry;
+  scene.add(group);
+  const bossFaktor = /Boss|Hauptmann|Leitwolf|Malachar|Morvain|Salzmutter|Pyroth|Ymir|Arachna|Sethos|Groll|Roderik|Lene/.test(def.name) ? 6 : 1;
+  const maxHp = def.kind !== 'gegner' ? 999
+    : Math.round((34 + (def.level ?? 1) * 14) * bossFaktor);
+  const rt: RuntimeNpc = {
+    def, group, fig, creature, pos, home: pos.clone(), target: pos.clone(),
+    yaw: def.ry, hp: maxHp, maxHp, alive: true, respawnT: 0,
+    waitT: Math.random() * 3, attackCd: 0, speedNow: 0, hpBar,
+  };
+  npcs.push(rt);
+  if (def.name.includes('Fahrender Händler')) {
+    rt.cart = makeCart();
+    rt.horse = makeHorse(0x6b4a2f, false);
+    rt.routeIdx = 0; rt.routeDir = 1; rt.routeWait = 0;
+    scene.add(rt.cart.group); scene.add(rt.horse.group);
+    log.info('Fahrender Händler Korbin fährt seine Route Stadt ↔ Wald ↔ Hafen');
+  }
+  return rt;
+}
 function spawnNpcs(m: GameMap, terr: Terrain): void {
   // v1.1.0 Leben Max: Ambient-Bürger/Arbeiter/Tiere in Städten & Dörfern
   // (nur Anzeige/Alltag, keine Quest-/Map-Daten – Editor-Map bleibt rein).
@@ -1031,99 +1564,9 @@ function spawnNpcs(m: GameMap, terr: Terrain): void {
       ambient.push({ name, kind: 'tier', x, z, ry: x, patrol: 7 } as MapNpc);
     }
   }
-  for (const def of [...m.npcs, ...ambient]) {
-    const group = new THREE.Group();
-    let fig: Figure | null = null;
-    let creature: Creature | null = null;
-    if (def.kind === 'tier') {
-      creature = tierFigur(def.name);
-      group.add(creature.group);
-    } else if (def.kind === 'gegner' && /skelett|bandit|räuber|kultist|priester|grabwächter|sethos|morvain|malachar|roderik|lene/.test(def.name.toLowerCase())) {
-      // ACHTUNG (HF-5): Namen wie „Waldwolf/Strandräuber/Aschenkultist“
-      // enthalten das Stichwort KLEIN – includes('Wolf') war immer false,
-      // fast alle Gegner fielen auf makeRat() zurück (Ronnys „Mäuse“).
-      // Deshalb hier und unten nur noch Kleinschreibung prüfen.
-      const nm = def.name.toLowerCase();
-      fig = /sethos|morvain/.test(nm) ? makeSkeleton('boss')
-        : nm.includes('skelett') && nm.includes('priester') ? makeSkeleton('priester')
-        : nm.includes('skelett') || nm.includes('grabwächter') ? makeSkeleton()
-        : nm.includes('malachar') ? makeKultist('boss')
-        : nm.includes('aschenkultist') ? makeKultist('aschen')
-        : nm.includes('kultist') || nm.includes('priester') ? makeKultist()
-        : nm.includes('roderik') ? makeBandit(npcStyle(def), 'boss')
-        : nm.includes('hauptmann') ? makeBandit(npcStyle(def), 'hauptmann')
-        : nm.includes('lene') ? makeBandit(npcStyle(def), 'diebin')
-        : nm.includes('strand') ? makeBandit(npcStyle(def), 'strand')
-        : nm.includes('räuber') ? makeBandit(npcStyle(def), 'raeuber')
-        : makeBandit(npcStyle(def));
-      group.add(fig.group);
-    } else if (def.kind === 'gegner') {
-      const nm = def.name.toLowerCase();
-      creature = nm.includes('wolf') ? makeWolf(
-          nm.includes('frost') ? 'weiss'
-          : nm.includes('schatten') ? 'schwarz'
-          : nm.includes('eichen') ? 'braun' : 'grau')
-        : nm.includes('keiler') ? makeBoar('keiler')
-        : nm.includes('wildschwein') ? makeBoar()
-        : nm.includes('arachna') ? makeSpider('boss')
-        : nm.includes('grabspinne') ? makeSpider('grab')
-        : nm.includes('waldspinne') ? makeSpider('wald')
-        : nm.includes('sumpfspinne') ? makeSpider('sumpf')
-        : nm.includes('spinne') ? makeSpider()
-        : nm.includes('salzmutter') ? makeGeist('boss')
-        : nm.includes('salzgeist') ? makeGeist('salz')
-        : nm.includes('eisgeist') ? makeGeist('eis')
-        : nm.includes('geist') ? makeGeist('glut')
-        : nm.includes('pyroth') ? makeElementar('boss')
-        : nm.includes('ymir') ? makeElementar('frostriese')
-        : nm.includes('elementar') ? makeElementar()
-        : nm.includes('bestie') ? makeBestie()
-        : nm.includes('groll') ? makeRat('boss')
-        : nm.includes('kanal') ? makeRat('kanal')
-        : nm.includes('seuchen') ? makeRat('seuche')
-        : makeRat();
-      // Leitwolf = Rudelführer, deutlich größer als das Rudel (v1.1.3)
-      if (nm.includes('leitwolf')) creature.group.scale.setScalar(1.28);
-      group.add(creature.group);
-    } else {
-      fig = makeFigure(npcStyle(def));
-      group.add(fig.group);
-    }
-    const nameColor = def.kind === 'gegner' ? '#ff9a8a'
-      : def.kind === 'questgeber' ? '#ffd75e' : def.kind === 'tier' ? '#d8d3c8' : '#ffffff';
-    const mark = quests.npcMarkierung(def.name);
-    const label = mark === 'verfuegbar' ? `❗ ${def.name}` : mark === 'abgabe' ? `❓ ${def.name}` : def.name;
-    const sprite = makeNameSprite(label, nameColor);
-    const bbox = new THREE.Box3().setFromObject(group);
-    sprite.position.y = Math.max(1.25, (isFinite(bbox.max.y) ? bbox.max.y : 2) + 0.45);
-    group.add(sprite);
-    const hpBar = new HpBar();
-    hpBar.sprite.position.y = sprite.position.y - 0.42;
-    group.add(hpBar.sprite);
-
-    const y = terr.groundAt(def.x, def.z); // Kai/Deck/Steg zählen als Boden
-    const pos = new THREE.Vector3(def.x, y, def.z);
-    group.traverse((o) => { o.castShadow = false; });
-    group.position.copy(pos);
-    group.rotation.y = def.ry;
-    scene.add(group);
-    const bossFaktor = /Boss|Hauptmann|Leitwolf|Malachar|Morvain|Salzmutter|Pyroth|Ymir|Arachna|Sethos|Groll|Roderik|Lene/.test(def.name) ? 6 : 1;
-    const maxHp = def.kind !== 'gegner' ? 999
-      : Math.round((34 + (def.level ?? 1) * 14) * bossFaktor);
-    npcs.push({
-      def, group, fig, creature, pos, home: pos.clone(), target: pos.clone(),
-      yaw: def.ry, hp: maxHp, maxHp, alive: true, respawnT: 0,
-      waitT: Math.random() * 3, attackCd: 0, speedNow: 0, hpBar,
-    });
-    if (def.name.includes('Fahrender Händler')) {
-      const rt = npcs[npcs.length - 1];
-      rt.cart = makeCart();
-      rt.horse = makeHorse(0x6b4a2f, false);
-      rt.routeIdx = 0; rt.routeDir = 1; rt.routeWait = 0;
-      scene.add(rt.cart.group); scene.add(rt.horse.group);
-      log.info('Fahrender Händler Korbin fährt seine Route Stadt ↔ Wald ↔ Hafen');
-    }
-  }
+  hindernisseCache = hindernisKreise();
+  for (const def of m.npcs) npcErstellen(def, terr, false);
+  for (const def of ambient) npcErstellen(def, terr, true);
 }
 
 function spawnPortals(m: GameMap, terr: Terrain): void {
@@ -1160,6 +1603,12 @@ function clearWorld(): void {
     if (n.horse) { scene.remove(n.horse.group); disposeFigure(n.horse.group); }
   }
   lichtQuellen = [];
+  nachtlichtPool.setQuellen([]);
+  for (const [key, gruppe] of ereignisGruppen) {
+    scene.remove(gruppe); disposeFigure(gruppe); void key;
+  }
+  ereignisGruppen.clear();
+  ki.leeren(); kiRegistriert.clear(); kiEntscheidungen.clear();
   npcs = [];
   for (const p of portalVisuals) { scene.remove(p.group); disposeFigure(p.group); }
   portalVisuals = [];
@@ -1190,7 +1639,7 @@ async function loadMap(id: string, arrivalPortalId?: string): Promise<void> {
     phasen.push(`${name} ${sek(performance.now() - tPhase)}`);
     tPhase = performance.now();
   };
-  hud.showLoading(`Map „${id}“ wird geladen …`, 0.05);
+  hud.weltAufbauFortschritt(`Map „${id}“ wird geladen …`, 0.05);
   clearWorld();
   const freed = loader.disposeAll();
   if (freed.textures > 0) {
@@ -1208,6 +1657,7 @@ async function loadMap(id: string, arrivalPortalId?: string): Promise<void> {
 
   const sets = [...new Set<string>([map.terrain.texture,
     ...textureSetsForTypes(map.objects.map((o) => o.type)),
+    ...textureSetsForTypes(EREIGNISSE.flatMap((e) => e.requisiten.map((r) => r.typ))),
     // Wege + Flora-Streuung + Baumkronen (moss) immer mitladen
     'cobble', 'dirt', 'sand', 'moss', 'stone', 'grass'])];
   // Texturen: alle Sets PARALLEL statt nacheinander (vorher lud loadSets
@@ -1218,7 +1668,7 @@ async function loadMap(id: string, arrivalPortalId?: string): Promise<void> {
   let texMs = 0, texFertig = 0;
   const texPromise = Promise.all(sets.map((set) => loader.loadSets([set]).then(() => {
     texFertig++;
-    hud.showLoading(`Texturen (${texFertig}/${sets.length} Sets)`,
+    hud.weltAufbauFortschritt(`Texturen (${texFertig}/${sets.length} Sets)`,
       0.1 + 0.55 * (texFertig / sets.length));
   }))).then(() => { texMs = performance.now() - tTex; });
   texPromise.catch(() => { /* Fehler kommt beim await unten hoch */ });
@@ -1246,7 +1696,7 @@ async function loadMap(id: string, arrivalPortalId?: string): Promise<void> {
   await texPromise;
   phasen.push(`Texturen ${sek(texMs)} (parallel, überlappt)`);
   tPhase = performance.now();
-  hud.showLoading('Welt wird gebaut …', 0.88);
+  hud.weltAufbauFortschritt('Welt wird gebaut …', 0.88);
   const terrMat = loader.terrainMaterial(map, terrain);
   terrMesh.traverse((o) => { if (o instanceof THREE.Mesh) o.material = terrMat; });
   platzhalter.dispose();
@@ -1287,16 +1737,22 @@ async function loadMap(id: string, arrivalPortalId?: string): Promise<void> {
   ]);
   lichtQuellen = [
     ...map.objects.filter((o) => ['lampe', 'laterne-strasse', 'fackelstaender'].includes(o.type))
-      .map((o) => ({ x: o.x, y: terrain!.heightAt(o.x, o.z) + 3.2, z: o.z, farbe: 0xffb84d })),
+      .map((o) => ({ x: o.x, y: terrain!.heightAt(o.x, o.z) + 3.2, z: o.z, farbe: 0xffb84d,
+        feuer: o.type === 'fackelstaender' })),
     ...map.objects.filter((o) => o.type === 'kai')
       .map((o) => ({ x: o.x + Math.cos(o.ry) * 2.6 * o.s, y: terrain!.heightAt(o.x, o.z) + 4.2 * o.s,
         z: o.z - Math.sin(o.ry) * 2.6 * o.s, farbe: 0xffc98a })),
     ...map.objects.filter((o) => o.type === 'lagerfeuer' || o.type === 'lager-zeltplatz')
-      .map((o) => ({ x: o.x, y: terrain!.heightAt(o.x, o.z) + 1.4, z: o.z, farbe: 0xff8c3a })),
+      .map((o) => ({ x: o.x, y: terrain!.heightAt(o.x, o.z) + 1.4, z: o.z, farbe: 0xff8c3a, feuer: true })),
     ...map.objects.filter((o) => o.type === 'teleporter')
       .map((o) => ({ x: o.x, y: terrain!.heightAt(o.x, o.z) + 2.4, z: o.z, farbe: 0x9a7bff })),
     ...map.portals.map((pt) => ({ x: pt.x, y: terrain!.heightAt(pt.x, pt.z) + 1.8, z: pt.z, farbe: 0x7a62a8 })),
   ];
+  nachtlichtPool.setQuellen(lichtQuellen);
+  // Sichtbare Ereignisse nach Map-Wechsel wieder aufbauen (Requisiten).
+  if (map.id === WELT_ID) {
+    for (const e of weltEreignisse.sichtbare()) ereignisSpawnen(e.def, e.startTag);
+  }
 
   // Umgebung je Map: Keller = dunkel mit Laternenlicht, Wetter aus.
   // Draußen steuert das WetterSystem Sonne/Himmel/Nebel (Tag/Nacht).
@@ -1355,8 +1811,7 @@ async function loadMap(id: string, arrivalPortalId?: string): Promise<void> {
     `${cs.cells}/${cs.zellenGesamt} Zellen${cs.ausstehend ? ` (${cs.ausstehend} streamen noch)` : ''}, ` +
     `${cs.mergedMeshes} gemergte Meshes, ${rs.textures} Texturen (${rs.vramEstimateMB} MB VRAM-Schätzung)`);
   log.info(`Ladezeit Map „${map.id}“: gesamt ${sek(performance.now() - tGesamt)} bis spielbereit · ${phasen.join(' · ')}`);
-  hud.showLoading('Fertig!', 1);
-  hud.hideLoading();
+  hud.weltAufbauFertig();
   updateQuestHud();
   updateStatsHud();
 }
@@ -1494,7 +1949,7 @@ async function travelThrough(portal: MapPortal): Promise<void> {
 
 // ---------- HUD-Helfer ----------
 function updateStatsHud(): void {
-  hud.setStats(player.hp, player.maxHp, player.xp, xpNext(), player.level, player.gold);
+  hud.setStats(player.hp, effektivesMaxHp(), player.xp, xpNext(), player.level, player.gold);
 }
 // ---------- Quest-Navi / Wegweiser (v1.1.3, Ronny: „ein Wegweiser bzw.
 // Navi wäre nicht schlecht für die Quests“) ----------
@@ -1638,13 +2093,14 @@ function updateQuestHud(): void {
   ], quests.entscheidungenListe());
 }
 
-function gainXp(amount: number): void {
+function gainXp(amountRoh: number): void {
+  const amount = Math.round(amountRoh * buffFaktoren().xpFaktor);
   player.xp += amount;
   while (player.xp >= xpNext()) {
     player.xp -= xpNext();
     player.level++;
     player.maxHp += 12;
-    player.hp = player.maxHp;
+    player.hp = effektivesMaxHp();
     player.gold += 25 + player.level * 5; itemErhalten('trank', 1, true);
     hud.toast(`⭐ Stufe ${player.level}! HP voll · +${25 + player.level * 5} Gold · +1 Heiltrank · neue Ausrüstung möglich (I)`);
     quests.setLevel(player.level);
@@ -1672,6 +2128,7 @@ function nearestNpc(maxDist: number): RuntimeNpc | null {
 function talkTo(n: RuntimeNpc): void {
   const name = n.def.name;
   n.sprechenT = 2.4;
+  hud.tutorialEreignis('sprechen');
   n.yaw = Math.atan2(player.pos.x - n.pos.x, player.pos.z - n.pos.z);
   if (n.def.kind === 'tier') {
     hud.toast(name.includes('Huhn') ? '🐔 Gack gack.'
@@ -1688,23 +2145,50 @@ function talkTo(n: RuntimeNpc): void {
   const qr = quests.onSprechen(name);
   for (const e of qr.ereignisse) questEreignis(e);
   if (qr.szene?.length) {
-    mausFreigeben(); updateQuestHud();
-    hud.showSzene(qr.szene, qr.entscheidung ?? null, (optionId) => {
+    // Quest-Szene als echte Cutscene (Kamera/Letterbox/Stimmen/Skip).
+    updateQuestHud();
+    cutsceneEntscheidungCb = (optionId) => {
       if (optionId && qr.questId) {
         for (const e of quests.entscheidungTreffen(qr.questId, optionId)) questEreignis(e);
       }
       updateQuestHud(); updateStatsHud(); charakterSpeichernBald();
-      mausFangen();
-    });
+      kapitelCutscenePruefen();
+    };
+    const def = cutsceneAusDialog(
+      `quest-${qr.questId ?? name}`, quests.def(qr.questId ?? '')?.titel ?? name,
+      qr.szene, { x: player.pos.x, y: player.pos.y, z: player.pos.z },
+      (sprecher) => {
+        const npc = npcs.find((x) => x.def.name === sprecher);
+        return npc ? { x: npc.pos.x, y: npc.pos.y, z: npc.pos.z } : null;
+      },
+      qr.entscheidung ?? undefined);
+    cutsceneSpieler.starten(def);
+    if (!qr.entscheidung) {
+      // Ohne Entscheidung endet die Szene selbst; danach HUD auffrischen.
+      const pruefe = window.setInterval(() => {
+        if (!cutsceneSpieler.laeuft()) {
+          window.clearInterval(pruefe);
+          updateQuestHud(); updateStatsHud(); charakterSpeichernBald();
+          kapitelCutscenePruefen();
+        }
+      }, 400);
+    }
     return;
   }
-  if (qr.dialog) { hud.showDialog(name, qr.dialog); mausFreigeben(); updateQuestHud(); return; }
+  if (qr.dialog) {
+    hud.showDialog(name, qr.dialog); mausFreigeben(); updateQuestHud();
+    stimmeSprechen(name, qr.dialog, n.pos.distanceTo(player.pos), true);
+    return;
+  }
   const erinnerung = npcErinnerung(name,
     (id) => quests.istAbgeschlossen(id),
     (id) => quests.entscheidungVon(id),
     (n) => quests.ansehenVon(n));
-  if (erinnerung && !name.includes('Händler') && !name.includes('Schmied')) {
-    hud.showDialog(name, erinnerung); mausFreigeben(); return;
+  if (erinnerung && !name.includes('Händler') && !name.includes('Schmied')
+    && !name.includes('Wirtin') && !name.includes('Gildemeisterin')) {
+    hud.showDialog(name, erinnerung); mausFreigeben();
+    stimmeSprechen(name, erinnerung, n.pos.distanceTo(player.pos), true);
+    return;
   }
   let text = '';
   if (name.includes('Fahrender Händler')) {
@@ -1732,11 +2216,17 @@ function talkTo(n: RuntimeNpc): void {
       text = 'Heiltränke kosten 15 Gold, Freund. Ihr habt nicht genug dabei – ' +
         'die Bürgermeisterin sucht übrigens Hilfe, das bringt Gold.';
     }
-  } else if (name.includes('Wirtin')) {
-    text = 'Mein Keller ist gleich hier neben der Taverne – aber Vorsicht, ' +
-      'da unten sind Ratten groß wie Katzen! Das Portal führt direkt hinunter.';
+  } else if (name.includes('Wirtin') || name.includes('Wirt ')) {
+    gasthausOeffnen(name);
+    return;
+  } else if (name.includes('Gildemeisterin')) {
+    stimmeSprechen(name, 'Die Gilde nimmt Mitglieder auf, die sich beweisen. Sieh dir das Gildenhaus an.', 3, true);
+    gildeOeffnen();
+    return;
   } else if (name.includes('Schmied')) {
     hud.toast('⚒ Bram: Waffe verbessern (+9% je Stufe) und verzaubern');
+    hud.tutorialEreignis('schmiede');
+    stimmeSprechen(name, 'Zeig her die Waffe. Ich mache sie schärfer, versprochen.', 3, true);
     charakterPanelZeigen(true);
     return;
   } else if (n.def.kind === 'wache') {
@@ -1746,12 +2236,23 @@ function talkTo(n: RuntimeNpc): void {
   }
   hud.showDialog(name, text);
   mausFreigeben();
+  stimmeSprechen(name, text, n.pos.distanceTo(player.pos), true);
   log.info(`Dialog: ${name}`);
 }
 
 function interact(): void {
+  if (cutsceneSpieler.laeuft()) { cutsceneSpieler.weiter(); return; }
+  if (eigenesPanelOffen) return;
   if (hud.szeneOpen) { hud.szeneWeiterKlick(); return; }
-  if (hud.dialogOpen) { hud.hideDialog(); return; }
+  if (hud.dialogOpen) { hud.hideDialog(); stimmen.stopp(); mausFangen(); return; }
+  // Spiegeltisch in Marlas Taverne + Gildenhäuser (E in der Nähe).
+  if (map?.id === WELT_ID && Math.hypot(player.pos.x - 16.5, player.pos.z - 30.5) < 4.2
+    && !nearestNpc(2.2)) { spiegelOeffnen(); return; }
+  if (map?.id === WELT_ID) {
+    const gh = GILDENHAUS_ORTE.find((g) =>
+      Math.hypot(player.pos.x - g.x, player.pos.z - g.z) < 7);
+    if (gh && !nearestNpc(3.4)) { gildeOeffnen(); return; }
+  }
   if (loot.aufsammelnNaechstes(player.pos)) return;
   const knoten = sammeln.naechsterKnoten(player.pos, 3.4);
   if (knoten) {
@@ -1762,6 +2263,8 @@ function interact(): void {
     player.yaw = Math.atan2(knoten.x - player.pos.x, knoten.z - player.pos.z);
     if (r.ok && r.ertrag) {
       itemErhalten(r.ertrag.id, r.ertrag.anzahl, true);
+      berufXpGeben(knoten.art === 'baum' ? 'holzfaellen'
+        : ['salz', 'lehmgrube', 'strohfeld'].includes(knoten.art) ? 'sammeln' : 'bergbau', 12);
       effekte.trefferFunken(new THREE.Vector3(knoten.x, knoten.y + 1, knoten.z), 0xc9a86a, 26);
       sound.hammer(); charakterSpeichernBald();
     } else sound.fehler();
@@ -1799,6 +2302,7 @@ function gegnerTreffen(n: RuntimeNpc, dmg: number, kritisch: boolean,
                        richtung?: THREE.Vector3): void {
   n.hp -= dmg;
   n.aggroT = 12;
+  ki.provoziere(kiIdVon(n)); // Rudel/Herde alarmieren (KI)
   if (!n.aktion) n.aktion = new AktionsSpieler();
   n.aktion.trigger('treffer', AKTIONS_DAUER.treffer, 4);
   trefferMarkeT = 0.22;
@@ -1853,7 +2357,7 @@ function projektilStarten(art: 'pfeil' | 'zauber', kraft: number): void {
   const tempo = art === 'pfeil' ? 17 + kraft * 30 : 24;
   projektile.push({
     gruppe, vel: dir.multiplyScalar(tempo),
-    schaden: st.schaden * waffenBonus(anpassung.waffe) * (art === 'pfeil' ? 0.45 + kraft * 0.95 : 1),
+    schaden: st.schaden * waffenBonus(anpassung.waffe) * buffFaktoren().schadenFaktor * (art === 'pfeil' ? 0.45 + kraft * 0.95 : 1),
     art, leben: 4, reichweite: Math.max(18, st.reichweite * 2.2), geflogen: 0,
   });
 }
@@ -1921,14 +2425,18 @@ function zielImFadenkreuz(): boolean {
 }
 
 function attack(): void {
-  if (player.swingCooldown > 0 || hud.dialogOpen) return;
+  if (player.swingCooldown > 0 || hud.dialogOpen || eigenesPanelOffen || cutsceneSpieler.laeuft()) return;
   const art = waffenArtJetzt();
   const st = inventar.stats(player.level);
-  if (art === 'bogen') {
-    // Ohne Spannen: schwacher Schnellschuss; gespannt schießt Loslassen.
+  if (art === 'bogen' || art === 'armbrust') {
+    // Bogen: ohne Spannen schwacher Schnellschuss, gespannt schießt
+    // Loslassen. Armbrust: kein Spannen, voller Bolzen, langsameres
+    // Nachladen über st.tempo (Fernkampf wie Bogen, Fadenkreuz/Zielen).
     player.swingCooldown = 1 / Math.max(0.2, st.tempo);
-    projektilStarten('pfeil', Math.max(0.25, bogenLadung));
-    sound.schuss(Math.max(0.25, bogenLadung));
+    const kraft = art === 'armbrust' ? 1 : Math.max(0.25, bogenLadung);
+    spielerAktion.trigger('bogen', 0.45, kraft);
+    projektilStarten('pfeil', kraft);
+    sound.schuss(kraft);
     bogenLadung = 0; bogenLaedt = false;
     return;
   }
@@ -1953,7 +2461,7 @@ function attack(): void {
     const dot = d > 0.01 ? (dx * fx + dz * fz) / d : 1;
     if (dot < 0.25 && d > 1.4) continue;
     const kritisch = Math.random() < 0.12;
-    const dmg = Math.round(st.schaden * waffenBonus(anpassung.waffe) * (0.85 + Math.random() * 0.3) * (kritisch ? 1.8 : 1));
+    const dmg = Math.round(st.schaden * waffenBonus(anpassung.waffe) * buffFaktoren().schadenFaktor * (0.85 + Math.random() * 0.3) * (kritisch ? 1.8 : 1));
     gegnerTreffen(n, dmg, kritisch, new THREE.Vector3(dx, 0, dz));
   }
 }
@@ -1990,7 +2498,7 @@ function hurtPlayer(dmgRoh: number, from: string): void {
   if (player.hp <= 0) {
     spielerAktion.trigger('tod', AKTIONS_DAUER.tod, 9);
     effekte.teleportGlitzer(player.pos.clone(), 0xff6a5e);
-    player.hp = player.maxHp;
+    player.hp = effektivesMaxHp();
     if (map) teleport(map.spawn.x, map.spawn.z);
     hud.toast('💀 Du wurdest besiegt und wachst am Spawn wieder auf.');
     log.warn('Spieler besiegt → Respawn am Spawn');
@@ -2000,10 +2508,10 @@ function hurtPlayer(dmgRoh: number, from: string): void {
 
 function usePotion(): void {
   if (inventar.anzahlVon('trank') <= 0) { hud.toast('🧪 Keine Heiltränke mehr! Händler verkaufen welche.'); return; }
-  if (player.hp >= player.maxHp) { hud.toast('HP ist schon voll.'); return; }
+  if (player.hp >= effektivesMaxHp()) { hud.toast('HP ist schon voll.'); return; }
   const def = inventar.benutzen('trank');
   const heilung = def?.heilung ?? 45;
-  player.hp = Math.min(player.maxHp, player.hp + heilung);
+  player.hp = Math.min(effektivesMaxHp(), player.hp + heilung);
   hud.toast(`🧪 Heiltrank benutzt (+${heilung} HP, noch ${inventar.anzahlVon('trank')})`);
   spielerAktion.trigger('trinken', AKTIONS_DAUER.trinken, 3);
   effekte.heilGlitzer(player.pos.clone().add(new THREE.Vector3(0, 0.6, 0)));
@@ -2023,7 +2531,8 @@ let mausGefangen = false;
 
 function mausFangen(): void {
   if (!started || paused || hud.dialogOpen || hud.inventoryOpen || hud.gebieteOpen || charakterPanel?.open
-    || hud.questlogOpen || hud.einstellungenOpen) return;
+    || hud.questlogOpen || hud.einstellungenOpen || hud.hilfeOpen || hud.berufeOpen
+    || eigenesPanelOffen || cutsceneSpieler.laeuft()) return;
   if (document.pointerLockElement === renderer.domElement) return;
   try {
     const p = renderer.domElement.requestPointerLock() as unknown as Promise<void> | undefined;
@@ -2062,6 +2571,20 @@ window.addEventListener('keydown', (ev) => {
     return; // keine Eingabe ins Spielgeschehen während der Messung
   }
   sound.unlock();
+  if (ev.code === 'F2') {
+    ev.preventDefault();
+    hud.toggleHilfe();
+    if (hud.hilfeOpen) mausFreigeben(); else if (started && !paused) mausFangen();
+    return;
+  }
+  if (ev.code === 'F3') { ev.preventDefault(); stimmenToggle(); return; }
+  if (cutsceneSpieler.laeuft()) {
+    // Offene Entscheidung wird nicht weggeskippt (Wahl bleibt Pflicht).
+    if (eigenesPanelOffen) return;
+    if (ev.code === 'Escape') { ev.preventDefault(); cutsceneSpieler.ueberspringen(); }
+    else if (ev.code === 'KeyE' || ev.code === 'Space') { ev.preventDefault(); cutsceneSpieler.weiter(); }
+    return;
+  }
   if (ev.code === 'F1') { ev.preventDefault(); hud.toggleAdmin(adminInfo()); return; }
   if (ev.code === 'F7') {
     ev.preventDefault();
@@ -2086,11 +2609,14 @@ window.addEventListener('keydown', (ev) => {
   }
   if (!started) return;
   if (ev.code === 'Escape') {
-    if (hud.gebieteOpen) {
+    if (eigenesPanelOffen) { wahlPanelSchliessen(); mausFangen(); }
+    else if (hud.hilfeOpen) { hud.hideHilfe(); mausFangen(); }
+    else if (hud.berufeOpen) { hud.hideBerufe(); mausFangen(); }
+    else if (hud.gebieteOpen) {
       hud.showGebiete(false);
       if (paused) hud.showEsc(true); else mausFangen();
     }
-    else if (hud.dialogOpen) { hud.hideDialog(); mausFangen(); }
+    else if (hud.dialogOpen) { hud.hideDialog(); stimmen.stopp(); mausFangen(); }
     else if (hud.questlogOpen) { hud.showQuestlog(false); if (paused) hud.showEsc(true); else mausFangen(); }
     else if (charakterPanel.open) { charakterPanel.hide(); mausFangen(); }
     else if (hud.inventoryOpen) { hud.hideInventar(); mausFangen(); }
@@ -2125,7 +2651,7 @@ window.addEventListener('keydown', (ev) => {
   }
   else if (ev.code === 'KeyB') {
     if (bauen.istModusAn()) { bauen.modusAus(); hud.toast('🏠 Bau-Modus aus'); }
-    else { bauen.modusAn(); hud.toast('🏠 Bau-Modus: Grundstück östlich von Grauwacht (86,86) · Tab Teil · R drehen · Klick bauen · X entfernen · Material: Inventar vor Hauslager'); }
+    else { bauen.modusAn(); hud.tutorialEreignis('bauen'); hud.toast('🏠 Bau-Modus: Grundstück östlich von Grauwacht (86,86) · Tab Teil · R drehen · Klick bauen · X entfernen · Material: Inventar vor Hauslager'); }
   }
   else if (ev.code === 'Tab' && bauen.istModusAn()) { ev.preventDefault(); const a = bauen.naechstesTeil(); hud.toast(`🧱 ${BAUTEILE[a].name}`); }
   else if (ev.code === 'KeyR' && bauen.istModusAn()) bauen.drehen(1);
@@ -2173,6 +2699,7 @@ window.addEventListener('pointermove', (ev) => {
   const yRichtung = mausYInvertiert ? -1 : 1;
   if (mausGefangen) {
     if (started && !paused) {
+      hud.tutorialEreignis('kamera');
       camYaw -= ev.movementX * 0.0026 * mausFaktorX;
       camPitch = THREE.MathUtils.clamp(
         camPitch + ev.movementY * 0.0022 * mausFaktorY * yRichtung, erstePerson ? -1.25 : -0.08, erstePerson ? 1.25 : 1.3);
@@ -2212,6 +2739,8 @@ window.addEventListener('pointerup', (ev) => {
         sound.hammer();
         effekte.trefferFunken(player.pos.clone().add(new THREE.Vector3(Math.sin(player.yaw) * 3, 1, Math.cos(player.yaw) * 3)), 0xc9a86a, 24);
         bauKollisionAktualisieren(); charakterSpeichernBald();
+        hud.tutorialEreignis('bauen');
+        berufXpGeben('bauen', 15);
       } else sound.fehler();
     } else attack();
   }
@@ -2234,7 +2763,11 @@ function adminInfo(): string {
     `Pos: ${player.pos.x.toFixed(1)}, ${player.pos.y.toFixed(1)}, ${player.pos.z.toFixed(1)}\n` +
     `Fliegen: ${player.fly ? 'AN' : 'aus'} · Quest: ${quests.leitfaden().titel}\n` +
     `Zeit: ${wetter.uhrzeit()} Uhr${wetter.automatik ? ' (Automatik)' : ''} · Wetter: ${wetter.wetter}${wetter.aktiv ? '' : ' (im Keller aus)'}\n` +
-    `Texturen: ${rs.textures} · Geometrien entsorgt: ${rs.geometriesDisposed}`;
+    `Texturen: ${rs.textures} · Geometrien entsorgt: ${rs.geometriesDisposed}\n` +
+    `Tag ${spielTag} · ${spielerName} · Gilde: ${gildenStand.anzeige() ?? 'keine'} · ` +
+    `Buffs: ${gasthausBuffs.buffs.map((b) => b.label).join(', ') || 'keine'} · ` +
+    `Ereignisse: ${weltEreignisse.sichtbare().map((e) => e.def.name).join(', ') || 'keine'} · ` +
+    `Stimmen: ${stimmen.aktiv ? 'an' : 'aus'} (F3)`;
 }
 
 function untergrundHier(): Untergrund {
@@ -2270,7 +2803,8 @@ function logicStep(dt: number): void {
   // rechts = vorwärts × oben (Kontrolle: Blick -Z → fwd=(0,0,-1), right=+X)
   const right = new THREE.Vector3(-fwd.z, 0, fwd.x);
   const wish = new THREE.Vector3();
-  if (started && !benchmarkLaeuft) {
+  if (started && !benchmarkLaeuft && !cutsceneSpieler.laeuft() && !eigenesPanelOffen
+    && !charakterPanel.open) {
     if (keys.has('KeyW') || keys.has('ArrowUp')) wish.add(fwd);
     if (keys.has('KeyS') || keys.has('ArrowDown')) wish.sub(fwd);
     if (keys.has('KeyD') || keys.has('ArrowRight')) wish.add(right);
@@ -2278,8 +2812,9 @@ function logicStep(dt: number): void {
   }
 
   const sprint = keys.has('ShiftLeft') || keys.has('ShiftRight');
-  const speed = player.fly ? 15 : schwimmt ? (sprint ? 4.4 : 3.1) : sprint ? 8.6 * sprintFaktor : 5.2 * laufFaktor;
+  const speed = (player.fly ? 15 : schwimmt ? (sprint ? 4.4 : 3.1) : sprint ? 8.6 * sprintFaktor : 5.2 * laufFaktor) * buffFaktoren().tempoFaktor;
   if (wish.lengthSq() > 0) {
+    hud.tutorialEreignis('laufen');
     wish.normalize();
     player.pos.addScaledVector(wish, speed * dt);
     const targetYaw = Math.atan2(wish.x, wish.z);
@@ -2381,7 +2916,8 @@ function logicStep(dt: number): void {
   animateFigure(playerFig, dt, player.grounded || player.fly || schwimmt ? player.speedNow : 0,
     player.swingT, spielerAnim);
 
-  // NPCs
+  // NPCs (KI-Entscheidungen einmal je Schritt, Strand C)
+  kiSchritt(dt);
   for (const n of npcs) {
     if (!n.alive) {
       n.respawnT -= dt;
@@ -2464,8 +3000,19 @@ function logicStep(dt: number): void {
         n.pos.x += Math.sin(n.yaw) * moveSpeed * dt;
         n.pos.z += Math.cos(n.yaw) * moveSpeed * dt;
       }
+    } else if (kiEntscheidungen.has(kiIdVon(n)) && (n.def.patrol ?? 0) > 0
+      && !/Hafenarbeiter|Träger|Salzarbeiter|Matrose/.test(n.def.name)
+      && !(n.def.kind === 'gegner' && distToPlayer < 17)) {
+      // KI (Strand C): Tagesablauf/Patrol/Herde/Stuck-Eskalation.
+      // Gegner in Aggro-Reichweite laufen weiter über den Zweig oben.
+      const e = kiEntscheidungen.get(kiIdVon(n))!;
+      n.kiAktion = e.aktion;
+      n.yaw = e.yaw;
+      if (e.tempo > 0.05) moveSpeed = npcBewegen(n, e.yaw, e.tempo, dt);
+      if (e.aktion === 'sprechen' || e.aktion === 'gruss') n.sprechenT = Math.max(n.sprechenT ?? 0, 0.4);
+      if (e.aktion === 'grasen' || e.aktion === 'sichern') n.waitT = Math.max(n.waitT, 1);
     } else if ((n.def.patrol ?? 0) > 0) {
-      // Patrouille um den Heimatpunkt
+      // Patrouille um den Heimatpunkt (Fallback ohne KI, z. B. Kai-Arbeiter)
       const dTarget = Math.hypot(n.target.x - n.pos.x, n.target.z - n.pos.z);
       if (dTarget < 0.6) {
         n.waitT -= dt;
@@ -2485,9 +3032,10 @@ function logicStep(dt: number): void {
             n.target.set(n.home.x + Math.sin(a) * Math.min(pr, 2.2), 0,
               n.home.z + Math.cos(a) * Math.min(pr, 5.5));
           } else {
-            const a = Math.random() * Math.PI * 2;
-            const r = Math.random() * pr;
-            n.target.set(n.home.x + Math.sin(a) * r, 0, n.home.z + Math.cos(a) * r);
+            // patrolZiel (npc-ziele.ts): Ziel nie in Hindernissen –
+            // Bürgerin Finn klebt nicht mehr am Marktbrunnen.
+            const ziel = patrolZiel({ x: n.home.x, z: n.home.z }, pr, hindernisseCache);
+            n.target.set(ziel.x, 0, ziel.z);
           }
           n.waitT = 1.5 + Math.random() * 3.5;
         }
@@ -2505,7 +3053,7 @@ function logicStep(dt: number): void {
     n.group.position.copy(n.pos);
     n.group.rotation.y = n.yaw;
     if (n.fig) {
-      const arbeitet = moveSpeed === 0 && (n.def.name.includes('Fischer')
+      const arbeitet = moveSpeed === 0 && (n.kiAktion === 'arbeiten' || n.def.name.includes('Fischer')
         || n.def.name.includes('Salzarbeiter') || n.def.name.includes('Schmied')
         || n.def.name.includes('Hafenarbeiter') || n.def.name.includes('Matrose')
         || n.def.name.includes('Arbeiter') || n.def.name.includes('Holzfäller')
@@ -2580,7 +3128,7 @@ function updateCamera(dt: number): void {
   // FOV: Zielen zoomt sanft (kein Blur, keine Auto-Qualität).
   const basisFov = hud.einstellungen.fov;
   const zielFov = zielen && started && !benchmarkLaeuft
-    ? basisFov * (waffenArtJetzt() === 'bogen' ? 0.72 : 0.85) : basisFov;
+    ? basisFov * (waffenArtJetzt() === 'bogen' || waffenArtJetzt() === 'armbrust' ? 0.72 : 0.85) : basisFov;
   if (Math.abs(camera.fov - zielFov) > 0.05) {
     camera.fov += (zielFov - camera.fov) * Math.min(1, dt * 10);
     camera.updateProjectionMatrix();
@@ -2588,6 +3136,23 @@ function updateCamera(dt: number): void {
   if (benchCam) {
     camera.position.copy(benchCam.pos);
     camera.lookAt(benchCam.look);
+    playerFig.group.visible = true;
+    if (viewWeapon) viewWeapon.visible = false;
+    return;
+  }
+  if (cutsceneSpieler.laeuft() && cutsceneSpieler.kamera) {
+    const k = cutsceneSpieler.kamera;
+    camera.position.set(k.pos.x, k.pos.y, k.pos.z);
+    camera.lookAt(k.blick.x, k.blick.y, k.blick.z);
+    playerFig.group.visible = true;
+    if (viewWeapon) viewWeapon.visible = false;
+    return;
+  }
+  if (kameraVorSpieler) {
+    // Spiegeltisch/Erstellung: Kamera VOR dem Spieler, Blick ins Gesicht.
+    const fx = Math.sin(player.yaw), fz = Math.cos(player.yaw);
+    camera.position.set(player.pos.x + fx * 3.1, player.pos.y + 1.65, player.pos.z + fz * 3.1);
+    camera.lookAt(player.pos.x, player.pos.y + 1.3, player.pos.z);
     playerFig.group.visible = true;
     if (viewWeapon) viewWeapon.visible = false;
     return;
@@ -2603,7 +3168,7 @@ function updateCamera(dt: number): void {
       viewWeapon.visible = true;
       const bob = player.speedNow > 0.2 && !schwimmt
         ? Math.sin(performance.now() / 130) * 0.012 : 0;
-      const bogen = waffenArtJetzt() === 'bogen';
+      const bogen = waffenArtJetzt() === 'bogen' || waffenArtJetzt() === 'armbrust';
       viewWeapon.position.set(
         (bogen ? 0.04 : 0.34) - (zielen ? 0.03 : 0),
         (bogen ? -0.1 : -0.34) + bob + (zielen ? 0.04 : 0),
@@ -2701,21 +3266,15 @@ function frame(now: number): void {
   effekte.update(dt, player.pos, !wetter.tag, wetter.wetter);
   const nachtFaktor = istDungeon(map?.id) ? 1
     : THREE.MathUtils.clamp((Math.abs(wetter.stunde - 12.5) - 5.2) / 2.2, 0, 1);
-  loader.setNightFactor(nachtFaktor);
-  leben.update(dt, t, player.pos, nachtFaktor);
-  if (visTimer <= 0.01 || nachtFaktor > 0) {
-    const nah = lichtQuellen
-      .map((q) => ({ q, d: Math.hypot(q.x - player.pos.x, q.z - player.pos.z) }))
-      .filter((e) => e.d < 95).sort((a, b) => a.d - b.d).slice(0, nachtLichter.length);
-    nachtLichter.forEach((l, i) => {
-      const e = nah[i];
-      if (e && nachtFaktor > 0.03) {
-        l.position.set(e.q.x, e.q.y, e.q.z);
-        l.color.setHex(e.q.farbe);
-        l.intensity = 42 * nachtFaktor;
-      } else l.intensity = 0;
-    });
-  }
+  const nachtMitEreignis = Math.min(1, nachtFaktor + ereignisNachtBoost);
+  loader.setNightFactor(nachtMitEreignis);
+  leben.update(dt, t, player.pos, nachtMitEreignis);
+  nachtlichtPool.update(dt, player.pos, nachtMitEreignis);
+  GRAFIK_UNIFORMS.uGrafikZeit.value = t;
+  GRAFIK_UNIFORMS.uGrafikNacht.value = nachtMitEreignis;
+  GRAFIK_UNIFORMS.uBodenY.value = player.pos.y;
+  cutsceneSpieler.update(dt);
+  weltTick(dt);
   const musikRegion = regionAusGebiet(aktuelleRegion(), !istDungeon(map?.id), wetter.tag);
   effekte.setRegion(musikRegion);
   sound.update(dt, {
@@ -2821,6 +3380,11 @@ function frame(now: number): void {
       else if (lootNah) hud.setPrompt(`E – ${dropName(lootNah)} aufheben`);
       else if (knotenNah) hud.setPrompt(`E – ${sammeln.hinweis(knotenNah)}`);
       else if (npc && npc.def.kind !== 'gegner') hud.setPrompt(`E – Mit ${npc.def.name} sprechen`);
+      else if (map.id === WELT_ID && Math.hypot(player.pos.x - 16.5, player.pos.z - 30.5) < 4.2)
+        hud.setPrompt('E – 🪞 Spiegeltisch (Aussehen ändern)');
+      else if (map.id === WELT_ID && GILDENHAUS_ORTE.some((g) =>
+        Math.hypot(player.pos.x - g.x, player.pos.z - g.z) < 7))
+        hud.setPrompt('E – 🛡 Gildenhaus');
       else if (portal) hud.setPrompt(`E – ${portal.label} betreten`);
       else hud.setPrompt(null);
     } else {
@@ -3047,46 +3611,7 @@ async function benchmarkStarten(): Promise<void> {
       await chunks.wennFertig();
     }
     wetter.automatik = false;
-    const charakterPanel = new CharakterPanel(
-  (a) => { anpassung = a; spielerFigurNeu(); charakterSpeichernBald(); },
-  () => waffeVerbessern(),
-  (v) => waffeVerzaubern(v),
-);
-document.getElementById('ui')!.appendChild(charakterPanel.element);
-let beimSchmiedPanel = false;
-function charakterPanelZeigen(schmied = false): void {
-  beimSchmiedPanel = schmied;
-  charakterPanel.show(anpassung, {
-    gold: player.gold, beimSchmied: schmied,
-    waffeName: inventar.ausgeruesteteDef('waffe')?.name ?? 'Fäuste',
-    material: (id) => inventar.anzahlVon(id),
-  });
-  mausFreigeben();
-}
-function waffeVerbessern(): void {
-  const k = upgradeKosten(anpassung.waffe.stufe);
-  if (!k || !beimSchmiedPanel) return;
-  if (player.gold < k.gold || inventar.anzahlVon(k.material) < k.anzahl) {
-    hud.toast(`⚒ Nicht genug: ${k.gold} Gold + ${k.anzahl}× ${itemDef(k.material)?.name ?? k.material} nötig.`); return;
-  }
-  player.gold -= k.gold; inventar.entfernen(k.material, k.anzahl);
-  anpassung.waffe.stufe++; spielerFigurNeu(); sound.quest(); updateStatsHud(); charakterSpeichernBald();
-  hud.toast(`⚒ Waffe verbessert auf +${anpassung.waffe.stufe} (+9% Schaden)`);
-  charakterPanelZeigen(true);
-}
-function waffeVerzaubern(v: Verzauberung): void {
-  const def = VERZAUBERUNGEN[v];
-  if (!beimSchmiedPanel || v === 'keine') return;
-  if (player.gold < def.kosten || inventar.anzahlVon(def.material) < def.anzahl) {
-    hud.toast(`✨ Nicht genug: ${def.kosten} Gold + ${def.anzahl}× ${itemDef(def.material)?.name ?? def.material} nötig.`); return;
-  }
-  player.gold -= def.kosten; inventar.entfernen(def.material, def.anzahl);
-  anpassung.waffe.verzauberung = v; spielerFigurNeu(); sound.quest(); updateStatsHud(); charakterSpeichernBald();
-  hud.toast(`✨ Waffe verzaubert: ${def.label}`);
-  charakterPanelZeigen(true);
-}
-hud.setWetterState(wetter.automatik, wetter.wetter);
-
+    
     const camPos = new THREE.Vector3();
     const lookPos = new THREE.Vector3();
     let vergangenS = 0;
@@ -3096,46 +3621,7 @@ hud.setWetterState(wetter.automatik, wetter.wetter);
       const segment = BENCH_SEGMENTE[i];
       benchmarkSegmentName = segment.name;
       wetter.setWeather(segment.wetter);
-      const charakterPanel = new CharakterPanel(
-  (a) => { anpassung = a; spielerFigurNeu(); charakterSpeichernBald(); },
-  () => waffeVerbessern(),
-  (v) => waffeVerzaubern(v),
-);
-document.getElementById('ui')!.appendChild(charakterPanel.element);
-let beimSchmiedPanel = false;
-function charakterPanelZeigen(schmied = false): void {
-  beimSchmiedPanel = schmied;
-  charakterPanel.show(anpassung, {
-    gold: player.gold, beimSchmied: schmied,
-    waffeName: inventar.ausgeruesteteDef('waffe')?.name ?? 'Fäuste',
-    material: (id) => inventar.anzahlVon(id),
-  });
-  mausFreigeben();
-}
-function waffeVerbessern(): void {
-  const k = upgradeKosten(anpassung.waffe.stufe);
-  if (!k || !beimSchmiedPanel) return;
-  if (player.gold < k.gold || inventar.anzahlVon(k.material) < k.anzahl) {
-    hud.toast(`⚒ Nicht genug: ${k.gold} Gold + ${k.anzahl}× ${itemDef(k.material)?.name ?? k.material} nötig.`); return;
-  }
-  player.gold -= k.gold; inventar.entfernen(k.material, k.anzahl);
-  anpassung.waffe.stufe++; spielerFigurNeu(); sound.quest(); updateStatsHud(); charakterSpeichernBald();
-  hud.toast(`⚒ Waffe verbessert auf +${anpassung.waffe.stufe} (+9% Schaden)`);
-  charakterPanelZeigen(true);
-}
-function waffeVerzaubern(v: Verzauberung): void {
-  const def = VERZAUBERUNGEN[v];
-  if (!beimSchmiedPanel || v === 'keine') return;
-  if (player.gold < def.kosten || inventar.anzahlVon(def.material) < def.anzahl) {
-    hud.toast(`✨ Nicht genug: ${def.kosten} Gold + ${def.anzahl}× ${itemDef(def.material)?.name ?? def.material} nötig.`); return;
-  }
-  player.gold -= def.kosten; inventar.entfernen(def.material, def.anzahl);
-  anpassung.waffe.verzauberung = v; spielerFigurNeu(); sound.quest(); updateStatsHud(); charakterSpeichernBald();
-  hud.toast(`✨ Waffe verzaubert: ${def.label}`);
-  charakterPanelZeigen(true);
-}
-hud.setWetterState(wetter.automatik, wetter.wetter);
-      const routeKurve = new THREE.CatmullRomCurve3(
+            const routeKurve = new THREE.CatmullRomCurve3(
         segment.route.map(([x, z, h]) => new THREE.Vector3(x, h, z)), false, 'centripetal');
       const blickKurve = new THREE.CatmullRomCurve3(
         segment.blick.map(([x, z, h]) => new THREE.Vector3(x, h, z)), false, 'centripetal');
@@ -3245,46 +3731,7 @@ hud.setWetterState(wetter.automatik, wetter.wetter);
       wetter.setTime(vorher.stunde);
       wetter.automatik = vorher.automatik;
       wetter.setWeather(vorher.wetterArt);
-      const charakterPanel = new CharakterPanel(
-  (a) => { anpassung = a; spielerFigurNeu(); charakterSpeichernBald(); },
-  () => waffeVerbessern(),
-  (v) => waffeVerzaubern(v),
-);
-document.getElementById('ui')!.appendChild(charakterPanel.element);
-let beimSchmiedPanel = false;
-function charakterPanelZeigen(schmied = false): void {
-  beimSchmiedPanel = schmied;
-  charakterPanel.show(anpassung, {
-    gold: player.gold, beimSchmied: schmied,
-    waffeName: inventar.ausgeruesteteDef('waffe')?.name ?? 'Fäuste',
-    material: (id) => inventar.anzahlVon(id),
-  });
-  mausFreigeben();
-}
-function waffeVerbessern(): void {
-  const k = upgradeKosten(anpassung.waffe.stufe);
-  if (!k || !beimSchmiedPanel) return;
-  if (player.gold < k.gold || inventar.anzahlVon(k.material) < k.anzahl) {
-    hud.toast(`⚒ Nicht genug: ${k.gold} Gold + ${k.anzahl}× ${itemDef(k.material)?.name ?? k.material} nötig.`); return;
-  }
-  player.gold -= k.gold; inventar.entfernen(k.material, k.anzahl);
-  anpassung.waffe.stufe++; spielerFigurNeu(); sound.quest(); updateStatsHud(); charakterSpeichernBald();
-  hud.toast(`⚒ Waffe verbessert auf +${anpassung.waffe.stufe} (+9% Schaden)`);
-  charakterPanelZeigen(true);
-}
-function waffeVerzaubern(v: Verzauberung): void {
-  const def = VERZAUBERUNGEN[v];
-  if (!beimSchmiedPanel || v === 'keine') return;
-  if (player.gold < def.kosten || inventar.anzahlVon(def.material) < def.anzahl) {
-    hud.toast(`✨ Nicht genug: ${def.kosten} Gold + ${def.anzahl}× ${itemDef(def.material)?.name ?? def.material} nötig.`); return;
-  }
-  player.gold -= def.kosten; inventar.entfernen(def.material, def.anzahl);
-  anpassung.waffe.verzauberung = v; spielerFigurNeu(); sound.quest(); updateStatsHud(); charakterSpeichernBald();
-  hud.toast(`✨ Waffe verzaubert: ${def.label}`);
-  charakterPanelZeigen(true);
-}
-hud.setWetterState(wetter.automatik, wetter.wetter);
-      started = vorher.started;
+            started = vorher.started;
       paused = vorher.paused;
       keys.clear();
       chunks.updateVisibility(player.pos);
@@ -3368,6 +3815,7 @@ interface AuralisHooks {
   waffeTest: (id: string) => void;
   storyTest: () => string | null;
   storyState: () => { codex: number; entscheidungen: number; szeneOffen: boolean };
+  v160: () => Record<string, unknown>;
 }
 const hooks: AuralisHooks = {
   get ready() { return ready; },
@@ -3381,45 +3829,7 @@ const hooks: AuralisHooks = {
   questState: () => quests.leitfaden().questId ?? 'fertig',
   naviState: () => naviZiel ? { ...naviZiel } : null,
   playerPos: () => ({ x: player.pos.x, y: player.pos.y, z: player.pos.z }),
-  setTime: (stunde) => { wetter.automatik = false; wetter.setTime(stunde); const charakterPanel = new CharakterPanel(
-  (a) => { anpassung = a; spielerFigurNeu(); charakterSpeichernBald(); },
-  () => waffeVerbessern(),
-  (v) => waffeVerzaubern(v),
-);
-document.getElementById('ui')!.appendChild(charakterPanel.element);
-let beimSchmiedPanel = false;
-function charakterPanelZeigen(schmied = false): void {
-  beimSchmiedPanel = schmied;
-  charakterPanel.show(anpassung, {
-    gold: player.gold, beimSchmied: schmied,
-    waffeName: inventar.ausgeruesteteDef('waffe')?.name ?? 'Fäuste',
-    material: (id) => inventar.anzahlVon(id),
-  });
-  mausFreigeben();
-}
-function waffeVerbessern(): void {
-  const k = upgradeKosten(anpassung.waffe.stufe);
-  if (!k || !beimSchmiedPanel) return;
-  if (player.gold < k.gold || inventar.anzahlVon(k.material) < k.anzahl) {
-    hud.toast(`⚒ Nicht genug: ${k.gold} Gold + ${k.anzahl}× ${itemDef(k.material)?.name ?? k.material} nötig.`); return;
-  }
-  player.gold -= k.gold; inventar.entfernen(k.material, k.anzahl);
-  anpassung.waffe.stufe++; spielerFigurNeu(); sound.quest(); updateStatsHud(); charakterSpeichernBald();
-  hud.toast(`⚒ Waffe verbessert auf +${anpassung.waffe.stufe} (+9% Schaden)`);
-  charakterPanelZeigen(true);
-}
-function waffeVerzaubern(v: Verzauberung): void {
-  const def = VERZAUBERUNGEN[v];
-  if (!beimSchmiedPanel || v === 'keine') return;
-  if (player.gold < def.kosten || inventar.anzahlVon(def.material) < def.anzahl) {
-    hud.toast(`✨ Nicht genug: ${def.kosten} Gold + ${def.anzahl}× ${itemDef(def.material)?.name ?? def.material} nötig.`); return;
-  }
-  player.gold -= def.kosten; inventar.entfernen(def.material, def.anzahl);
-  anpassung.waffe.verzauberung = v; spielerFigurNeu(); sound.quest(); updateStatsHud(); charakterSpeichernBald();
-  hud.toast(`✨ Waffe verzaubert: ${def.label}`);
-  charakterPanelZeigen(true);
-}
-hud.setWetterState(wetter.automatik, wetter.wetter); },
+  setTime: (stunde) => { wetter.automatik = false; wetter.setTime(stunde); hud.setWetterState(wetter.automatik, wetter.wetter); },
   setWeather: (art) => wetterSetzen(art),
   weatherState: () => wetter.zustand(),
   soundState: () => sound.zustand(),
@@ -3462,6 +3872,14 @@ hud.setWetterState(wetter.automatik, wetter.wetter); },
   storyTest: () => { const n = nearestNpc(12); if (n) talkTo(n); return n?.def.name ?? null; },
   storyState: () => ({ codex: quests.codex().length,
     entscheidungen: quests.entscheidungenListe().length, szeneOffen: hud.szeneOpen }),
+  v160: () => ({
+    name: spielerName, erstellungFertig, spielTag,
+    gilde: gildenStand.anzeige(), buffs: gasthausBuffs.buffs.map((b) => b.label),
+    faktoren: buffFaktoren(), berufe: berufeStand,
+    ereignisse: weltEreignisse.sichtbare().map((e) => e.def.id),
+    stimmenAn: stimmen.aktiv, cutscene: cutsceneSpieler.laeuft(),
+    kiRegistriert: kiRegistriert.size, kameraVorSpieler,
+  }),
 };
 (window as unknown as { __auralis: AuralisHooks }).__auralis = hooks;
 
@@ -3502,7 +3920,7 @@ async function boot(): Promise<void> {
     weltCacheLaden();
     log.info(`Cloud-Cache geprüft: ${((performance.now() - tCache) / 1000).toFixed(2).replace('.', ',')} s (lokal, kein Netz)`);
   }
-  hud.showLoading('Welt wird geladen …', 0.02);
+  hud.weltAufbauFortschritt('Welt wird geladen …', 0.02);
   await loadMap(startMap);
   ready = true;
   ladezeitMs = performance.now() - BOOT_START;

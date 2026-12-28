@@ -4589,6 +4589,308 @@ export const CATALOG: Record<string, CatalogEntry> = {
       return ende(p, 'marktstand-fisch');
     },
   },
+
+  // ---------- v1.5.0 Strand A: Häuservielfalt + Gasthaus/Gildenhaus ----------
+  // Alle begehbar (offene Tür, Innenraum, Collider aus schale()/Möbeln),
+  // Front lokal +Z. Logik dazu: src/game/gasthaus-gilde.ts.
+  gasthaus: {
+    name: 'Gasthaus (Taverne mit Zimmern)', category: 'Gebäude', footprint: 5.8, height: 10.4,
+    enterable: true, raum: { w: 10, d: 8 }, interiorLight: [3.9, 1.2, -2.0],
+    build() {
+      const p = new TreeParts();
+      schale(p, {
+        w: 10, d: 8, wandTop: 3.6, mat: 'plaster', hex: 0xe6d3ae,
+        tuer: { at: -2.6, w: 1.5, h: 2.55 },
+        fensterVorn: [{ at: 0.6, y: 2.2 }, { at: 3.4, y: 2.2 }],
+        fensterHinten: [{ at: -2.5, y: 2.2 }, { at: 2.5, y: 2.2 }],
+        fensterLinks: [{ at: 0, y: 2.2 }], fensterRechts: [{ at: 0, y: 2.2 }],
+        sockel: { h: 0.55, mat: 'stone', hex: 0x8f8a82 },
+        boden: { mat: 'planks', hex: 0x9a7a54 },
+      });
+      // OG mit Zimmern (Fenster mit Läden + Blumenkästen), Fachwerk-Front
+      p.box(10.4, 0.34, 8.4, 'planks', HOLZ_DUNKEL, 0, 3.77, 0);
+      p.box(10.4, 2.7, 8.4, 'plaster', 0xdbc7a2, 0, 5.29, 0);
+      for (let i = -2; i <= 2; i++)
+        p.box(0.24, 2.7, 0.16, 'planks', HOLZ_DUNKEL, i * 2.5, 5.29, 4.24);
+      for (const y of [4.1, 6.45]) p.box(10.5, 0.24, 0.16, 'planks', HOLZ_DUNKEL, 0, y, 4.24);
+      for (const x of [-3.75, -1.25, 1.25, 3.75]) {
+        fensterLaeden(p, x, 5.45, 4.24, 0, 0x6e4a34);
+        blumenkasten(p, x, 4.78, 4.3);
+      }
+      fenster(p, -2.5, 5.45, -4.24, Math.PI); fenster(p, 2.5, 5.45, -4.24, Math.PI);
+      p.prism(11.8, 3.4, 9.8, 'roof', 0x74402f, 0, 6.64, 0);
+      p.box(0.32, 0.26, 9.9, 'planks', HOLZ_DUNKEL, 0, 10.08, 0);
+      gaube(p, 1, 7.9, -2.0, 0x74402f); gaube(p, -1, 7.9, 2.0, 0x74402f);
+      schornstein(p, 2.4, 9.3, -2.6); schornstein(p, -3.0, 9.3, 2.2);
+      tuerOffen(p, -2.6, 4.0, 0, 1.5, 2.55, -1, 0x5d3f27);
+      fensterLaeden(p, 0.6, 2.2, 4.04); fensterLaeden(p, 3.4, 2.2, 4.04);
+      blumenkasten(p, 0.6, 1.53, 4.1); blumenkasten(p, 3.4, 1.53, 4.1);
+      fenster(p, -2.5, 2.2, -4.04, Math.PI); fenster(p, 2.5, 2.2, -4.04, Math.PI);
+      fenster(p, 5.04, 2.2, 0, Math.PI / 2); fenster(p, -5.04, 2.2, 0, -Math.PI / 2);
+      // Wirtshausschild: Pfosten + Ausleger + hängendes Schild mit Krug
+      p.box(0.18, 3.6, 0.18, 'planks', HOLZ_DUNKEL, -4.6, 1.8, 5.6);
+      p.box(1.5, 0.14, 0.14, 'planks', HOLZ_DUNKEL, -3.95, 3.45, 5.6);
+      p.colliders.push({ x: -4.6, z: 5.6, r: 0.18 });
+      for (const sx of [-1, 1]) p.box(0.04, 0.42, 0.04, 'plain', 0x2e2a26, -3.55 + sx * 0.3, 3.2, 5.6);
+      p.box(0.95, 0.85, 0.07, 'planks', 0x6e4a34, -3.55, 2.62, 5.6);
+      p.cyl(0.17, 0.2, 0.4, 'plain', 0xd8c9a8, -3.55, 2.6, 5.68, 10, { rx: Math.PI / 2 });
+      p.sph(0.16, 'plain', 0xf2ead2, -3.55, 2.86, 5.68, 1, 0.5, 0.4); // Schaum
+      wandLaterne(p, -1.35, 2.6, 4.22); wandLaterne(p, -3.85, 2.6, 4.22);
+      // Terrasse vorn: Holzdeck, Pfosten, zwei Außentische mit Bänken
+      p.box(7.6, 0.16, 2.6, 'planks', 0x8a6844, 0.8, 0.08, 5.35);
+      for (const x of [-2.7, 0.8, 4.3]) {
+        p.box(0.16, 2.6, 0.16, 'planks', HOLZ_DUNKEL, x, 1.3, 6.5);
+        p.colliders.push({ x, z: 6.5, r: 0.15 });
+      }
+      p.box(7.8, 0.12, 2.9, 'roof', 0x7a4232, 0.8, 2.72, 5.45, { rx: 0.16 });
+      for (const x of [-0.9, 2.6]) {
+        p.box(1.5, 0.09, 0.9, 'planks', 0x8a6844, x, 0.82, 5.4);
+        p.box(1.5, 0.08, 0.34, 'planks', 0x7d5c3d, x, 0.5, 6.15);
+        p.box(1.5, 0.08, 0.34, 'planks', 0x7d5c3d, x, 0.5, 4.68);
+        p.cyl(0.09, 0.11, 0.24, 'plain', 0xb8b0a0, x + 0.4, 0.99, 5.4, 8);
+        p.colliders.push({ x, z: 5.4, w: 1.6, d: 1.9 });
+      }
+      // Stall-Anbau rechts (Pferde der Gäste): offene Seite, Heu, Tränke
+      p.box(0.16, 2.5, 5.2, 'planks', 0x7d5c3d, 7.6, 1.25, 0.6);
+      p.box(2.8, 2.5, 0.16, 'planks', 0x7d5c3d, 6.3, 1.25, -1.95);
+      p.box(3.1, 0.14, 5.7, 'thatch', 0x9a8a62, 6.35, 2.72, 0.6, { rz: 0.18 });
+      for (const z of [-1.7, 2.9]) {
+        p.box(0.16, 2.5, 0.16, 'planks', HOLZ_DUNKEL, 5.05, 1.25, z);
+        p.colliders.push({ x: 5.05, z, r: 0.15 });
+      }
+      p.colliders.push({ x: 7.6, z: 0.6, w: 0.2, d: 5.2 });
+      p.box(1.7, 0.55, 0.6, 'planks', 0x8a6844, 6.9, 0.3, 2.4);       // Tränke
+      p.box(1.55, 0.08, 0.46, 'plain', 0x2a5568, 6.9, 0.56, 2.4);     // Wasser
+      p.sph(0.62, 'plain', 0xc9b878, 6.7, 0.42, -0.9, 1.15, 0.72, 1); // Heu
+      holzStapel(p, -5.6, -2.4, Math.PI / 2);
+      p.laub(0.8, 0x2f5226, 0x63904a, 841, -5.4, 0.66, 4.4, 1.25, 0.72, 0.95);
+      // Innenraum: Gaststube + Theke + Kamin + Zimmer-Ecke
+      deckenbalken(p, 0, 0, 10, 8, 3.42);
+      kamin(p, 4.55, -2.0, -Math.PI / 2);
+      theke(p, -1.2, -3.35, 0, 5.2);
+      regal(p, 3.4, -3.62, 0, 2.4);
+      tisch(p, 1.6, 0.6, 0, 2.6, 1.05); bank(p, 1.6, 1.45, 0, 2.4); bank(p, 1.6, -0.25, 0, 2.4);
+      tisch(p, -3.3, 1.1, 0.2, 1.7, 0.95); stuhl(p, -3.9, 1.95, Math.PI); stuhl(p, -2.7, 0.3, 0);
+      kerze(p, 1.0, 0.81, 0.6); kerze(p, 2.2, 0.81, 0.6); kerze(p, -3.3, 0.81, 1.1);
+      bett(p, -4.1, -2.6, Math.PI / 2, 0x6e3a34);
+      fassInnen(p, 4.35, 2.9); fassInnen(p, 3.55, 3.15); truhe(p, -4.35, 3.1, 0.1);
+      teppich(p, -0.4, 2.4, 0, 3.2, 1.9, 0x6e3a34);
+      return ende(p, 'gasthaus');
+    },
+  },
+  gildenhaus: {
+    name: 'Gildenhaus (Säulenportal, Banner)', category: 'Gebäude', footprint: 6.2, height: 11.2,
+    enterable: true, raum: { w: 11, d: 8.5 }, interiorLight: [0, 1.6, -2.6],
+    build() {
+      const p = new TreeParts();
+      schale(p, {
+        w: 11, d: 8.5, wandTop: 4.3, mat: 'stone', hex: 0xb5ab96, t: 0.42,
+        tuer: { at: 0, w: 2.2, h: 3.1 },
+        fensterVorn: [{ at: -3.9, y: 2.6 }, { at: 3.9, y: 2.6 }],
+        fensterHinten: [{ at: -3.4, y: 2.6 }, { at: 0, y: 2.6 }, { at: 3.4, y: 2.6 }],
+        fensterLinks: [{ at: 0, y: 2.6 }], fensterRechts: [{ at: 0, y: 2.6 }],
+        sockel: { h: 0.7, mat: 'stone', hex: 0x7e7a72 },
+        boden: { mat: 'cobble', hex: 0x9b978f },
+      });
+      // Säulenportal + Giebel + Treppe
+      for (const x of [-2.5, -1.25, 1.25, 2.5]) {
+        p.cyl(0.3, 0.36, 4.1, 'stone', 0xc2bba8, x, 2.05, 5.35, 14);
+        p.box(0.85, 0.3, 0.85, 'stone', 0xa39d8e, x, 0.15, 5.35);
+        p.box(0.8, 0.28, 0.8, 'stone', 0xa39d8e, x, 4.24, 5.35);
+        p.colliders.push({ x, z: 5.35, r: 0.4 });
+      }
+      p.box(6.6, 0.45, 1.5, 'stone', 0xa39d8e, 0, 4.6, 5.35);          // Architrav
+      p.prism(7.0, 1.5, 1.7, 'stone', 0xb5ab96, 0, 4.82, 5.35); // Giebel-Dreieck zeigt nach +Z (Front)
+      p.sph(0.42, 'plain', 0xc9a227, 0, 5.45, 6.22, 1, 1, 0.35);       // Wappenscheibe
+      for (let i = 0; i < 3; i++)
+        p.box(4.6 - i * 0.5, 0.16, 0.62, 'stone', 0xa39d94, 0, 0.08 + i * 0.15, 5.95 - i * 0.55);
+      tuerDoppelOffen(p, 0, 4.25, 0, 2.2, 3.1, 0x4c3520);
+      // Banner beidseits des Portals (Gildenfarben Gold/Blau)
+      for (const sx of [-1, 1]) {
+        p.box(1.7, 0.1, 0.1, 'planks', HOLZ_DUNKEL, sx * 3.9, 4.35, 4.45);
+        p.box(1.25, 2.3, 0.06, 'plain', sx < 0 ? 0x2c425e : 0x6e3a34, sx * 3.9, 3.12, 4.48);
+        p.box(1.25, 0.34, 0.07, 'plain', 0xc9a227, sx * 3.9, 2.05, 4.48);
+        p.sph(0.3, 'plain', 0xc9a227, sx * 3.9, 3.45, 4.54, 1, 1, 0.3);
+      }
+      fenster(p, -3.9, 2.6, 4.29, 0, 0.85, 1.5); fenster(p, 3.9, 2.6, 4.29, 0, 0.85, 1.5);
+      for (const x of [-3.4, 0, 3.4]) fenster(p, x, 2.6, -4.29, Math.PI, 0.85, 1.5);
+      fenster(p, 5.54, 2.6, 0, Math.PI / 2, 0.85, 1.5);
+      fenster(p, -5.54, 2.6, 0, -Math.PI / 2, 0.85, 1.5);
+      wandLaterne(p, -1.55, 2.9, 4.45); wandLaterne(p, 1.55, 2.9, 4.45);
+      // OG + Dach mit Gauben und First-Schmuck
+      p.box(11.4, 0.36, 8.9, 'stone', 0x8f8a82, 0, 4.48, 0);
+      p.box(11.4, 2.5, 8.9, 'plaster', 0xdcc9a4, 0, 5.91, 0);
+      for (const x of [-4.2, -2.1, 0, 2.1, 4.2]) fenster(p, x, 6.05, 4.49, 0, 0.65, 0.95);
+      for (const x of [-3.15, 3.15]) fenster(p, x, 6.05, -4.49, Math.PI, 0.65, 0.95);
+      p.prism(12.8, 3.2, 10.3, 'roof', 0x3d4754, 0, 7.16, 0);
+      p.box(0.34, 0.28, 10.4, 'stone', 0x6e6a62, 0, 10.4, 0);
+      for (const z of [-3.6, 0, 3.6]) p.sph(0.2, 'plain', 0xc9a227, 0, 10.72, z);
+      gaube(p, 1, 8.3, -2.2, 0x3d4754); gaube(p, -1, 8.3, 2.2, 0x3d4754);
+      schornstein(p, -3.4, 9.6, -2.8);
+      moosFleck(p, -5.15, 1.4, 4.32, 0.8, 0, 53);
+      p.laub(0.75, 0x2c4d26, 0x5c8a44, 851, 5.9, 0.62, 4.6, 1.15, 0.72, 0.95);
+      p.laub(0.75, 0x2c4d26, 0x5c8a44, 853, -5.9, 0.62, 4.6, 1.15, 0.72, 0.95);
+      // Innenraum: Versammlungssaal, lange Tafel, Schatztruhen, Aktenregale
+      deckenbalken(p, 0, 0, 11, 8.5, 4.05);
+      tisch(p, 0, -0.4, 0, 5.4, 1.3);
+      bank(p, 0, 0.75, 0, 5.0); bank(p, 0, -1.55, 0, 5.0);
+      stuhl(p, -3.2, -0.4, Math.PI / 2); stuhl(p, 3.2, -0.4, -Math.PI / 2);
+      kerze(p, -1.8, 0.81, -0.4); kerze(p, 0, 0.81, -0.4); kerze(p, 1.8, 0.81, -0.4);
+      regal(p, -3.6, -3.82, 0, 2.8); regal(p, 0.2, -3.82, 0, 2.8); regal(p, 3.9, -3.82, 0, 2.2);
+      truhe(p, -4.7, 2.9, 0.15); truhe(p, 4.7, 2.9, -0.15); truhe(p, 4.7, 1.7, 0);
+      teppich(p, 0, 2.6, 0, 4.2, 2.2, 0x2c425e);
+      kamin(p, -5.05, -2.2, Math.PI / 2);
+      return ende(p, 'gildenhaus');
+    },
+  },
+  'haus-reihenhaus': {
+    name: 'Reihenhaus (schmal, hoch)', category: 'Gebäude', footprint: 3.6, height: 11.6,
+    enterable: true, raum: { w: 5, d: 7 }, interiorLight: [1.5, 1.1, -2.2],
+    build() {
+      const p = new TreeParts();
+      schale(p, {
+        w: 5, d: 7, wandTop: 3.3, mat: 'brick', hex: 0xa87a68,
+        tuer: { at: -1.1, w: 1.15, h: 2.35 },
+        fensterVorn: [{ at: 1.2, y: 2.0 }],
+        fensterHinten: [{ at: 0, y: 2.0 }],
+        fensterLinks: [{ at: 1.2, y: 2.0 }], fensterRechts: [{ at: -1.2, y: 2.0 }],
+        sockel: { h: 0.5, mat: 'stone', hex: 0x7e7a72 },
+        boden: { mat: 'planks', hex: 0x8a6c48 },
+      });
+      // Zwei Obergeschosse, jedes leicht auskragend (Stadt-Charakter)
+      p.box(5.3, 2.6, 7.3, 'plaster', 0xe2cfae, 0, 4.6, 0);
+      p.box(5.55, 2.5, 7.55, 'plaster', 0xd8c49c, 0, 7.15, 0);
+      for (const [y, z] of [[4.75, 3.69], [7.3, 3.82]] as const)
+        for (const x of [-1.35, 1.35]) {
+          fensterLaeden(p, x, y, z, 0, 0x51665a);
+          blumenkasten(p, x, y - 0.67, z + 0.06);
+        }
+      fenster(p, -1.35, 4.75, -3.69, Math.PI); fenster(p, 1.35, 7.3, -3.82, Math.PI);
+      p.prism(6.6, 3.1, 8.6, 'roof', 0x5c4a3e, 0, 8.4, 0);
+      p.box(0.3, 0.24, 8.7, 'planks', HOLZ_DUNKEL, 0, 11.54, 0);
+      schornstein(p, 1.2, 10.6, -2.2);
+      tuerOffen(p, -1.1, 3.5, 0, 1.15, 2.35);
+      fensterLaeden(p, 1.2, 2.0, 3.54, 0, 0x51665a);
+      blumenkasten(p, 1.2, 1.33, 3.6);
+      fenster(p, 0, 2.0, -3.54, Math.PI);
+      fenster(p, 2.54, 2.0, -1.2, Math.PI / 2); fenster(p, -2.54, 2.0, 1.2, -Math.PI / 2);
+      wandLaterne(p, -0.15, 2.45, 3.68);
+      for (let i = 0; i < 3; i++)
+        p.box(1.05, 0.09, 0.7, 'cobble', 0x9b978f, -1.1 + (i % 2) * 0.12, 0.05, 4.15 + i * 0.8);
+      p.cyl(0.36, 0.4, 0.85, 'planks', 0x8a6844, 2.05, 0.43, 3.95, 10);
+      p.colliders.push({ x: 2.05, z: 3.95, r: 0.42 });
+      deckenbalken(p, 0, 0, 5, 7, 3.12);
+      kamin(p, 1.95, -2.4, -Math.PI / 2);
+      tisch(p, 0.4, 0.6, 0, 1.7, 0.95); stuhl(p, -0.1, 1.45, Math.PI); stuhl(p, 0.9, -0.25, 0);
+      kerze(p, 0.4, 0.81, 0.6);
+      bett(p, -1.55, -2.5, 0, 0x3a5064);
+      regal(p, -2.12, 0.8, Math.PI / 2, 1.6);
+      teppich(p, 0.2, 2.3, 0, 2.2, 1.5, 0x5c4a6e);
+      return ende(p, 'haus-reihenhaus');
+    },
+  },
+  'haus-fischer': {
+    name: 'Fischerhaus auf Pfählen', category: 'Gebäude', footprint: 3.9, height: 6.4,
+    enterable: true, raum: { w: 6, d: 5 }, interiorLight: [1.9, 1.1, 1.2],
+    build() {
+      const p = new TreeParts();
+      // Pfähle + Plattform (Haus sitzt über dem Wasser/Ufer)
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+        p.cyl(0.16, 0.19, 1.5, 'planks', 0x5d4630, sx * 2.7, 0.35, sz * 2.2, 9);
+        p.colliders.push({ x: sx * 2.7, z: sz * 2.2, r: 0.2 });
+      }
+      p.box(6.6, 0.22, 5.9, 'planks', 0x8a6844, 0, 0.95, 0.35);
+      schale(p, {
+        w: 6, d: 5, cz: -0.3, wandTop: 3.85, mat: 'planks', hex: 0x9a7d5c,
+        tuer: { at: -1.4, w: 1.15, h: 2.3 },
+        fensterVorn: [{ at: 1.3, y: 2.7 }],
+        fensterHinten: [{ at: 0.8, y: 2.7 }],
+        fensterLinks: [{ at: -0.3, y: 2.7 }], fensterRechts: [{ at: -0.3, y: 2.7 }],
+        sockel: null, boden: { mat: 'planks', hex: 0xa07c54 },
+      });
+      // Wände stehen auf der Plattform: Sockelbalken kaschiert den Übergang
+      p.box(6.25, 0.32, 5.25, 'planks', 0x7d5c3d, 0, 0.82, -0.3);
+      p.prism(7.3, 2.3, 6.3, 'thatch', 0x9a8a62, 0, 3.85, -0.3);
+      p.box(0.34, 0.3, 6.4, 'thatch', 0x8a7a54, 0, 6.2, -0.3);
+      schornstein(p, 1.8, 5.6, -1.6);
+      tuerOffen(p, -1.4, 2.2, 0, 1.15, 2.3, -1, 0x4c5a62);
+      fenster(p, 1.3, 2.7, 2.24); fenster(p, 0.8, 2.7, -2.84, Math.PI);
+      fenster(p, 3.04, 2.7, -0.3, Math.PI / 2); fenster(p, -3.04, 2.7, -0.3, -Math.PI / 2);
+      wandLaterne(p, -0.35, 2.95, 2.4);
+      // Rampe zur Tür + Netze/Fässer auf der Plattform
+      p.box(1.5, 0.14, 2.6, 'planks', 0x8a6844, -1.4, 0.55, 4.35, { rx: 0.32 });
+      for (const sx of [-1, 1]) {
+        p.box(0.12, 1.0, 0.12, 'planks', HOLZ_DUNKEL, -1.4 + sx * 0.72, 0.95, 4.6);
+        p.colliders.push({ x: -1.4 + sx * 0.72, z: 4.6, r: 0.13 });
+      }
+      for (const x of [1.9, 2.75]) {  // Netzgestell
+        p.box(0.1, 1.7, 0.1, 'planks', HOLZ_DUNKEL, x, 1.9, 2.85);
+        p.colliders.push({ x, z: 2.85, r: 0.12 });
+      }
+      p.box(1.0, 0.08, 0.08, 'planks', HOLZ_DUNKEL, 2.32, 2.72, 2.85);
+      for (let i = 0; i < 4; i++)
+        p.box(0.03, 1.15, 0.03, 'plain', 0xd8d2c2, 1.98 + i * 0.23, 2.1, 2.85, { rz: 0.12 });
+      p.cyl(0.38, 0.42, 0.9, 'planks', 0x7d6a4e, -2.75, 1.51, 2.6, 10); // Salzfass
+      p.colliders.push({ x: -2.75, z: 2.6, r: 0.44 });
+      p.sph(0.16, 'plain', 0xa84e3a, 2.9, 1.25, 1.6);                    // Boje
+      p.sph(0.13, 'plain', 0xd8d2c2, 2.55, 1.2, 1.95);
+      deckenbalken(p, 0, -0.3, 6, 5, 3.68);
+      kamin(p, 2.45, 1.1, -Math.PI / 2);
+      tisch(p, 0.2, -0.6, 0, 1.7, 0.95); stuhl(p, -0.3, 0.25, Math.PI); stuhl(p, 0.7, -1.45, 0);
+      kerze(p, 0.2, 0.81, -0.6);
+      bett(p, -2.15, -1.9, Math.PI / 2, 0x3a5064);
+      regal(p, 2.62, -1.6, -Math.PI / 2, 1.6);
+      fassInnen(p, -2.5, 1.55);
+      teppich(p, -0.5, 1.1, 0, 2.2, 1.4, 0x3d5a66);
+      return ende(p, 'haus-fischer');
+    },
+  },
+  'haus-berg': {
+    name: 'Berghaus (Stein, steiles Dach)', category: 'Gebäude', footprint: 4.1, height: 8.6,
+    enterable: true, raum: { w: 6.8, d: 5.6 }, interiorLight: [2.2, 1.1, -1.6],
+    build() {
+      const p = new TreeParts();
+      schale(p, {
+        w: 6.8, d: 5.6, wandTop: 3.1, mat: 'stone', hex: 0xa39a88, t: 0.44,
+        tuer: { at: -1.6, w: 1.2, h: 2.3 },
+        fensterVorn: [{ at: 1.5, y: 2.0, w: 0.55, h: 0.75 }],
+        fensterHinten: [{ at: -1.2, y: 2.0, w: 0.55, h: 0.75 }, { at: 1.6, y: 2.0, w: 0.55, h: 0.75 }],
+        fensterLinks: [{ at: 0, y: 2.0, w: 0.55, h: 0.75 }],
+        fensterRechts: [{ at: 0.6, y: 2.0, w: 0.55, h: 0.75 }],
+        sockel: { h: 0.8, mat: 'stone', hex: 0x6e6a62 },
+        boden: { mat: 'stone', hex: 0x8f8a82 },
+      });
+      // Steiles Dach gegen Schnee, weit überhängend, schwere Balken
+      p.box(7.3, 0.3, 6.1, 'planks', HOLZ_DUNKEL, 0, 3.25, 0);
+      p.prism(8.6, 4.6, 7.4, 'roof', 0x4a4238, 0, 3.4, 0);
+      p.box(0.4, 0.34, 7.5, 'planks', HOLZ_DUNKEL, 0, 8.05, 0);
+      for (const sx of [-1, 1]) for (const z of [-2.4, 0, 2.4])
+        p.box(0.2, 0.24, 0.2, 'planks', HOLZ_DUNKEL, sx * 3.85, 3.05, z);
+      schornstein(p, 1.6, 7.4, -1.8);
+      tuerOffen(p, -1.6, 2.8, 0, 1.2, 2.3, -1, 0x4c3520);
+      fenster(p, 1.5, 2.0, 2.84, 0, 0.55, 0.75);
+      fenster(p, -1.2, 2.0, -2.84, Math.PI, 0.55, 0.75);
+      fenster(p, 1.6, 2.0, -2.84, Math.PI, 0.55, 0.75);
+      fenster(p, 3.44, 2.0, 0.6, Math.PI / 2, 0.55, 0.75);
+      fenster(p, -3.44, 2.0, 0, -Math.PI / 2, 0.55, 0.75);
+      fenster(p, 0, 5.6, 3.72, 0, 0.5, 0.7);                              // Giebelfenster
+      wandLaterne(p, -0.55, 2.4, 3.0);
+      holzStapel(p, 4.15, 1.4, Math.PI / 2);
+      holzStapel(p, 4.15, -0.4, Math.PI / 2);
+      schutt(p, -4.3, 2.2, 7, 1.1, 61);
+      moosFleck(p, 3.1, 1.1, 2.86, 0.7, 0, 67);
+      p.laub(0.65, 0x2c4d26, 0x587a40, 861, -3.9, 0.55, 3.3, 1.1, 0.7, 0.9);
+      deckenbalken(p, 0, 0, 6.8, 5.6, 2.95);
+      kamin(p, 2.75, -1.7, -Math.PI / 2);
+      tisch(p, 0.3, 0.4, 0, 1.9, 1.0); bank(p, 0.3, 1.2, 0, 1.7); bank(p, 0.3, -0.4, 0, 1.7);
+      kerze(p, 0.3, 0.81, 0.4);
+      bett(p, -2.5, -1.9, Math.PI / 2, 0x6e3a34);
+      regal(p, -3.05, 1.2, Math.PI / 2, 1.7);
+      truhe(p, 2.7, 2.1, 0.1); fassInnen(p, -2.85, 2.15);
+      teppich(p, -0.6, 1.8, 0, 2.4, 1.6, 0x6e3a34);
+      return ende(p, 'haus-berg');
+    },
+  },
 };
 
 export const CATALOG_TYPES = Object.keys(CATALOG);

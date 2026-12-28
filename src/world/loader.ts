@@ -9,6 +9,7 @@ import * as THREE from 'three';
 import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 import { computeSplat, patchGroundMaterial, patchPathMaterial, type SplatMaps } from './ground';
 import { GRADING_GLSL } from '../engine/grading';
+import { veredeleMaterial, presetFuer, MATERIAL_WERTE } from '../engine/grafik-material';
 import type { GameMap } from './mapformat';
 import type { Terrain } from './terrain';
 
@@ -315,6 +316,22 @@ export class ResourceLoader {
       + (detailAn ? '+realismus-detail-v3' : '')
       + (gradingAn ? '+grading-v120' : '');
     if (mat.customProgramCacheKey() !== vorher) mat.needsUpdate = true;
+    // v1.6.0 Grafik-Material (engine/grafik-material.ts): Welt-Noise
+    // gegen Kachelung, Kontakt-AO, Rauheits-Variation + Materialwerte
+    // je Oberfläche. Emissive/Glas bleiben unveredelt (warm leuchten).
+    // materialVeredeln ersetzt onBeforeCompile bei Stil-/Texturwechsel,
+    // deshalb Flag zurücksetzen und Grafik-Block neu dahinterhängen.
+    if (key !== 'emissive' && key !== 'glas') {
+      const basisKeyName = key.includes(':') ? key.split(':')[1] : key;
+      const werte = MATERIAL_WERTE[basisKeyName];
+      if (werte) {
+        mat.roughness = werte.roughness;
+        mat.metalness = werte.metalness;
+        mat.envMapIntensity = werte.envMapIntensity;
+      }
+      delete mat.userData.grafikVeredelt;
+      veredeleMaterial(mat, presetFuer(basisKeyName));
+    }
   }
 
   /**
