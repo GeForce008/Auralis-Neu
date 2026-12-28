@@ -63,6 +63,19 @@ export interface QuestBelohnung {
   items: BelohnungItem[];
 }
 
+export interface DialogZeile { sprecher: string; text: string; stimmung?: string }
+export interface EntscheidungsOption {
+  id: string; label: string; folge: string;
+  ansehen?: Record<string, number>; gold?: number; xp?: number;
+}
+export interface EntscheidungDef {
+  id: string; frage: string; zeitpunkt: 'annahme' | 'abgabe';
+  optionen: EntscheidungsOption[];
+}
+export interface LoreDef {
+  id: string; titel: string; art: 'buch' | 'brief' | 'gebiet' | 'person';
+  text: string; region?: string;
+}
 export interface QuestDef {
   /** Stabile ID, nie wiederverwenden, z. B. 'haupt_01_ratten_im_keller'. */
   id: string;
@@ -90,6 +103,16 @@ export interface QuestDef {
   dialogAbgabe: string;
   /** Dialog beim Geber nach Abschluss. */
   dialogNachher?: string;
+  /** v1.5.0 Story-Tiefe: Cutscene-artige Mehrsprecher-Szenen. */
+  szeneAnnahme?: DialogZeile[];
+  szeneAbgabe?: DialogZeile[];
+  entscheidung?: EntscheidungDef;
+  /** Lore-ID, die bei Abschluss in den Codex kommt. */
+  lore?: string;
+  /** Sichtbare Weltveränderung nach Abschluss. */
+  weltFolge?: string;
+  /** Wendung/Geheimnis fürs Questlog (erst nach Abschluss sichtbar). */
+  wendung?: string;
 }
 
 export type QuestEreignisArt =
@@ -108,11 +131,12 @@ export interface QuestEreignis {
 
 /** Ergebnis von onSprechen(): Dialogtext für hud.showDialog + Ereignisse. */
 export interface SprechErgebnis {
-  /** null = dieser NPC hat gerade nichts Quest-Relevantes zu sagen
-   *  (main.ts zeigt dann seinen normalen Dialog/Shop). */
   dialog: string | null;
   questId: string | null;
   ereignisse: QuestEreignis[];
+  szene?: DialogZeile[];
+  entscheidung?: EntscheidungDef;
+  phase?: 'annahme' | 'abgabe' | 'fortschritt' | 'nachher';
 }
 
 /** Der Leitfaden: immer die nächste Hauptstory-Quest als Führung. */
@@ -132,11 +156,13 @@ export interface QuestlogEintrag {
   questId: string;
   titel: string;
   text: string;
-  /** Kompatibel zu hud.setQuestlog(). */
   status: 'aktiv' | 'offen' | 'erledigt';
   art: QuestArt;
   kapitel: number;
+  entscheidungText?: string;
+  wendung?: string;
 }
+export interface CodexEintrag { id: string; titel: string; text: string; art: string }
 
 export interface KapitelStatus {
   kapitel: number;
@@ -162,6 +188,10 @@ export interface QuestSpeicherstand {
   version: 2;
   aktiv: Record<string, AktivStand>;
   abgeschlossen: string[];
+  entscheidungen?: Record<string, string>;
+  lore?: string[];
+  ansehen?: Record<string, number>;
+  besuchteRegionen?: string[];
 }
 
 /** Alte Einzel-Quest aus main.ts v0.9.x („Ratten im Keller“). */
@@ -199,6 +229,18 @@ export function pruefeQuestDefs(defs: QuestDef[]): string[] {
     for (const v of d.voraussetzung ?? []) {
       if (v === d.id) fehler.push(`${d.id}: Voraussetzung ist sie selbst`);
     }
+    for (const [name, szene] of [['szeneAnnahme', d.szeneAnnahme], ['szeneAbgabe', d.szeneAbgabe]] as const) {
+      if (szene && (szene.length < 2 || szene.some((z) => !z.sprecher || !z.text))) {
+        fehler.push(`${d.id}: ${name} braucht >=2 Zeilen mit Sprecher/Text`);
+      }
+    }
+    if (d.entscheidung) {
+      const oids = new Set(d.entscheidung.optionen.map((o) => o.id));
+      if (!d.entscheidung.id || d.entscheidung.optionen.length < 2 || oids.size !== d.entscheidung.optionen.length) {
+        fehler.push(`${d.id}: Entscheidung braucht ID und >=2 eindeutige Optionen`);
+      }
+      if (d.entscheidung.optionen.some((o) => !o.label || !o.folge)) fehler.push(`${d.id}: Entscheidungsoption ohne Label/Folge`);
+    }
   }
   for (const d of defs) {
     for (const v of d.voraussetzung ?? []) {
@@ -213,12 +255,58 @@ export class QuestSystem {
   private readonly nachId = new Map<string, QuestDef>();
   private aktiv = new Map<string, AktivStand>();
   private abgeschlossenSet = new Set<string>();
+  private entscheidungen = new Map<string, string>();
+  private loreSet = new Set<string>();
+  private ansehenMap = new Map<string, number>();
+  private besuchteRegionen = new Set<string>();
+  private readonly loreDefs: LoreDef[];
   /** null = Level-Gate aus (main.ts meldet das Level noch nicht). */
   private level: number | null = null;
 
-  constructor(defs: QuestDef[]) {
+  constructor(defs: QuestDef[], loreDefs: LoreDef[] = []) {
     this.defs = [...defs];
+    this.loreDefs = [...loreDefs];
     for (const d of defs) this.nachId.set(d.id, d);
+  }
+  entscheidungVon(id: string): string | undefined { return this.entscheidungen.get(id); }
+  ansehenVon(name: string): number { return this.ansehenMap.get(name) ?? 0; }
+  istAbgeschlossen(id: string): boolean { return this.abgeschlossenSet.has(id); }
+  loreFreigeschaltet(id: string): boolean { return this.loreSet.has(id); }
+  codex(): CodexEintrag[] {
+    return this.loreDefs.filter((l) => this.loreSet.has(l.id))
+      .map((l) => ({ id: l.id, titel: l.titel, text: l.text, art: l.art }));
+  }
+  entscheidungenListe(): { questId: string; frage: string; wahl: string; folge: string }[] {
+    const out = [];
+    for (const d of this.defs) {
+      if (!d.entscheidung) continue;
+      const wahl = this.entscheidungen.get(d.entscheidung.id);
+      const opt = d.entscheidung.optionen.find((o) => o.id === wahl);
+      if (opt) out.push({ questId: d.id, frage: d.entscheidung.frage, wahl: opt.label, folge: opt.folge });
+    }
+    return out;
+  }
+  entscheidungTreffen(questId: string, optionId: string): QuestEreignis[] {
+    const d = this.nachId.get(questId);
+    if (!d?.entscheidung || this.entscheidungen.has(d.entscheidung.id)) return [];
+    const opt = d.entscheidung.optionen.find((o) => o.id === optionId);
+    if (!opt) return [];
+    this.entscheidungen.set(d.entscheidung.id, opt.id);
+    for (const [name, wert] of Object.entries(opt.ansehen ?? {})) {
+      this.ansehenMap.set(name, (this.ansehenMap.get(name) ?? 0) + wert);
+    }
+    return [{
+      art: 'fortschritt', questId: d.id, titel: d.titel,
+      text: `⚖ Entscheidung: ${opt.label} – ${opt.folge}`,
+      belohnung: { gold: opt.gold ?? 0, xp: opt.xp ?? 0, items: [] },
+    }];
+  }
+  private loreGeben(id: string | undefined, questId: string, titel: string): QuestEreignis[] {
+    if (!id || this.loreSet.has(id)) return [];
+    const lore = this.loreDefs.find((l) => l.id === id);
+    if (!lore) return [];
+    this.loreSet.add(id);
+    return [{ art: 'fortschritt', questId, titel, text: `📖 Codex: ${lore.titel} (J)` }];
   }
 
   /** Spielerlevel melden (aktiviert minLevel-Gates). Bei Levelaufstieg rufen. */
@@ -321,7 +409,9 @@ export class QuestSystem {
     // 1) Abgabebereite Quest beim Geber abgeben.
     for (const d of this.aktiveQuests()) {
       if (norm(d.geber) === n && this.istAbgabebereit(d.id)) {
-        return { dialog: d.dialogAbgabe, questId: d.id, ereignisse: this.abschliessen(d) };
+        return { dialog: d.dialogAbgabe, questId: d.id, ereignisse: this.abschliessen(d),
+          szene: d.szeneAbgabe, phase: 'abgabe',
+          entscheidung: d.entscheidung?.zeitpunkt === 'abgabe' && !this.entscheidungen.has(d.entscheidung.id) ? d.entscheidung : undefined };
       }
     }
     // 2) Aktiver sprich-Schritt mit diesem NPC als Ziel.
@@ -332,7 +422,11 @@ export class QuestSystem {
         const dialog = istLetzter && norm(d.geber) === n
           ? d.dialogAbgabe
           : d.dialogFortschritt ?? d.dialogAnnahme;
-        return { dialog, questId: d.id, ereignisse: this.schrittErledigt(d) };
+        const ereignisse = this.schrittErledigt(d);
+        const fertig = istLetzter && norm(d.geber) === n;
+        return { dialog, questId: d.id, ereignisse,
+          szene: fertig ? d.szeneAbgabe : undefined, phase: fertig ? 'abgabe' : 'fortschritt',
+          entscheidung: fertig && d.entscheidung?.zeitpunkt === 'abgabe' && !this.entscheidungen.has(d.entscheidung.id) ? d.entscheidung : undefined };
       }
     }
     // 3) Verfügbare Quest dieses Gebers annehmen (Haupt vor Neben).
@@ -345,7 +439,9 @@ export class QuestSystem {
       if (erster?.typ === 'sprich' && norm(erster.ziel) === n) {
         ereignisse.push(...this.schrittErledigt(d, true));
       }
-      return { dialog: d.dialogAnnahme, questId: d.id, ereignisse };
+      return { dialog: d.dialogAnnahme, questId: d.id, ereignisse,
+        szene: d.szeneAnnahme, phase: 'annahme',
+        entscheidung: d.entscheidung?.zeitpunkt === 'annahme' && !this.entscheidungen.has(d.entscheidung.id) ? d.entscheidung : undefined };
     }
     // 4) Geber einer laufenden / abgeschlossenen Quest: Status-Dialog.
     for (const d of this.aktiveQuests()) {
@@ -353,12 +449,12 @@ export class QuestSystem {
         const f = this.fortschritt(d.id);
         const dialog = (d.dialogFortschritt ?? d.beschreibung)
           .replace('{fortschritt}', f ? `${f.stand}/${f.ziel}` : '');
-        return { dialog, questId: d.id, ereignisse: [] };
+        return { dialog, questId: d.id, ereignisse: [], phase: 'fortschritt' };
       }
     }
     for (const d of this.abgeschlosseneQuests()) {
       if (norm(d.geber) === n && d.dialogNachher) {
-        return { dialog: d.dialogNachher, questId: d.id, ereignisse: [] };
+        return { dialog: d.dialogNachher, questId: d.id, ereignisse: [], phase: 'nachher' };
       }
     }
     return { dialog: null, questId: null, ereignisse: [] };
@@ -378,8 +474,18 @@ export class QuestSystem {
 
   /** Region betreten (Regions-ID aus aktuelleRegion() / Dungeon-Map-ID). */
   onOrt(region: string): QuestEreignis[] {
-    return this.fortschrittMelden(
+    const ereignisse = this.fortschrittMelden(
       (s) => s.typ === 'gehe' && norm(s.ziel) === norm(region), 1);
+    if (!this.besuchteRegionen.has(region)) {
+      this.besuchteRegionen.add(region);
+      const lore = this.loreDefs.find((l) => l.art === 'gebiet' && l.region === region);
+      if (lore && !this.loreSet.has(lore.id)) {
+        this.loreSet.add(lore.id);
+        ereignisse.push({ art: 'fortschritt', questId: '', titel: lore.titel,
+          text: `📖 Gebietsgeschichte: ${lore.titel} (Codex J)` });
+      }
+    }
+    return ereignisse;
   }
 
   /**
@@ -465,9 +571,13 @@ export class QuestSystem {
       } else {
         text = `Sprich mit ${d.geber} (${d.schritte[0].marker.label}). ${d.beschreibung}`;
       }
+      const wahl = d.entscheidung ? this.entscheidungen.get(d.entscheidung.id) : undefined;
+      const opt = d.entscheidung?.optionen.find((o) => o.id === wahl);
       eintraege.push({
         questId: d.id, titel: `${d.art === 'haupt' ? '★ ' : ''}${d.titel}`,
         text, status, art: d.art, kapitel: d.kapitel,
+        entscheidungText: opt ? `⚖ ${opt.label} – ${opt.folge}` : undefined,
+        wendung: st === 'abgeschlossen' ? d.wendung : undefined,
       });
     }
     return eintraege.sort((a, b) =>
@@ -496,7 +606,10 @@ export class QuestSystem {
   serialize(): QuestSpeicherstand {
     const aktiv: Record<string, AktivStand> = {};
     for (const [id, stand] of this.aktiv) aktiv[id] = { ...stand };
-    return { version: 2, aktiv, abgeschlossen: [...this.abgeschlossenSet] };
+    return { version: 2, aktiv, abgeschlossen: [...this.abgeschlossenSet],
+      entscheidungen: Object.fromEntries(this.entscheidungen),
+      lore: [...this.loreSet], ansehen: Object.fromEntries(this.ansehenMap),
+      besuchteRegionen: [...this.besuchteRegionen] };
   }
 
   /**
@@ -509,6 +622,8 @@ export class QuestSystem {
     const warnungen: string[] = [];
     this.aktiv.clear();
     this.abgeschlossenSet.clear();
+    this.entscheidungen.clear(); this.loreSet.clear();
+    this.ansehenMap.clear(); this.besuchteRegionen.clear();
     if (!roh || typeof roh !== 'object') return warnungen;
     const daten = roh as Partial<QuestSpeicherstand> & Partial<AlteRattenQuest>;
     if (daten.version !== 2) {
@@ -527,6 +642,14 @@ export class QuestSystem {
       if (this.nachId.has(id)) this.abgeschlossenSet.add(id);
       else warnungen.push(`Queststand: unbekannte abgeschlossene Quest ${String(id)} ignoriert`);
     }
+    for (const [id, wahl] of Object.entries(daten.entscheidungen ?? {})) {
+      if (typeof wahl === 'string') this.entscheidungen.set(id, wahl);
+    }
+    for (const id of daten.lore ?? []) if (typeof id === 'string') this.loreSet.add(id);
+    for (const [name, wert] of Object.entries(daten.ansehen ?? {})) {
+      if (typeof wert === 'number' && Number.isFinite(wert)) this.ansehenMap.set(name, wert);
+    }
+    for (const r of daten.besuchteRegionen ?? []) if (typeof r === 'string') this.besuchteRegionen.add(r);
     for (const [id, stand] of Object.entries(daten.aktiv ?? {})) {
       const d = this.nachId.get(id);
       if (!d || this.abgeschlossenSet.has(id)) {
@@ -611,6 +734,9 @@ export class QuestSystem {
       text: `✅ Quest abgeschlossen: ${d.titel} (+${b.gold} Gold, +${b.xp} XP${items ? `, ${items}` : ''})`,
       belohnung: b,
     }];
+    ereignisse.push(...this.loreGeben(d.lore, d.id, d.titel));
+    if (d.weltFolge) ereignisse.push({ art: 'fortschritt', questId: d.id, titel: d.titel,
+      text: `🌍 Die Welt verändert sich: ${d.weltFolge}` });
     for (const q of this.verfuegbareQuests()) {
       if (!vorherVerfuegbar.has(q.id)) {
         ereignisse.push({

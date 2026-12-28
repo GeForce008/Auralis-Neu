@@ -626,3 +626,23 @@ html, body { background: #08090b; color: var(--pergament); }
     transparent 55%, rgba(40,24,52,.3) 100%);
 }
 .schadenszahl { text-shadow: 0 2px 4px #000, 0 0 9px rgba(176,110,40,.55); }
+
+/* v1.5.0 Story-Tiefe: Cutscene-Dialog + Codex */
+.szene { position: absolute; inset: 0; pointer-events: auto; z-index: 40;
+  display: flex; flex-direction: column; justify-content: space-between;
+  background: linear-gradient(180deg, rgba(0,0,0,.55), transparent 22%, transparent 62%, rgba(0,0,0,.72)); }
+.szene.hidden { display: none; }
+.szene-balken { height: 7vh; background: #000; }
+.szene-inhalt { align-self: center; width: min(760px, 94vw); margin-bottom: 9vh;
+  background: rgba(10,12,16,.92); border: 1px solid rgba(201,162,39,.75);
+  border-radius: 14px; padding: 20px 24px; box-shadow: 0 18px 60px rgba(0,0,0,.7); }
+.szene-name { font-weight: 900; color: #ffd75e; font-size: 17px; letter-spacing: .03em; margin-bottom: 8px; }
+.szene-text { font-size: 18px; line-height: 1.55; color: #f2e9d4; min-height: 56px; }
+.szene-btns { display: flex; gap: 10px; margin-top: 16px; justify-content: flex-end; }
+.szene-wahl { display: flex; flex-direction: column; gap: 9px; margin-top: 14px; }
+.szene-wahl.hidden { display: none; }
+.szene-option { text-align: left; }
+.questlog-codex-titel { font-weight: 900; color: #ffd75e; margin: 18px 0 8px; font-size: 16px; }
+.questlog-entscheidung { color: #d8c9ff; margin-top: 6px; font-size: 13.5px; }
+.questlog-wendung { color: #b9d7a8; margin-top: 6px; font-size: 13.5px; font-style: italic; }
+.codex-eintrag summary { cursor: pointer; font-weight: 700; color: #f4e7c3; }

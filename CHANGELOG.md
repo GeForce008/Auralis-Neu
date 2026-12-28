@@ -2,6 +2,28 @@
 
 Alle nennenswerten Änderungen, neueste zuerst. Format: Version – Datum – Stufe. Jeder Eintrag sagt ehrlich, was drin ist und was noch offen ist. Einzelne Bugfixes stehen zusätzlich in [HOTFIXES.md](HOTFIXES.md).
 
+## v1.5.0 – Story-Tiefe: Aschekrone erzählt (2026-12-28)
+- **Cutscene-Dialoge:** Alle 14 Hauptquests haben Annahme- und
+  Abgabe-Szenen mit mehreren Sprechern (Letterbox, Weiter/
+  Überspringen, E) statt Ein-Satz-Dialogen.
+- **Entscheidungen mit Folgen (7):** Keller versiegeln oder
+  Vorräte retten, Rudel ziehen lassen oder ausrotten, Lene
+  verschonen oder ausliefern, Gruft-Schätze, Salzarbeiter,
+  Korbins Schuld, Schicksal der Aschekrone. Folgen: Ansehen,
+  Gold/XP, NPC-Erinnerungen, Korbin-Preis 8 statt 12 Gold.
+- **Charaktere mit Motivation/Beziehungen:** Elna, Marla, Bram,
+  Fenja, Runa, Korbin, Vera, Talia, Yara, Nyra, Hagen, Tammo –
+  Profile + Ansehen im Questlog-Codex (J).
+- **Lore-Codex:** 22 Bücher/Briefe/Gebietsgeschichten, freigeschaltet
+  durch Quests und Betreten von Gebieten, im Questlog lesbar.
+- **NPCs erinnern sich** an Entscheidungen und Taten; die Welt
+  verändert sich sichtbar (Meldungen + Dialoge je Kapitel).
+- **6 neue Quest-Ketten** mit Wendungen: Marlas Brief/Brams
+  Antwort, Severins Wache (Verräter), Hildas Berg, Idas Sägewerk.
+  Nebenquests haben Wendungen statt nur Töte-X.
+- Speicherstand erweitert (Entscheidungen/Lore/Ansehen/Regionen),
+  alte Stände laden weiter. Test: `npm run test:story`.
+
 ## v1.4.0 – Fadenkreuz, Ego-Ansicht, Animationen überall (2026-12-28)
 - **Richtiges Fadenkreuz:** vier Linien + Punkt statt Punkt allein,
   Ziel-Markierung (rot/gold), Lade-Ring beim Bogen-Spannen,

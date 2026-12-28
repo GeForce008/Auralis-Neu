@@ -259,6 +259,13 @@ export interface MinimapDot { x: number; z: number; color: string; r?: number; c
 export interface QuestlogEintrag {
   titel: string; text: string; status: 'aktiv' | 'erledigt' | 'offen';
   questId?: string; zielLabel?: string; verfolgt?: boolean;
+  entscheidungText?: string; wendung?: string;
+}
+export interface CodexEintragHud { titel: string; text: string; art: string }
+export interface SzeneZeile { sprecher: string; text: string; stimmung?: string }
+export interface SzeneEntscheidung {
+  frage: string;
+  optionen: { id: string; label: string; folge: string }[];
 }
 /** Quest-Navi (v1.1.3): Zielpeilung + Entfernung für Kompass/Rand-Pfeil. */
 export interface NaviInfo { bearingGrad: number; dist: number; label: string }
@@ -298,6 +305,11 @@ export class Hud {
   private perfBox!: HTMLElement;
   private logBox!: HTMLElement; private logBody!: HTMLElement;
   private dialogBox!: HTMLElement; private dialogName!: HTMLElement; private dialogText!: HTMLElement;
+  private szeneBox!: HTMLElement; private szeneName!: HTMLElement; private szeneText!: HTMLElement;
+  private szeneWeiter!: HTMLButtonElement; private szeneWahl!: HTMLElement;
+  private szeneZeilen: SzeneZeile[] = []; private szeneIndex = 0;
+  private szeneEntscheidung: SzeneEntscheidung | null = null;
+  private szeneCallback: ((optionId: string | null) => void) | null = null;
   private invBox!: HTMLElement; private invBody!: HTMLElement; private invGold!: HTMLElement;
   // Neues Inventar (v1.0.0): Ausrüstung, Stats, Detail/Vergleich, Materialien
   private invAusruestung!: HTMLElement; private invStats!: HTMLElement;
@@ -892,6 +904,20 @@ export class Hud {
     const dlgBtn = el('button', 'btn', this.dialogBox, 'Weiter (E)') as HTMLButtonElement;
     dlgBtn.onclick = () => this.cb.onDialogClose();
 
+    // Cutscene-Dialog v1.5.0: Letterbox, Mehrsprecher, Entscheidungen
+    this.szeneBox = el('div', 'szene hidden', r);
+    el('div', 'szene-balken oben', this.szeneBox);
+    const szeneInhalt = el('div', 'szene-inhalt', this.szeneBox);
+    this.szeneName = el('div', 'szene-name', szeneInhalt);
+    this.szeneText = el('div', 'szene-text', szeneInhalt);
+    this.szeneWahl = el('div', 'szene-wahl hidden', szeneInhalt);
+    const szeneBtns = el('div', 'szene-btns', szeneInhalt);
+    this.szeneWeiter = el('button', 'btn', szeneBtns, 'Weiter (E)') as HTMLButtonElement;
+    this.szeneWeiter.onclick = () => this.szeneWeiterKlick();
+    const szeneSkip = el('button', 'btn small', szeneBtns, 'Überspringen') as HTMLButtonElement;
+    szeneSkip.onclick = () => { this.szeneIndex = this.szeneZeilen.length - 1; this.szeneWeiterKlick(); };
+    el('div', 'szene-balken unten', this.szeneBox);
+
     // Inventar (v1.0.0): Ausrüstung + Stats oben, Raster mit
     // Seltenheitsfarben, Detail/Vergleich darunter, Materialien, Gold.
     // Neue Bereiche mit Inline-Styles (style.css gehört einem anderen Strang).
@@ -1234,14 +1260,13 @@ export class Hud {
     }
   }
 
-  setQuestlog(eintraege: QuestlogEintrag[]): void {
+  setQuestlog(eintraege: QuestlogEintrag[], codex: CodexEintragHud[] = [], entscheidungen: { frage: string; wahl: string; folge: string }[] = []): void {
     const symbol = { aktiv: '▶', erledigt: '✅', offen: '○' } as const;
     const statusText = { aktiv: 'Aktiv', erledigt: 'Erledigt', offen: 'Noch offen' } as const;
     this.questlogBody.innerHTML = '';
     if (!eintraege.length) {
       el('div', 'questlog-leer', this.questlogBody,
         'Noch keine Quest. Sprich mit Bürgermeisterin Elna auf dem Marktplatz von Grauwacht.');
-      return;
     }
     for (const e of eintraege) {
       const box = el('div',
@@ -1255,9 +1280,34 @@ export class Hud {
       if (e.zielLabel && e.status !== 'erledigt') {
         el('div', 'questlog-ziel', box, `🧭 Ziel: ${e.zielLabel}`);
       }
+      if (e.entscheidungText) el('div', 'questlog-entscheidung', box, e.entscheidungText);
+      if (e.wendung) el('div', 'questlog-wendung', box, `🔍 Wendung: ${e.wendung}`);
       if (e.questId && e.status !== 'erledigt') {
         box.title = 'Klicken: Diese Quest verfolgen (Navi zeigt den Weg)';
         box.onclick = () => this.cb.onQuestWaehlen?.(e.questId!);
+      }
+    }
+    if (entscheidungen.length) {
+      el('div', 'questlog-codex-titel', this.questlogBody, '⚖ Deine Entscheidungen');
+      for (const e of entscheidungen) {
+        const box = el('div', 'questlog-eintrag erledigt', this.questlogBody);
+        el('div', 'questlog-kopf', box, `⚖ ${e.wahl}`);
+        el('div', 'questlog-text', box, `${e.frage} – ${e.folge}`);
+      }
+    }
+    if (codex.length) {
+      el('div', 'questlog-codex-titel', this.questlogBody, `📖 Story-Codex (${codex.length}) – Bücher, Briefe, Gebiete`);
+      for (const c of codex) {
+        const det = document.createElement('details');
+        det.className = 'questlog-eintrag erledigt codex-eintrag';
+        const sum = document.createElement('summary');
+        sum.textContent = c.titel;
+        det.appendChild(sum);
+        const txt = document.createElement('div');
+        txt.className = 'questlog-text';
+        txt.textContent = c.text;
+        det.appendChild(txt);
+        this.questlogBody.appendChild(det);
       }
     }
   }
@@ -1638,7 +1688,56 @@ export class Hud {
     this.dialogText.textContent = text;
     this.dialogBox.classList.remove('hidden');
   }
-  hideDialog(): void { this.dialogOpen = false; this.dialogBox.classList.add('hidden'); }
+  hideDialog(): void { this.dialogOpen = false; this.dialogBox.classList.add('hidden'); this.szeneBox.classList.add('hidden'); }
+  get szeneOpen(): boolean { return !this.szeneBox.classList.contains('hidden'); }
+  showSzene(zeilen: SzeneZeile[], entscheidung: SzeneEntscheidung | null,
+    callback: (optionId: string | null) => void): void {
+    this.szeneZeilen = zeilen; this.szeneIndex = 0;
+    this.szeneEntscheidung = entscheidung; this.szeneCallback = callback;
+    this.dialogOpen = true;
+    this.dialogBox.classList.add('hidden');
+    this.szeneBox.classList.remove('hidden');
+    this.szeneZeigen();
+  }
+  private szeneZeigen(): void {
+    const zeile = this.szeneZeilen[this.szeneIndex];
+    if (!zeile) return;
+    this.szeneName.textContent = zeile.stimmung ? `${zeile.sprecher} · ${zeile.stimmung}` : zeile.sprecher;
+    this.szeneText.textContent = zeile.text;
+    this.szeneWahl.classList.add('hidden');
+    this.szeneWeiter.textContent = this.szeneIndex < this.szeneZeilen.length - 1
+      ? `Weiter (E) · ${this.szeneIndex + 1}/${this.szeneZeilen.length}`
+      : (this.szeneEntscheidung ? '⚖ Entscheiden' : 'Schließen (E)');
+  }
+  szeneWeiterKlick(): void {
+    if (this.szeneIndex < this.szeneZeilen.length - 1) {
+      this.szeneIndex++; this.szeneZeigen(); return;
+    }
+    if (this.szeneEntscheidung) {
+      const ent = this.szeneEntscheidung;
+      this.szeneEntscheidung = null;
+      this.szeneName.textContent = '⚖ Deine Entscheidung';
+      this.szeneText.textContent = ent.frage;
+      this.szeneWahl.innerHTML = '';
+      this.szeneWahl.classList.remove('hidden');
+      for (const opt of ent.optionen) {
+        const b = el('button', 'btn szene-option', this.szeneWahl, opt.label) as HTMLButtonElement;
+        b.title = opt.folge;
+        b.onclick = () => {
+          this.szeneBox.classList.add('hidden');
+          this.dialogOpen = false;
+          const cb = this.szeneCallback; this.szeneCallback = null;
+          cb?.(opt.id);
+        };
+      }
+      this.szeneWeiter.textContent = 'Wähle oben';
+      return;
+    }
+    this.szeneBox.classList.add('hidden');
+    this.dialogOpen = false;
+    const cb = this.szeneCallback; this.szeneCallback = null;
+    cb?.(null);
+  }
   /** Alte Inventar-Anzeige (v0.9.2-Liste) – bleibt für Kompatibilität. */
   toggleInventory(items: { name: string; count: number; hint: string }[], gold: number): void {
     this.inventoryOpen = !this.inventoryOpen;

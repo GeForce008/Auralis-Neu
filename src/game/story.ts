@@ -11,6 +11,8 @@
 // Koordinaten stehen dann in der Map (Marker lösen über NPC-Name/Region auf).
 
 import type { QuestDef, QuestMarker, QuestSchritt } from './quests';
+import { storyTiefeAnwenden } from './story-tiefe';
+export { ALLE_LORE, CHARAKTERE, npcErinnerung } from './story-tiefe';
 
 // ---------- Regionen (IDs = Vertrag mit Strang C) ----------
 
@@ -720,4 +722,95 @@ export const NEBENQUESTS: QuestDef[] = [
   },
 ];
 
-export const ALLE_QUESTS: QuestDef[] = [...HAUPTQUESTS, ...NEBENQUESTS];
+
+// ---------- Neue Quest-Ketten v1.5.0 (kleine Geschichten mit Wendung) ----------
+export const KETTENQUESTS: QuestDef[] = [
+  {
+    id: 'kette_marla_brief_1', titel: 'Marlas Brief', kapitel: 1, art: 'neben',
+    geber: 'Wirtin Marla', region: 'grauwacht',
+    beschreibung: 'Marla hat einen Brief an Bram, den sie seit Jahren nicht abschickt. Du sollst ihn bringen – ungeöffnet.',
+    voraussetzung: ['haupt_02_zeichen_in_der_asche'],
+    schritte: [sprich('Wirtin Marla', MARLA), sprich('Schmied Bram', BRAM, 'Bring Bram Marlas Brief.'), sprich('Wirtin Marla', MARLA)],
+    belohnung: { gold: 60, xp: 90, items: [{ id: 'brot', anzahl: 1, seltenheit: 'gewoehnlich' }] },
+    dialogAnnahme: 'Dieser Brief liegt seit drei Jahren in meiner Schublade. An Bram. Öffne ihn nicht, lies ihn nicht, riech nicht einmal daran. Bring ihn hin und komm zurück.',
+    dialogFortschritt: 'Bram, Schmiede, Brief. Und kein Wort zu Elna, die macht daraus ein Stadtereignis.',
+    dialogAbgabe: 'Er hat ihn gelesen? Und was hat er gesagt? … Nichts? Bram sagt immer nichts, wenn es wichtig ist. Danke. Wirklich.',
+    dialogNachher: 'Bram war gestern hier. Hat Suppe bestellt. Zum ersten Mal seit Jahren. Zufall, bestimmt.',
+    wendung: 'Im Brief stand keine Liebeserklärung, sondern eine Entschuldigung – für einen Streit vor 30 Jahren.',
+  },
+  {
+    id: 'kette_marla_brief_2', titel: 'Brams Antwort', kapitel: 2, art: 'neben',
+    geber: 'Schmied Bram', region: 'grauwacht',
+    beschreibung: 'Bram hat eine Antwort geschmiedet statt geschrieben: ein kleines Eisenherz für Marla.',
+    voraussetzung: ['kette_marla_brief_1'],
+    schritte: [sprich('Schmied Bram', BRAM), sammle('eisenerz', 2, 'Sammle 2 Eisenerz für Brams Geschenk.', ortMarker('grauwacht', 'Umgebung von Grauwacht')), sprich('Schmied Bram', BRAM), sprich('Wirtin Marla', MARLA, 'Bring Marla Brams Eisenherz.')],
+    belohnung: { gold: 100, xp: 160, items: [{ id: 'trank', anzahl: 2, seltenheit: 'gewoehnlich' }] },
+    dialogAnnahme: 'Marlas Brief … Ich schreibe keine Briefe. Ich schmiede. Zwei Eisenerz, dann mache ich etwas, das sagt, was ich nicht kann.',
+    dialogFortschritt: 'Zwei Eisenerz. Und erzähl Marla nichts. Sie soll es sehen, nicht hören.',
+    dialogAbgabe: 'Marla hat das Eisenherz genommen und nichts gesagt. Dann hat sie gelacht und geweint, beides gleichzeitig. Frauen. Danke, Held.',
+    dialogNachher: 'Marla stellt das Herz auf die Theke. Gäste fragen, sie grinst nur.',
+    wendung: 'Bram und Marla waren vor 30 Jahren verlobt – der Brand im Aschenreich trennte sie.',
+  },
+  {
+    id: 'kette_severin_wache_1', titel: 'Die Wache von Goldmarkt', kapitel: 4, art: 'neben',
+    geber: 'Hauptmann Severin', region: 'handelsstadt',
+    beschreibung: 'Hauptmann Severin traut seinen eigenen Wachen nicht mehr. Jemand verkauft Dienstpläne an den Kult.',
+    voraussetzung: ['haupt_07_der_weg_nach_goldmarkt'],
+    schritte: [sprich('Hauptmann Severin', npcMarker('Hauptmann Severin', 'handelsstadt', 'Tor von Goldmarkt')),
+      toete('aschenkultist', 3, 'Besiege 3 Aschenkultisten vor den Toren von Goldmarkt.', ortMarker('handelsstadt', 'Tore von Goldmarkt')),
+      sprich('Hauptmann Severin', npcMarker('Hauptmann Severin', 'handelsstadt', 'Tor von Goldmarkt'))],
+    belohnung: { gold: 280, xp: 340, items: [{ id: 'grosser-trank', anzahl: 1, seltenheit: 'selten' }] },
+    dialogAnnahme: 'Jemand verkauft unsere Dienstpläne. Der Kult weiß immer, wann das Tor unbewacht ist. Drei Kultisten draußen – und schau, ob sie Pläne bei sich tragen.',
+    dialogFortschritt: 'Drei Kultisten vor den Toren. Und bring mir, was sie bei sich tragen.',
+    dialogAbgabe: 'Die Pläne tragen das Siegel meiner eigenen Wache. Also ist der Verräter einer von uns. Vera darf das noch nicht wissen – erst brauche ich den Namen.',
+    dialogNachher: 'Die Wache steht. Wer auch immer verkauft – er wird nervös.',
+    wendung: 'Der Verräter ist in Severins eigener Wache.',
+  },
+  {
+    id: 'kette_severin_wache_2', titel: 'Der Name im Dienstplan', kapitel: 4, art: 'neben',
+    geber: 'Hauptmann Severin', region: 'handelsstadt', minLevel: 8,
+    beschreibung: 'Severin hat den Verräter gefunden: sein eigener Stellvertreter, erpresst vom Kult.',
+    voraussetzung: ['kette_severin_wache_1', 'haupt_08_die_gilde_blutet'],
+    schritte: [sprich('Hauptmann Severin', npcMarker('Hauptmann Severin', 'handelsstadt', 'Tor von Goldmarkt')),
+      sprich('Gildemeisterin Vera', VERA, 'Bring Vera Severins Bericht.'),
+      sprich('Hauptmann Severin', npcMarker('Hauptmann Severin', 'handelsstadt', 'Tor von Goldmarkt'))],
+    belohnung: { gold: 350, xp: 450, items: [{ id: 'elixier', anzahl: 1, seltenheit: 'episch' }] },
+    dialogAnnahme: 'Mein Stellvertreter. Der Kult hat seine Familie bedroht. Er hat gestanden und weint seit Stunden. Bring Vera meinen Bericht – sie entscheidet, ob er hängt oder hilft.',
+    dialogFortschritt: 'Vera, Gildenhaus, Bericht. Und sag ihr: Er hat aus Angst gehandelt, nicht aus Gier.',
+    dialogAbgabe: 'Vera lässt ihn leben und für uns spionieren. Goldmarkt hat jetzt einen Maulwurf im Kult. Dank dir ist die Stadt sicherer – und ein Mann darf bei seiner Familie bleiben.',
+    dialogNachher: 'Die Wache von Goldmarkt steht wieder. Alle. Wirklich alle.',
+    wendung: 'Der Verräter wurde erpresst – jetzt spioniert er für die Gilde.',
+  },
+  {
+    id: 'kette_hilda_berg_1', titel: 'Hildas Berg', kapitel: 4, art: 'neben',
+    geber: 'Älteste Hilda', region: 'bergdorf',
+    beschreibung: 'Älteste Hilda hört den Berg singen. Kolja sagt, das ist der Wind. Hilda sagt, Kolja ist taub.',
+    voraussetzung: ['neben_kolja_spinnen'],
+    schritte: [sprich('Älteste Hilda', npcMarker('Älteste Hilda', 'bergdorf', 'Steinfall')),
+      gehe('bergdorf', 'Geh zur Mine von Steinfall und lausche.', ortMarker('bergdorf', 'Mine von Steinfall')),
+      sprich('Älteste Hilda', npcMarker('Älteste Hilda', 'bergdorf', 'Steinfall'))],
+    belohnung: { gold: 200, xp: 260, items: [{ id: 'eisenerz', anzahl: 2, seltenheit: 'gewoehnlich' }] },
+    dialogAnnahme: 'Der Berg singt, Kind. Tief und langsam, wie ein alter Mann im Schlaf. Kolja sagt Wind. Geh zur Mine und hör selbst. Und wenn du es hörst, sag es ihm. Laut.',
+    dialogFortschritt: 'Mine, lauschen, nicht einschlafen. Der Berg singt keine Schlaflieder. Hoffentlich.',
+    dialogAbgabe: 'Du hast es gehört! Ich wusste es. Der Berg warnt uns vor dem, was im Vulkan aufwacht. Steinfall wird bereit sein. Dank dir, Kind.',
+    dialogNachher: 'Der Berg singt leiser jetzt. Gut so. Er soll schlafen.',
+    wendung: 'Das Singen war das Echo des Aschenkerns – der Berg spürte Malachar.',
+  },
+  {
+    id: 'kette_ida_saege_1', titel: 'Idas Sägewerk', kapitel: 2, art: 'neben',
+    geber: 'Sägemüllerin Ida', region: 'holzfaellerdorf',
+    beschreibung: 'Ida und Bertram streiten, wer wichtiger ist. Ida will einen Beweis: ein Haus, das nur sie gebaut hat.',
+    voraussetzung: ['neben_bertram_eichenholz'],
+    schritte: [sprich('Sägemüllerin Ida', npcMarker('Sägemüllerin Ida', 'holzfaellerdorf', 'Fichtenhain')),
+      sammle('holz', 8, 'Sammle 8 Holz für Idas Haus.', ortMarker('wald', 'Eichenwald')),
+      sprich('Sägemüllerin Ida', npcMarker('Sägemüllerin Ida', 'holzfaellerdorf', 'Fichtenhain'))],
+    belohnung: { gold: 220, xp: 280, items: [] },
+    dialogAnnahme: 'Bertram fällt Bäume, ich mache Häuser daraus. Wer ist wichtiger? Acht Holz, dann baue ich ein Haus, das nur meins ist. Er wird staunen. Oder beleidigt sein. Beides gut.',
+    dialogFortschritt: 'Acht Holz. Bertram darf nichts davon wissen. Er würde helfen und dann behaupten, es war seine Idee.',
+    dialogAbgabe: 'Das Haus steht! Bertram hat gestarrt, dann gelacht, dann gesagt: „Schön. Unser Haus.“ Unser! Nach zwanzig Jahren. Danke, Held.',
+    dialogNachher: 'Bertram und ich bauen jetzt zusammen. Streiten tun wir immer noch. Gehört dazu.',
+    wendung: 'Idas Haus wurde das erste gemeinsame Haus von Ida und Bertram.',
+  },
+];
+
+export const ALLE_QUESTS: QuestDef[] = storyTiefeAnwenden([...HAUPTQUESTS, ...NEBENQUESTS, ...KETTENQUESTS]);

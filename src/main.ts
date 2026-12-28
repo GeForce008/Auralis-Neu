@@ -56,7 +56,7 @@ import aschenkernText from './maps/aschenkern.json?raw';
 import { Inventar, startInventar, itemDef } from './game/items';
 import { LootSystem, lootFuerGegner, dropName } from './game/loot';
 import { QuestSystem } from './game/quests';
-import { ALLE_QUESTS } from './game/story';
+import { ALLE_QUESTS, ALLE_LORE, CHARAKTERE, npcErinnerung } from './game/story';
 import { LagerSystem, stadtOrt, hausOrt, type LagerOrt, type InventarSchnittstelle } from './game/lager';
 import { SammelSystem } from './game/sammeln';
 import { BauSystem, BAUTEILE } from './game/bauen';
@@ -224,7 +224,7 @@ const player = {
 const xpNext = () => 100 * player.level;
 // v1.0.0 MMORPG-Kern: Inventar/Waffen/Loot/Quests/Lager/Bauen/Sammeln
 let inventar: Inventar = startInventar();
-const quests = new QuestSystem(ALLE_QUESTS);
+const quests = new QuestSystem(ALLE_QUESTS, ALLE_LORE);
 const lager = new LagerSystem();
 lager.registriereHaus(BASIS_ID);
 const invAdapter: InventarSchnittstelle = {
@@ -241,6 +241,11 @@ function itemErhalten(id: string, n = 1, still = false): void {
 }
 function questEreignis(e: { art: string; text: string; belohnung?: { gold: number; xp: number; items: { id: string; anzahl: number }[] } }): void {
   hud.toast(e.text);
+  if (e.art !== 'abgeschlossen' && e.belohnung && (e.belohnung.gold || e.belohnung.xp)) {
+    player.gold += e.belohnung.gold;
+    if (e.belohnung.xp) gainXp(e.belohnung.xp);
+    charakterSpeichernBald();
+  }
   if (e.art === 'abgeschlossen' && e.belohnung) {
     player.gold += e.belohnung.gold;
     hud.toast(`🎁 Belohnung: +${e.belohnung.gold} Gold · +${e.belohnung.xp} XP${e.belohnung.items.length ? ' · ' + e.belohnung.items.map((i) => itemDef(i.id)?.name ?? i.id).join(', ') : ''}`);
@@ -1623,7 +1628,14 @@ function updateQuestHud(): void {
     zielLabel: quests.marker(q.questId)?.label
       ?? quests.def(q.questId)?.schritte[0].marker.label,
     verfolgt: q.questId === nq.questId,
-  })));
+    entscheidungText: q.entscheidungText, wendung: q.wendung,
+  })), [
+    ...quests.codex(),
+    ...CHARAKTERE.filter((c) => quests.ansehenVon(c.name) !== 0
+      || quests.abgeschlosseneQuests().some((q) => q.geber === c.name))
+      .map((c) => ({ id: c.name, titel: `👤 ${c.name}`, art: 'person',
+        text: `${c.motivation} ${c.beziehung} Ansehen: ${quests.ansehenVon(c.name)}` })),
+  ], quests.entscheidungenListe());
 }
 
 function gainXp(amount: number): void {
@@ -1675,15 +1687,34 @@ function talkTo(n: RuntimeNpc): void {
   if (n.def.kind === 'gegner') return;
   const qr = quests.onSprechen(name);
   for (const e of qr.ereignisse) questEreignis(e);
+  if (qr.szene?.length) {
+    mausFreigeben(); updateQuestHud();
+    hud.showSzene(qr.szene, qr.entscheidung ?? null, (optionId) => {
+      if (optionId && qr.questId) {
+        for (const e of quests.entscheidungTreffen(qr.questId, optionId)) questEreignis(e);
+      }
+      updateQuestHud(); updateStatsHud(); charakterSpeichernBald();
+      mausFangen();
+    });
+    return;
+  }
   if (qr.dialog) { hud.showDialog(name, qr.dialog); mausFreigeben(); updateQuestHud(); return; }
+  const erinnerung = npcErinnerung(name,
+    (id) => quests.istAbgeschlossen(id),
+    (id) => quests.entscheidungVon(id),
+    (n) => quests.ansehenVon(n));
+  if (erinnerung && !name.includes('Händler') && !name.includes('Schmied')) {
+    hud.showDialog(name, erinnerung); mausFreigeben(); return;
+  }
   let text = '';
   if (name.includes('Fahrender Händler')) {
-    if (player.gold >= 12) {
-      player.gold -= 12;
+    const korbinPreis = quests.entscheidungVon('korbin_schuld') === 'ablehnen' ? 8 : 12;
+    if (player.gold >= korbinPreis) {
+      player.gold -= korbinPreis;
       itemErhalten('trank', 1, true);
-      text = 'Korbin hält den Karren an: „Heiltrank für 12 Gold, Reisender – günstiger als in der Stadt! ' +
+      text = `Korbin hält den Karren an: „Heiltrank für ${korbinPreis} Gold, Reisender – günstiger als in der Stadt! ` +
         'Ich fahre Salzbucht, Grauwacht und Eichenwald ab. Halt mich einfach an, wenn du was brauchst.“';
-      hud.toast('🧪 Heiltrank gekauft (−12 Gold)');
+      hud.toast(`🧪 Heiltrank gekauft (−${korbinPreis} Gold)`);
       sound.klick(); updateStatsHud();
     } else {
       text = 'Korbin lacht: „12 Gold für einen Heiltrank, Freund. Ohne Gold keine Ware – ' +
@@ -1719,6 +1750,7 @@ function talkTo(n: RuntimeNpc): void {
 }
 
 function interact(): void {
+  if (hud.szeneOpen) { hud.szeneWeiterKlick(); return; }
   if (hud.dialogOpen) { hud.hideDialog(); return; }
   if (loot.aufsammelnNaechstes(player.pos)) return;
   const knoten = sammeln.naechsterKnoten(player.pos, 3.4);
@@ -2024,7 +2056,7 @@ window.addEventListener('keydown', (ev) => {
     hud.hideEinstellungen();
     return;
   }
-  if ((ev.target as HTMLElement | null)?.closest('input, textarea, select')) return;
+  if (ev.target instanceof HTMLElement && ev.target.closest('input, textarea, select')) return;
   if (benchmarkLaeuft) {
     if (ev.code === 'Escape') benchmarkAbbrechen();
     return; // keine Eingabe ins Spielgeschehen während der Messung
@@ -3334,6 +3366,8 @@ interface AuralisHooks {
   aktionTest: (art: string) => void;
   schwimmt: () => boolean;
   waffeTest: (id: string) => void;
+  storyTest: () => string | null;
+  storyState: () => { codex: number; entscheidungen: number; szeneOffen: boolean };
 }
 const hooks: AuralisHooks = {
   get ready() { return ready; },
@@ -3425,6 +3459,9 @@ hud.setWetterState(wetter.automatik, wetter.wetter); },
   aktionTest: (art) => spielerAktion.trigger(art as never, 1.4, 8),
   schwimmt: () => schwimmt,
   waffeTest: (id) => { inventar.hinzufuegen(id, 1); const i = inventar.slots.findIndex((x) => x?.id === id); if (i >= 0) inventar.ausruesten(i, 99); spielerFigurNeu(); },
+  storyTest: () => { const n = nearestNpc(12); if (n) talkTo(n); return n?.def.name ?? null; },
+  storyState: () => ({ codex: quests.codex().length,
+    entscheidungen: quests.entscheidungenListe().length, szeneOffen: hud.szeneOpen }),
 };
 (window as unknown as { __auralis: AuralisHooks }).__auralis = hooks;
 
