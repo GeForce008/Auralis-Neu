@@ -2,6 +2,27 @@
 
 Alle nennenswerten Änderungen, neueste zuerst. Format: Version – Datum – Stufe. Jeder Eintrag sagt ehrlich, was drin ist und was noch offen ist. Einzelne Bugfixes stehen zusätzlich in [HOTFIXES.md](HOTFIXES.md).
 
+## v1.1.3 – Wolf + Quest-Navi (2026-12-28)
+- **Wolf komplett neu** (Ronnys Screenshot: „sieht immer noch aus wie
+  Maus/Ratte“): Ursache gefunden – ein Groß-/Kleinschreibungs-Fehler
+  ließ alle Wölfe auf das Ratten-Modell zurückfallen, er sah
+  buchstäblich eine Ratte. Behoben, plus Modell komplett neu statt
+  Kugel-Rumpf mit gemergten Stummelbeinen ohne Bein-Animation. Jetzt echte
+  Wolf-Proportionen: Widerrist ~1,15 m, Körperlänge ~1,6 m, schmaler
+  langer Rumpf, lange Beine mit Trab-Animation (diagonal), Kopf hoch
+  mit langer Schnauze + Fangzähnen, große spitze Ohren, Nackenmähne,
+  buschige Rute als eigenes Pivot, Biss-Sprung-Animation, Rudel-Aggro
+  (einen reizen = alle kommen), Leitwolf deutlich größer, kein Rosa
+  mehr an Pfoten/Ohren.
+- **Quest-Wegweiser/Navi:** Goldener Marker ◆ auf dem Kompass,
+  Richtungs-Pfeil mit Meter-Angabe am Bildschirmrand, Ziel-Marke
+  (Lichtstrahl + schwebende Raute + Name/Entfernung) in der Welt,
+  Raute auf Minimap und großer Karte, Ziel + Entfernung im
+  Quest-Tracker. Standard folgt der Hauptstory; im Questlog (J)
+  Quest anklicken = diese verfolgen, erneut klicken = Leitfaden.
+  Ziele in Dungeons führen ans Eingangs-Portal, bewegliche NPCs
+  (Korbin) werden live verfolgt.
+
 ## v1.1.2 – Editor zieht mit (2026-12-28)
 - **Editor lädt die neueste Live-Map:** Start lädt immer die Live-Map
   (Repo, danach Cloud-Check). Ein alter lokaler Entwurf blockiert sie

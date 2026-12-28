@@ -204,6 +204,8 @@ export interface HudCallbacks {
   /** Benchmark aus dem Hauptmenü starten / laufenden Lauf abbrechen. */
   onBenchmark: () => void;
   onBenchmarkCancel: () => void;
+  /** Questlog-Klick: diese Quest verfolgen (Navi zeigt dorthin, v1.1.3). */
+  onQuestWaehlen?: (questId: string) => void;
 }
 
 const ZEIT_OPTIONEN: [ZeitPreset, string][] = [
@@ -253,8 +255,13 @@ const KARTE = {
   ] as { id: string; name: string; icon: string; x: number; z: number; art: string }[],
 };
 
-export interface MinimapDot { x: number; z: number; color: string; r?: number }
-export interface QuestlogEintrag { titel: string; text: string; status: 'aktiv' | 'erledigt' | 'offen' }
+export interface MinimapDot { x: number; z: number; color: string; r?: number; clamp?: boolean; diamond?: boolean }
+export interface QuestlogEintrag {
+  titel: string; text: string; status: 'aktiv' | 'erledigt' | 'offen';
+  questId?: string; zielLabel?: string; verfolgt?: boolean;
+}
+/** Quest-Navi (v1.1.3): Zielpeilung + Entfernung für Kompass/Rand-Pfeil. */
+export interface NaviInfo { bearingGrad: number; dist: number; label: string }
 
 function el(tag: string, cls: string, parent: HTMLElement, html = ''): HTMLElement {
   const e = document.createElement(tag);
@@ -280,6 +287,11 @@ export class Hud {
   private goldText!: HTMLElement; private coordsText!: HTMLElement;
   private wetterText!: HTMLElement;
   private kompassBand!: HTMLElement; private kompassOrt!: HTMLElement;
+  private kompassMarker!: HTMLElement; private questZiel!: HTMLElement;
+  private naviPfeil!: HTMLElement; private naviPfeilZeichen!: HTMLElement;
+  private naviPfeilText!: HTMLElement; private naviMarke!: HTMLElement;
+  private kompassGrad = 0; private navi: NaviInfo | null = null;
+  private kartenZiel: { x: number; z: number; label: string } | null = null;
   private questBox!: HTMLElement; private questTitle!: HTMLElement; private questText!: HTMLElement;
   private questFortschritt!: HTMLElement; private questFill!: HTMLElement;
   private toasts!: HTMLElement;
@@ -776,6 +788,8 @@ export class Hud {
       }
     }
     el('div', 'kompass-zeiger', kompass, '▼');
+    // Quest-Marker auf dem Kompass (◆, wandert mit der Zielpeilung)
+    this.kompassMarker = el('div', 'kompass-marker hidden', kompass, '◆');
     this.kompassOrt = el('div', 'kompass-ort', kompass, 'Grauwacht');
 
     // HUD links oben: Stufe, Leben, Erfahrung, Gold
@@ -801,6 +815,7 @@ export class Hud {
     this.questTitle = el('span', 'quest-title', qKopf, 'Quest');
     el('span', 'quest-taste', qKopf, 'J = Questlog');
     this.questText = el('div', 'quest-text', this.questBox, '');
+    this.questZiel = el('div', 'quest-ziel hidden', this.questBox, '');
     this.questFortschritt = el('div', 'quest-fortschritt hidden', this.questBox);
     this.questFill = el('div', 'quest-fill', this.questFortschritt);
     this.toasts = el('div', 'toasts', r);
@@ -816,6 +831,11 @@ export class Hud {
     right.appendChild(this.minimap);
     this.perfBox = el('div', 'perf', right, 'PERF …');
 
+    // Quest-Navi: Richtungs-Pfeil am Bildschirmrand + Ziel-Marke in der Welt
+    this.naviPfeil = el('div', 'navi-pfeil hidden', r);
+    this.naviPfeilZeichen = el('span', 'navi-pfeil-zeichen', this.naviPfeil, '➤');
+    this.naviPfeilText = el('span', 'navi-pfeil-text', this.naviPfeil, '');
+    this.naviMarke = el('div', 'navi-marke hidden', r, '');
     this.promptBox = el('div', 'prompt hidden', r);
     this.crosshairBox = el('div', 'crosshair', r, '·');
 
@@ -864,7 +884,7 @@ export class Hud {
     this.questlogBox = el('div', 'panel questlog hidden', r);
     const qlKopf = el('div', 'panel-kopf', this.questlogBox);
     el('div', 'panel-title', qlKopf, '📜 Questlog');
-    el('span', 'panel-taste', qlKopf, 'J schließt');
+    el('span', 'panel-taste', qlKopf, 'Klick = Quest verfolgen · J schließt');
     this.questlogBody = el('div', 'questlog-body', this.questlogBox);
 
     // Admin
@@ -1043,9 +1063,68 @@ export class Hud {
   /** Kompass: Blickrichtung in Grad (0 = Nord, 90 = Ost). */
   setKompass(grad: number): void {
     const norm = ((grad % 360) + 360) % 360;
+    this.kompassGrad = norm;
     // 45° = 90 px; mittlere Runde beginnt bei 720 px, Zeiger in der Mitte (180 px Fenster)
     const versatz = 180 - 720 - (norm / 45) * 90 - 45;
     this.kompassBand.style.transform = `translateX(${versatz}px)`;
+    this.naviAnzeige();
+  }
+
+  /** Quest-Navi-Ziel melden (null = kein Ziel). Peilung 0=Nord, 90=Ost. */
+  setNavi(info: NaviInfo | null): void {
+    this.navi = info;
+    this.naviAnzeige();
+  }
+
+  /** Ziel-Marke an Bildschirm-Position (Welt-Projektion aus main.ts). */
+  setNaviMarke(x: number, y: number, dist: number, label: string, sichtbar: boolean): void {
+    if (!sichtbar || !this.einstellungen.hudAn) {
+      this.naviMarke.classList.add('hidden');
+      return;
+    }
+    this.naviMarke.classList.remove('hidden');
+    this.naviMarke.style.left = `${x}px`;
+    this.naviMarke.style.top = `${y}px`;
+    this.naviMarke.innerHTML = `◆<span>${label} · ${Math.round(dist)} m</span>`;
+  }
+
+  /** Quest-Ziel auf der großen Karte (Weltkoordinaten, null = keins). */
+  setKartenZiel(ziel: { x: number; z: number; label: string } | null): void {
+    this.kartenZiel = ziel;
+    if (this.gebieteOpen) this.karteZeichnen();
+  }
+
+  private naviAnzeige(): void {
+    const info = this.navi;
+    const an = !!info && this.einstellungen.hudAn;
+    // Kompass-Marker: 2 px je Grad, Fenster ±90°
+    if (an && info) {
+      let rel = ((info.bearingGrad - this.kompassGrad + 540) % 360) - 180;
+      const klemm = Math.max(-88, Math.min(88, rel));
+      this.kompassMarker.classList.remove('hidden');
+      this.kompassMarker.style.left = `calc(50% + ${klemm * 2}px)`;
+      this.kompassMarker.style.opacity = Math.abs(rel) > 88 ? '0.55' : '1';
+      this.kompassMarker.textContent = rel < -88 ? '◀◆' : rel > 88 ? '◆▶' : '◆';
+      this.questZiel.classList.remove('hidden');
+      this.questZiel.textContent = `🧭 ${info.label} · ${Math.round(info.dist)} m`;
+      // Rand-Pfeil: zeigt relativ zur Blickrichtung, Abstand zur Mitte fest
+      const rad = (rel * Math.PI) / 180;
+      const rx = Math.min(window.innerWidth * 0.4, 430);
+      const ry = Math.min(window.innerHeight * 0.36, 300);
+      const px = window.innerWidth / 2 + Math.sin(rad) * rx;
+      const py = window.innerHeight / 2 - Math.cos(rad) * ry;
+      const nahUndGerade = Math.abs(rel) < 14 && info.dist < 90;
+      this.naviPfeil.classList.toggle('hidden', nahUndGerade);
+      this.naviPfeil.style.left = `${px}px`;
+      this.naviPfeil.style.top = `${py}px`;
+      this.naviPfeilZeichen.style.transform = `rotate(${rel - 90}deg)`;
+      this.naviPfeilText.textContent = `${Math.round(info.dist)} m`;
+    } else {
+      this.kompassMarker.classList.add('hidden');
+      this.questZiel.classList.add('hidden');
+      this.naviPfeil.classList.add('hidden');
+      this.naviMarke.classList.add('hidden');
+    }
   }
 
   setWetterState(automatik: boolean, wetter: WetterArt): void {
@@ -1115,14 +1194,29 @@ export class Hud {
   setQuestlog(eintraege: QuestlogEintrag[]): void {
     const symbol = { aktiv: '▶', erledigt: '✅', offen: '○' } as const;
     const statusText = { aktiv: 'Aktiv', erledigt: 'Erledigt', offen: 'Noch offen' } as const;
-    this.questlogBody.innerHTML = eintraege.length
-      ? eintraege.map((e) => `
-        <div class="questlog-eintrag ${e.status}">
-          <div class="questlog-kopf"><span>${symbol[e.status]} ${e.titel}</span>
-          <span class="questlog-status">${statusText[e.status]}</span></div>
-          <div class="questlog-text">${e.text}</div>
-        </div>`).join('')
-      : '<div class="questlog-leer">Noch keine Quest. Sprich mit Bürgermeisterin Elna auf dem Marktplatz von Grauwacht.</div>';
+    this.questlogBody.innerHTML = '';
+    if (!eintraege.length) {
+      el('div', 'questlog-leer', this.questlogBody,
+        'Noch keine Quest. Sprich mit Bürgermeisterin Elna auf dem Marktplatz von Grauwacht.');
+      return;
+    }
+    for (const e of eintraege) {
+      const box = el('div',
+        `questlog-eintrag ${e.status}${e.verfolgt ? ' verfolgt' : ''}${e.questId && e.status !== 'erledigt' ? ' klickbar' : ''}`,
+        this.questlogBody);
+      const kopf = el('div', 'questlog-kopf', box);
+      el('span', '', kopf, `${symbol[e.status]} ${e.titel}`);
+      el('span', 'questlog-status', kopf,
+        e.verfolgt ? '🧭 wird verfolgt' : statusText[e.status]);
+      el('div', 'questlog-text', box, e.text);
+      if (e.zielLabel && e.status !== 'erledigt') {
+        el('div', 'questlog-ziel', box, `🧭 Ziel: ${e.zielLabel}`);
+      }
+      if (e.questId && e.status !== 'erledigt') {
+        box.title = 'Klicken: Diese Quest verfolgen (Navi zeigt den Weg)';
+        box.onclick = () => this.cb.onQuestWaehlen?.(e.questId!);
+      }
+    }
   }
 
   toast(text: string): void {
@@ -1174,12 +1268,23 @@ export class Hud {
     ctx.strokeStyle = 'rgba(255,255,255,0.25)';
     ctx.strokeRect(0.5, 0.5, S - 1, S - 1);
     for (const d of dots) {
-      const x = px(d.x), z = pz(d.z);
-      if (x < 0 || x > S || z < 0 || z > S) continue;
+      let x = px(d.x), z = pz(d.z);
+      if (x < 0 || x > S || z < 0 || z > S) {
+        if (!d.clamp) continue;
+        x = Math.max(7, Math.min(S - 7, x));
+        z = Math.max(7, Math.min(S - 7, z));
+      }
       ctx.fillStyle = d.color;
       ctx.beginPath();
-      ctx.arc(x, z, d.r ?? 2.4, 0, Math.PI * 2);
+      if (d.diamond) {
+        const r = d.r ?? 5;
+        ctx.moveTo(x, z - r); ctx.lineTo(x + r, z); ctx.lineTo(x, z + r); ctx.lineTo(x - r, z);
+        ctx.closePath();
+      } else {
+        ctx.arc(x, z, d.r ?? 2.4, 0, Math.PI * 2);
+      }
       ctx.fill();
+      if (d.diamond) { ctx.strokeStyle = '#201806'; ctx.lineWidth = 1.2; ctx.stroke(); }
     }
     const x = px(player.x), z = pz(player.z);
     const fx = Math.sin(player.yaw), fz = Math.cos(player.yaw);
@@ -1393,6 +1498,29 @@ export class Hud {
       ctx.fillRect(lx - labelBreite / 2 - 5, ly - 12, labelBreite + 10, 17);
       ctx.fillStyle = hier ? '#ffd75e' : '#f4e7c3';
       ctx.fillText(ort.name, lx, ly + 1);
+      ctx.textAlign = 'left';
+    }
+
+    // Quest-Ziel (v1.1.3): goldene Raute + Name
+    if (this.kartenZiel) {
+      const [zx, zy] = P(
+        Math.min(KARTE.xMax, Math.max(KARTE.xMin, this.kartenZiel.x)),
+        Math.min(KARTE.zMax, Math.max(KARTE.zMin, this.kartenZiel.z)));
+      ctx.fillStyle = '#ffd75e';
+      ctx.strokeStyle = '#201806';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(zx, zy - 13); ctx.lineTo(zx + 10, zy); ctx.lineTo(zx, zy + 13); ctx.lineTo(zx - 10, zy);
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.font = '900 12.5px system-ui';
+      ctx.textAlign = 'center';
+      const zl = `🧭 ${this.kartenZiel.label}`;
+      const zb = ctx.measureText(zl).width;
+      const zlx = Math.min(Math.max(zx, zb / 2 + 4), W - zb / 2 - 4);
+      ctx.fillStyle = 'rgba(10,13,18,0.78)';
+      ctx.fillRect(zlx - zb / 2 - 5, zy + 15, zb + 10, 18);
+      ctx.fillStyle = '#ffd75e';
+      ctx.fillText(zl, zlx, zy + 29);
       ctx.textAlign = 'left';
     }
 

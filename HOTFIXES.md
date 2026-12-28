@@ -16,6 +16,14 @@
 
 ## Einträge
 
+### HF-5: Waldwolf sah aus wie Maus/Ratte (v1.1.3, 2026-12-28)
+
+- **Symptom:** Ronny-Screenshot v1.1.2: Waldwolf klein, rund, rosa Pfoten/Schnauze – trotz „Wolf neu“ in v1.1.0.
+- **Ursache (doppelt, im Playwright-Zoom gefunden):** 1. `main.ts` prüfte `name.includes('Wolf')` – aber „Waldwolf/Eichenwolf/Leitwolf“ enthalten „wolf“ klein, der Test war immer false, alle Wölfe fielen auf `makeRat()` zurück. Ronny sah buchstäblich eine Ratte mit Namensschild „Waldwolf“ (runde rosa Ohren, rote Augen, Schnurrhaare). Gleicher Bug bei Wald-/Grab-/Giftspinnen, Lavaelementar, Glutbestie, Strand-/Grabräubern und Aschenkultisten – das erklärt sein „fast alle Gegner sehen aus wie Mäuse“ (v1.1.1). Das „neue“ Wolf-Modell aus v1.1.0 wurde bei Gegnern nie angezeigt, nur beim Hund. 2. Auch das alte `makeWolf` selbst war ein Kugel-Rumpf mit gemergten Stummelbeinen ohne Animation.
+- **Fix:** Komplette Gegner-Modellauswahl + Aggro/Tempo/Schaden in `main.ts` case-insensitiv (Kleinschreibung); Grabwächter→Skelett, Arachna→Spinne ergänzt. Modell komplett neu: schmaler langer Rumpf, Widerrist ~1,15 m, Körper ~1,6 m, 4 animierte Bein-Pivots (Trab), Kopf hoch, lange Schnauze/Fangzähne, große spitze Ohren, Mähne/Fellzacken, buschige Rute als Pivot, Biss-Sprung (`lungeT`), Rudel-Aggro + Leitwolf 1,28× in `main.ts`, gedeckte Farben statt Rosa.
+- **Beweis:** Playwright-Screenshots Wolf groß im Bild (Seite/Front/Lauf) kritisch angesehen, tsc/Build/Tests grün. Details im Release-Bericht v1.1.3.
+- **Offen:** Look/Animation auf Ronnys PC (echte Kamera/FPS).
+
 ### HF-4: Mauer-Segmente mit sichtbaren Nähten/Lücken (v0.8.1, 2026-12-27)
 
 - **Symptom:** Ronny-Screenshot Stadtmauer: Segmente als Einzelstücke erkennbar, Kanten/Lücken zwischen ihnen. Wunsch: optisch ein großes Stück, Objekte einzeln bleiben.

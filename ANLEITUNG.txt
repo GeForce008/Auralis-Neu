@@ -7,6 +7,15 @@ Map, Keller als Dungeon) – noch kein fertiges Spiel, kein
 Server, kein Multiplayer. Ehrlich gesagt, damit du weisst,
 was du vor dir hast.
 
+NEU IN v1.1.3 WOLF + QUEST-NAVI:
+- Woelfe komplett neu: gross, lange Beine, Trab, Rudel
+  greift gemeinsam an, Leitwolf groesser - Vorsicht!
+- Quest-Navi: goldener Marker auf dem Kompass, Pfeil
+  am Bildschirmrand mit Meter-Angabe, Lichtstrahl +
+  Raute am Ziel, Raute auf Minimap/Karte (M)
+- Questlog J: Quest anklicken = diese verfolgen,
+  nochmal klicken = wieder Hauptstory-Leitfaden
+
 NEU IN v1.0.0 MMORPG-KERN:
 - Hauptstory "Die Aschekrone" + Nebenquests, Questlog J,
   Leitfaden oben links zeigt immer den naechsten Schritt

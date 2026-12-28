@@ -723,18 +723,19 @@ export function makeRat(variante: RatVariante = 'keller'): Creature {
 export type WolfFarbVariante = 'grau' | 'braun' | 'schwarz' | 'weiss';
 
 /**
- * Wolf (v1.1.0 neu, Ronny: „Wölfe sehen aus wie Mäuse“): echte
- * Wolf-Silhouette statt Kugelkörper – Widerrist ~1,15 m, Gesamtlänge
- * ~2,24 m inkl. Rute, langer schmaler Kopf mit ausgeprägter Schnauze,
- * Fangzähnen, spitzen Ohren mit Innenohr, Nackenmähne/Wangenfell,
- * tiefer Brustkorb, eingezogener Bauch, buschige leicht gesenkte Rute,
- * lange Beine mit Pfoten, helle Unterseite + dunkler Rückenstreifen,
- * bernsteinfarbene Augen. Nur 2 Meshes (Körper gemergt + Kopf-Pivot für
- * animateCreature); Beine/Rute sind in den Körper gemergt.
- * Aufrufer ohne Argument bekommen den grauen Wolf wie bisher; der Hund
- * (makeWolf + scale 0,85 in main.ts) bleibt unverändert kompatibel.
- * Nutzt die Flat-Shading-Helfer weiter unten (Funktions-Deklarationen
- * werden gehoistet, wie bei Fuchs/Wildschwein/Spinne).
+ * Wolf (v1.1.3 KOMPLETT neu – Ronnys Screenshot: „sieht immer noch aus
+ * wie Maus/Ratte“, klein/rund/rosa): Das alte Modell war ein Kugel-Rumpf
+ * mit in den Körper gemergten Stummelbeinen (keine Bein-Animation!).
+ * Jetzt echte Wolf-Proportionen: Widerrist ~1,15 m, Körperlänge ~1,6 m
+ * (Nasenspitze bis Rutenansatz), schmaler langer Rumpf, Bauch hoch über
+ * dem Boden (lange Beine sichtbar), Kopf hoch getragen mit langer
+ * schmaler Schnauze + Fangzähnen, große spitze Ohren, Nackenmähne mit
+ * Fellzacken, buschige gesenkte Rute als eigenes Pivot, 4 Beine als
+ * animierte Pivots im Trab (diagonal), Angriffs-Sprung über
+ * body.userData.lungeT (main.ts setzt ihn beim Biss).
+ * Kein Rosa mehr: Innenohr/Pfoten in gedeckten Fellfarben.
+ * Meshes: Rumpf + Kopf + Rute + 4 Beine = 7 (NPCs werden distanz-
+ * gegated, Benchmark-Budget bleibt; Wölfe sind der Blickfang).
  */
 export function makeWolf(farbVariante: WolfFarbVariante = 'grau'): Creature {
   const group = new THREE.Group();
@@ -742,86 +743,106 @@ export function makeWolf(farbVariante: WolfFarbVariante = 'grau'): Creature {
   group.add(body);
   const paletten: Record<WolfFarbVariante,
     { fell: number; mittel: number; dunkel: number; hell: number; schnauze: number; innen: number }> = {
-    grau:    { fell: 0x767c84, mittel: 0x565c64, dunkel: 0x3f444b, hell: 0xd8d4c8, schnauze: 0x9aa0a6, innen: 0xb98a7a },
-    braun:   { fell: 0x7a5c40, mittel: 0x5f4630, dunkel: 0x453322, hell: 0xe0d0b4, schnauze: 0xa88968, innen: 0xc49a7a },
-    schwarz: { fell: 0x363a41, mittel: 0x282c33, dunkel: 0x1b1e23, hell: 0x767e88, schnauze: 0x515862, innen: 0x8a6a62 },
-    weiss:   { fell: 0xe6e9ec, mittel: 0xd0d8df, dunkel: 0xaeb9c4, hell: 0xffffff, schnauze: 0xf4f6f8, innen: 0xd8a8a8 },
+    grau:    { fell: 0x6b7178, mittel: 0x4c5258, dunkel: 0x33383e, hell: 0xcac4b4, schnauze: 0x8b9096, innen: 0x6e5a4e },
+    braun:   { fell: 0x6e5a44, mittel: 0x52402f, dunkel: 0x38291c, hell: 0xc4b294, schnauze: 0x97805f, innen: 0x7a5f47 },
+    schwarz: { fell: 0x33373d, mittel: 0x25292f, dunkel: 0x171a1e, hell: 0x6a727c, schnauze: 0x4b525b, innen: 0x5c4a40 },
+    weiss:   { fell: 0xdfe5ea, mittel: 0xc2ccd6, dunkel: 0x9fadb9, hell: 0xffffff, schnauze: 0xeef2f5, innen: 0xa88a7c },
   };
   const { fell, mittel, dunkel, hell, schnauze, innen } = paletten[farbVariante];
   const parts: THREE.BufferGeometry[] = [
-    ball(0.44, fell, 0, 0.82, 0.2, 0.8, 0.78, 1.08),              // Brustkorb (tief)
-    ball(0.36, fell, 0, 0.92, 0.38, 0.76, 0.62, 0.95),            // Widerrist/Schulter (~1,14 m)
-    ball(0.41, fell, 0, 0.85, -0.18, 0.74, 0.7, 1.18),            // Rumpf
-    ball(0.38, fell, 0, 0.86, -0.52, 0.78, 0.72, 0.98),           // Kruppe
-    ball(0.4, dunkel, 0, 1.0, -0.08, 0.56, 0.36, 1.62),           // dunkler Rückenstreifen
-    ball(0.36, hell, 0, 0.66, 0.34, 0.7, 0.82, 1.0),              // helle Brust
-    ball(0.34, hell, 0, 0.7, -0.24, 0.68, 0.68, 1.25),            // helle Unterseite, Bauch eingezogen
-    seg([0, 0.9, 0.4], [0, 1.04, 0.66], 0.31, 0.235, mittel, 9),   // Hals
-    ball(0.35, mittel, 0, 0.97, 0.52, 0.94, 0.98, 0.92),          // Nackenmähne
-    cone(0.17, 0.44, hell, 0, 0.58, 0.5, Math.PI),                 // Brustfranse
-    // Buschige Rute, leicht gesenkt (nicht aufrecht, nicht eingeklemmt)
-    ball(0.155, mittel, 0, 0.93, -0.7, 0.92, 0.95, 1.2),
-    ball(0.175, fell, 0, 0.82, -0.79, 0.95, 0.98, 1.18),
-    ball(0.165, fell, 0, 0.69, -0.85, 0.95, 0.98, 1.14),
-    ball(0.145, mittel, 0, 0.57, -0.88, 0.94, 0.97, 1.1),
-    ball(0.12, dunkel, 0, 0.47, -0.89, 0.92, 0.95, 1.05),         // dunkle Rutenspitze
+    // Langer schmaler Rumpf (KEINE Kugel): Brust -> Taille -> Kruppe,
+    // Rückenlinie ~1,15 m, Bauch ~0,62 m über Boden (Beine sichtbar).
+    ball(0.34, fell, 0, 0.9, 0.34, 0.72, 0.92, 1.3),              // Brustkorb
+    ball(0.31, fell, 0, 0.92, -0.06, 0.66, 0.84, 1.55),           // Rumpf/Taille
+    ball(0.33, fell, 0, 0.91, -0.48, 0.74, 0.9, 1.12),            // Kruppe
+    ball(0.3, dunkel, 0, 1.08, -0.05, 0.52, 0.34, 2.1),           // dunkler Rückenstreifen
+    ball(0.27, hell, 0, 0.72, 0.3, 0.66, 0.8, 1.15),              // helle Brust
+    ball(0.26, hell, 0, 0.74, -0.2, 0.62, 0.66, 1.5),             // helle Unterseite
+    seg([0, 0.96, 0.48], [0, 1.13, 0.74], 0.23, 0.175, mittel, 9), // Hals aufwärts
+    ball(0.27, mittel, 0, 1.04, 0.55, 0.88, 0.95, 0.95),          // Nackenmähne
+    cone(0.13, 0.36, hell, 0, 0.72, 0.55, Math.PI),                // Brustfranse
   ];
-  // Mähnen-/Wangenfell-Zacken an den Halsseiten
-  for (const sx of [-1, 1]) {
-    parts.push(cone(0.09, 0.28, mittel, sx * 0.27, 0.84, 0.46, -2.7, -sx * 0.25));
-    parts.push(cone(0.085, 0.26, mittel, sx * 0.29, 0.95, 0.34, -2.7, -sx * 0.22));
-    parts.push(cone(0.09, 0.3, fell, sx * 0.31, 0.72, -0.02, Math.PI, -sx * 0.2)); // Bauchfransen
+  // Fellzacken: Mähne + Rücken (spitz, nach hinten gerichtet)
+  for (let i = 0; i < 7; i++) {
+    const z = 0.62 - i * 0.19;
+    const y = 1.26 - Math.abs(i - 1.5) * 0.035;
+    parts.push(cone(0.065, 0.3, i < 3 ? mittel : dunkel,
+      Math.sin(i * 2.4) * 0.05, y, z, -0.75, Math.sin(i * 1.7) * 0.22));
   }
-  // Lange Beine mit Pfoten (in den Körper gemergt, Gang über Körper-Wippen)
   for (const sx of [-1, 1]) {
-    // Vorderbein: Schulterblatt, Ober-/Unterarm, Pfote mit Zehen+Krallen
-    parts.push(ball(0.17, mittel, sx * 0.25, 0.74, 0.36, 0.72, 1.3, 0.95));
-    parts.push(seg([sx * 0.25, 0.8, 0.36], [sx * 0.25, 0.42, 0.38], 0.105, 0.068, fell, 8));
-    parts.push(seg([sx * 0.25, 0.42, 0.38], [sx * 0.25, 0.1, 0.36], 0.065, 0.052, fell, 8));
-    parts.push(box(0.14, 0.075, 0.25, mittel, sx * 0.25, 0.038, 0.4));
-    // Hinterbein: kräftiger Oberschenkel, Sprunggelenk, Pfote
-    parts.push(ball(0.23, fell, sx * 0.28, 0.76, -0.52, 0.66, 1.22, 1.05));
-    parts.push(seg([sx * 0.28, 0.72, -0.5], [sx * 0.28, 0.4, -0.62], 0.11, 0.068, mittel, 8));
-    parts.push(seg([sx * 0.28, 0.4, -0.62], [sx * 0.28, 0.1, -0.52], 0.063, 0.051, fell, 8));
-    parts.push(box(0.14, 0.075, 0.25, mittel, sx * 0.28, 0.038, -0.45));
-    for (const toe of [-0.045, 0, 0.045]) {
-      parts.push(cone(0.016, 0.07, dunkel, sx * 0.25 + toe, 0.032, 0.55, Math.PI / 2));
-      parts.push(cone(0.016, 0.07, dunkel, sx * 0.28 + toe, 0.032, -0.3, Math.PI / 2));
-    }
+    parts.push(cone(0.08, 0.3, mittel, sx * 0.22, 0.92, 0.5, -2.75, -sx * 0.3));  // Wangen/Mähne
+    parts.push(cone(0.075, 0.28, mittel, sx * 0.24, 1.02, 0.36, -2.75, -sx * 0.25));
+    parts.push(ball(0.16, mittel, sx * 0.2, 0.82, 0.38, 0.62, 1.25, 0.9));         // Schulterblatt
+    parts.push(ball(0.2, fell, sx * 0.21, 0.84, -0.5, 0.6, 1.2, 1.0));             // Oberschenkel-Ansatz
   }
   body.add(flatMesh(parts));
-  // Langer schmaler Kopf als eigenes Pivot (animateCreature: head)
-  const head = addHead(body, 0, 1.05, 0.56, [
-    ball(0.25, fell, 0, 0.07, 0.1, 0.76, 0.86, 1.18),             // Schädel (schmal, lang)
-    ball(0.19, fell, 0, 0.1, 0.28, 0.72, 0.78, 1.0),              // Stirn/Stopp
-    ball(0.175, mittel, -0.17, -0.03, -0.03, 0.6, 1.08, 1.02),    // Wangenfell
-    ball(0.175, mittel, 0.17, -0.03, -0.03, 0.6, 1.08, 1.02),
-    cone(0.07, 0.22, mittel, -0.21, -0.15, -0.08, -2.8, 0.25),    // Wangen-Zacken
-    cone(0.07, 0.22, mittel, 0.21, -0.15, -0.08, -2.8, -0.25),
-    seg([0, 0.03, 0.26], [0, -0.01, 0.56], 0.14, 0.082, schnauze, 9), // lange Schnauze
-    ball(0.145, schnauze, 0, 0.02, 0.42, 0.7, 0.7, 1.45),         // Fang
-    ball(0.072, 0x141518, 0, 0, 0.6, 1.08, 0.82, 0.85),           // Nase
-    ball(0.018, 0x000000, -0.032, -0.01, 0.655),                  // Nüstern
-    ball(0.018, 0x000000, 0.032, -0.01, 0.655),
-    seg([0, -0.09, 0.14], [0, -0.1, 0.46], 0.095, 0.06, schnauze, 8), // Unterkiefer
-    ball(0.065, schnauze, 0, -0.1, 0.46, 0.85, 0.75, 1.1),       // Kinn
-    box(0.11, 0.02, 0.3, dunkel, 0, -0.062, 0.38),                // Maul-Linie
-    cone(0.026, 0.12, 0xf6efdc, -0.07, -0.115, 0.48, Math.PI),    // obere Fangzähne
-    cone(0.026, 0.12, 0xf6efdc, 0.07, -0.115, 0.48, Math.PI),
-    cone(0.018, 0.07, 0xf6efdc, -0.055, -0.08, 0.42),             // untere Fangzähne
-    cone(0.018, 0.07, 0xf6efdc, 0.055, -0.08, 0.42),
-    ball(0.046, 0xe39a1e, -0.118, 0.13, 0.285),                   // Augen (bernstein)
-    ball(0.046, 0xe39a1e, 0.118, 0.13, 0.285),
-    box(0.016, 0.052, 0.02, 0x141518, -0.14, 0.13, 0.318, 0, -0.5, 0), // Pupillen
-    box(0.016, 0.052, 0.02, 0x141518, 0.14, 0.13, 0.318, 0, 0.5, 0),
-    box(0.13, 0.035, 0.06, dunkel, -0.12, 0.2, 0.27, -0.2, -0.35, 0.25), // Brauen (drohend)
-    box(0.13, 0.035, 0.06, dunkel, 0.12, 0.2, 0.27, -0.2, 0.35, -0.25),
-    cone(0.095, 0.32, mittel, -0.145, 0.31, -0.03, -0.14, 0.18),  // spitze Ohren
-    cone(0.095, 0.32, mittel, 0.145, 0.31, -0.03, -0.14, -0.18),
-    cone(0.052, 0.2, innen, -0.14, 0.29, 0.015, -0.14, 0.18),     // Innenohr
-    cone(0.052, 0.2, innen, 0.14, 0.29, 0.015, -0.14, -0.18),
+
+  // Lange Beine als animierte Pivots (Trab: diagonal gleichphasig).
+  const legs: LegAnim[] = [];
+  const vorderbein = (): THREE.BufferGeometry[] => [
+    seg([0, 0.06, 0], [0, -0.36, 0.015], 0.082, 0.054, fell, 8),   // Oberarm
+    ball(0.058, fell, 0, -0.37, 0.015),                            // Ellbogen
+    seg([0, -0.37, 0.015], [0, -0.71, 0], 0.05, 0.04, mittel, 8), // Unterarm (dunkler)
+    box(0.115, 0.065, 0.21, dunkel, 0, -0.75, 0.045),              // Pfote
+    cone(0.015, 0.06, 0x1c1a17, -0.04, -0.765, 0.165, Math.PI / 2),
+    cone(0.015, 0.06, 0x1c1a17, 0, -0.765, 0.17, Math.PI / 2),
+    cone(0.015, 0.06, 0x1c1a17, 0.04, -0.765, 0.165, Math.PI / 2),
+  ];
+  const hinterbein = (): THREE.BufferGeometry[] => [
+    ball(0.17, fell, 0, -0.16, -0.01, 0.58, 1.3, 0.95),           // Oberschenkel
+    seg([0, -0.3, -0.03], [0, -0.54, -0.13], 0.068, 0.048, mittel, 8), // Unterschenkel
+    ball(0.052, mittel, 0, -0.55, -0.13),                          // Sprunggelenk
+    seg([0, -0.55, -0.13], [0, -0.73, -0.05], 0.046, 0.038, mittel, 8), // Mittelfuß
+    box(0.115, 0.065, 0.21, dunkel, 0, -0.75, 0.0),                // Pfote
+    cone(0.015, 0.06, 0x1c1a17, -0.04, -0.765, 0.12, Math.PI / 2),
+    cone(0.015, 0.06, 0x1c1a17, 0, -0.765, 0.125, Math.PI / 2),
+    cone(0.015, 0.06, 0x1c1a17, 0.04, -0.765, 0.12, Math.PI / 2),
+  ];
+  addLeg(body, legs, -0.19, 0.78, 0.4, vorderbein(), 0, 0.55);
+  addLeg(body, legs, 0.19, 0.78, 0.4, vorderbein(), Math.PI, 0.55);
+  addLeg(body, legs, -0.21, 0.8, -0.5, hinterbein(), Math.PI, 0.5);
+  addLeg(body, legs, 0.21, 0.8, -0.5, hinterbein(), 0, 0.5);
+
+  // Buschige Rute als Pivot, gesenkt nach hinten-unten
+  const tail = addTail(body, 0, 1.0, -0.74, [
+    ball(0.105, mittel, 0, -0.03, -0.1, 0.9, 0.95, 1.25),
+    ball(0.13, fell, 0, -0.13, -0.26, 0.92, 0.98, 1.3),
+    ball(0.12, fell, 0, -0.25, -0.4, 0.9, 0.96, 1.25),
+    ball(0.095, mittel, 0, -0.37, -0.52, 0.88, 0.94, 1.2),
+    ball(0.07, dunkel, 0, -0.47, -0.61, 0.85, 0.92, 1.15),        // dunkle Spitze
   ]);
-  return finishCreature(group, body, [], { gaitRate: 0.85, bobAmp: 0.05, head });
+
+  // Kopf hoch getragen, lange schmale Schnauze (Pivot für Biss/Idle)
+  const head = addHead(body, 0, 1.16, 0.72, [
+    ball(0.195, fell, 0, 0.03, 0.02, 0.78, 0.85, 1.18),           // Schädel (schmal/lang)
+    ball(0.15, fell, 0, 0.07, 0.18, 0.74, 0.76, 1.0),             // Stirn/Stopp
+    ball(0.14, mittel, -0.14, -0.05, -0.05, 0.58, 1.05, 1.0),     // Wangenfell
+    ball(0.14, mittel, 0.14, -0.05, -0.05, 0.58, 1.05, 1.0),
+    cone(0.06, 0.24, mittel, -0.18, -0.16, -0.1, -2.8, 0.3),      // Wangen-Zacken
+    cone(0.06, 0.24, mittel, 0.18, -0.16, -0.1, -2.8, -0.3),
+    seg([0, -0.01, 0.16], [0, -0.045, 0.47], 0.112, 0.06, schnauze, 9), // lange Schnauze
+    ball(0.105, schnauze, 0, -0.02, 0.34, 0.68, 0.68, 1.5),       // Fang
+    ball(0.058, 0x121315, 0, -0.035, 0.5, 1.05, 0.85, 0.9),        // Nase (schwarz)
+    seg([0, -0.11, 0.08], [0, -0.125, 0.4], 0.078, 0.048, schnauze, 8), // Unterkiefer
+    box(0.09, 0.018, 0.26, dunkel, 0, -0.088, 0.32),               // Maul-Linie
+    cone(0.024, 0.13, 0xf6efdc, -0.058, -0.14, 0.42, Math.PI),     // obere Fangzähne
+    cone(0.024, 0.13, 0xf6efdc, 0.058, -0.14, 0.42, Math.PI),
+    cone(0.016, 0.07, 0xf6efdc, -0.045, -0.1, 0.36),               // untere Fangzähne
+    cone(0.016, 0.07, 0xf6efdc, 0.045, -0.1, 0.36),
+    cone(0.013, 0.05, 0xf6efdc, -0.03, -0.115, 0.47, Math.PI),     // Schneidezähne
+    cone(0.013, 0.05, 0xf6efdc, 0.03, -0.115, 0.47, Math.PI),
+    ball(0.04, 0xe39a1e, -0.098, 0.09, 0.19),                      // Augen (bernstein)
+    ball(0.04, 0xe39a1e, 0.098, 0.09, 0.19),
+    ball(0.02, 0x141518, -0.118, 0.09, 0.215),                     // Pupillen
+    ball(0.02, 0x141518, 0.118, 0.09, 0.215),
+    box(0.11, 0.03, 0.05, dunkel, -0.1, 0.16, 0.18, -0.2, -0.35, 0.3), // Brauen (drohend)
+    box(0.11, 0.03, 0.05, dunkel, 0.1, 0.16, 0.18, -0.2, 0.35, -0.3),
+    cone(0.078, 0.3, mittel, -0.115, 0.28, -0.05, -0.12, 0.22),    // spitze Ohren (groß)
+    cone(0.078, 0.3, mittel, 0.115, 0.28, -0.05, -0.12, -0.22),
+    cone(0.042, 0.19, innen, -0.11, 0.26, -0.012, -0.12, 0.22),    // Innenohr (gedeckt)
+    cone(0.042, 0.19, innen, 0.11, 0.26, -0.012, -0.12, -0.22),
+  ]);
+  return finishCreature(group, body, legs, { gaitRate: 0.95, bobAmp: 0.045, head, tail });
 }
 
 export function makeSheep(): Creature {
@@ -864,6 +885,21 @@ export function animateCreature(c: Creature, dt: number, speed: number): void {
   if (moving) c.phase += dt * (6 + speed * 2) * gaitRate;
   c.body.position.y = moving ? Math.abs(Math.sin(c.phase)) * bobAmp : 0;
   c.body.rotation.x = moving ? Math.sin(c.phase) * 0.05 : 0;
+  // Angriffs-Sprung (v1.1.3): main.ts setzt lungeT beim Biss (Wolf & Co.),
+  // Körper schnellt vor + Kopf stößt zu, dann zurück in die Haltung.
+  const lungeT = (c.body.userData.lungeT as number | undefined) ?? 0;
+  if (lungeT > 0) {
+    const t = Math.max(0, lungeT - dt);
+    c.body.userData.lungeT = t;
+    const k = Math.sin((1 - t / 0.38) * Math.PI); // 0 -> 1 -> 0
+    c.body.position.z = k * 0.42;
+    c.body.position.y += k * 0.14;
+    c.body.rotation.x -= k * 0.22;
+    const head = c.body.userData.head as THREE.Group | undefined;
+    if (head) head.rotation.x = k * 0.45;
+  } else if (c.body.position.z !== 0) {
+    c.body.position.z = 0;
+  }
   animateAppendages(c, dt, speed, moving);
 }
 
@@ -1157,7 +1193,7 @@ function animateAppendages(c: Creature, dt: number, speed: number, moving: boole
   }
   const head = u.head as THREE.Group | undefined;
   if (head) {
-    head.rotation.x = moving ? Math.sin(c.phase) * 0.055 : Math.sin((u.idleT as number) * 0.9) * 0.04;
+    if (!((u.lungeT as number | undefined) ?? 0)) head.rotation.x = moving ? Math.sin(c.phase) * 0.055 : Math.sin((u.idleT as number) * 0.9) * 0.04;
     head.rotation.y = moving ? 0 : Math.sin((u.idleT as number) * 0.45) * 0.12;
   }
 }

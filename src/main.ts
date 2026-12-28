@@ -263,7 +263,7 @@ interface RuntimeNpc {
   yaw: number;
   hp: number; maxHp: number;
   alive: boolean; respawnT: number; stuckT?: number;
-  waitT: number; attackCd: number; speedNow: number;
+  waitT: number; attackCd: number; speedNow: number; aggroT?: number;
   hpBar: HpBar;
   cart?: Cart; horse?: Creature; routeIdx?: number; routeDir?: number; routeWait?: number;
 }
@@ -437,6 +437,7 @@ const hud = new Hud(document.getElementById('ui')!, {
   onKartenReise: (label, x, z) => { void kartenReise(label, x, z); },
   onBenchmark: () => { void benchmarkStarten(); },
   onBenchmarkCancel: () => benchmarkAbbrechen(),
+  onQuestWaehlen: (questId) => questVerfolgen(questId),
 });
 hud.setGebiete(GEBIETE, null);
 hud.setInventarCallbacks({
@@ -707,7 +708,7 @@ function tierFigur(name: string): Creature {
   if (name.includes('Pferd')) return makeHorse(0x7a5230, false);
   if (name.includes('Möwe')) return makeBird(0xd8dde2, 0xffffff);
   if (name.includes('Katze')) return makeCat();
-  if (name.includes('Hund')) { const c = makeWolf(); c.group.scale.setScalar(0.85); return c; }
+  if (name.includes('Hund')) { const c = makeWolf('braun'); c.group.scale.setScalar(0.72); return c; }
   return makeSheep();
 }
 
@@ -795,41 +796,48 @@ function spawnNpcs(m: GameMap, terr: Terrain): void {
     if (def.kind === 'tier') {
       creature = tierFigur(def.name);
       group.add(creature.group);
-    } else if (def.kind === 'gegner' && (def.name.includes('Skelett') || def.name.includes('Bandit') || def.name.includes('Räuber') || def.name.includes('Kultist') || def.name.includes('Priester') || /Sethos|Morvain|Malachar|Roderik|Lene/.test(def.name))) {
-      const nm = def.name;
-      fig = /Sethos|Morvain/.test(nm) ? makeSkeleton('boss')
-        : nm.includes('Skelett') && nm.includes('Priester') ? makeSkeleton('priester')
-        : nm.includes('Skelett') ? makeSkeleton()
-        : nm.includes('Malachar') ? makeKultist('boss')
-        : nm.includes('Aschenkultist') ? makeKultist('aschen')
-        : nm.includes('Kultist') || nm.includes('Priester') ? makeKultist()
-        : nm.includes('Roderik') ? makeBandit(npcStyle(def), 'boss')
-        : nm.includes('Hauptmann') ? makeBandit(npcStyle(def), 'hauptmann')
-        : nm.includes('Lene') ? makeBandit(npcStyle(def), 'diebin')
-        : nm.includes('Strand') ? makeBandit(npcStyle(def), 'strand')
-        : nm.includes('Räuber') ? makeBandit(npcStyle(def), 'raeuber')
+    } else if (def.kind === 'gegner' && /skelett|bandit|räuber|kultist|priester|grabwächter|sethos|morvain|malachar|roderik|lene/.test(def.name.toLowerCase())) {
+      // ACHTUNG (HF-5): Namen wie „Waldwolf/Strandräuber/Aschenkultist“
+      // enthalten das Stichwort KLEIN – includes('Wolf') war immer false,
+      // fast alle Gegner fielen auf makeRat() zurück (Ronnys „Mäuse“).
+      // Deshalb hier und unten nur noch Kleinschreibung prüfen.
+      const nm = def.name.toLowerCase();
+      fig = /sethos|morvain/.test(nm) ? makeSkeleton('boss')
+        : nm.includes('skelett') && nm.includes('priester') ? makeSkeleton('priester')
+        : nm.includes('skelett') || nm.includes('grabwächter') ? makeSkeleton()
+        : nm.includes('malachar') ? makeKultist('boss')
+        : nm.includes('aschenkultist') ? makeKultist('aschen')
+        : nm.includes('kultist') || nm.includes('priester') ? makeKultist()
+        : nm.includes('roderik') ? makeBandit(npcStyle(def), 'boss')
+        : nm.includes('hauptmann') ? makeBandit(npcStyle(def), 'hauptmann')
+        : nm.includes('lene') ? makeBandit(npcStyle(def), 'diebin')
+        : nm.includes('strand') ? makeBandit(npcStyle(def), 'strand')
+        : nm.includes('räuber') ? makeBandit(npcStyle(def), 'raeuber')
         : makeBandit(npcStyle(def));
       group.add(fig.group);
     } else if (def.kind === 'gegner') {
-      creature = def.name.includes('Wolf') ? makeWolf(
-          def.name.includes('Frost') ? 'weiss'
-          : def.name.includes('Schatten') ? 'schwarz'
-          : def.name.includes('Eichen') ? 'braun' : 'grau')
-        : def.name.includes('Keiler') ? makeBoar('keiler')
-        : def.name.includes('Wildschwein') ? makeBoar()
-        : def.name.includes('Spinne') ? makeSpider()
-        : def.name.includes('Salzmutter') ? makeGeist('boss')
-        : def.name.includes('Salzgeist') ? makeGeist('salz')
-        : def.name.includes('Eisgeist') ? makeGeist('eis')
-        : def.name.includes('Glutgeist') || def.name.includes('Geist') ? makeGeist('glut')
-        : def.name.includes('Pyroth') ? makeElementar('boss')
-        : def.name.includes('Ymir') ? makeElementar('frostriese')
-        : def.name.includes('Elementar') ? makeElementar()
-        : def.name.includes('Bestie') ? makeBestie()
-        : def.name.includes('Groll') ? makeRat('boss')
-        : def.name.includes('Kanal') ? makeRat('kanal')
-        : def.name.includes('Seuchen') ? makeRat('seuche')
+      const nm = def.name.toLowerCase();
+      creature = nm.includes('wolf') ? makeWolf(
+          nm.includes('frost') ? 'weiss'
+          : nm.includes('schatten') ? 'schwarz'
+          : nm.includes('eichen') ? 'braun' : 'grau')
+        : nm.includes('keiler') ? makeBoar('keiler')
+        : nm.includes('wildschwein') ? makeBoar()
+        : nm.includes('spinne') || nm.includes('arachna') ? makeSpider()
+        : nm.includes('salzmutter') ? makeGeist('boss')
+        : nm.includes('salzgeist') ? makeGeist('salz')
+        : nm.includes('eisgeist') ? makeGeist('eis')
+        : nm.includes('geist') ? makeGeist('glut')
+        : nm.includes('pyroth') ? makeElementar('boss')
+        : nm.includes('ymir') ? makeElementar('frostriese')
+        : nm.includes('elementar') ? makeElementar()
+        : nm.includes('bestie') ? makeBestie()
+        : nm.includes('groll') ? makeRat('boss')
+        : nm.includes('kanal') ? makeRat('kanal')
+        : nm.includes('seuchen') ? makeRat('seuche')
         : makeRat();
+      // Leitwolf = Rudelführer, deutlich größer als das Rudel (v1.1.3)
+      if (nm.includes('leitwolf')) creature.group.scale.setScalar(1.28);
       group.add(creature.group);
     } else {
       fig = makeFigure(npcStyle(def));
@@ -1182,10 +1190,139 @@ async function travelThrough(portal: MapPortal): Promise<void> {
 function updateStatsHud(): void {
   hud.setStats(player.hp, player.maxHp, player.xp, xpNext(), player.level, player.gold);
 }
-function updateQuestHud(): void {
+// ---------- Quest-Navi / Wegweiser (v1.1.3, Ronny: „ein Wegweiser bzw.
+// Navi wäre nicht schlecht für die Quests“) ----------
+// Standard folgt dem Hauptstory-Leitfaden; Questlog-Klick verfolgt eine
+// andere Quest (erneuter Klick = zurück zum Leitfaden). Ziel-Auflösung:
+// NPC-Live-Position (Korbin fährt!) → feste Koordinaten → Regionsmitte;
+// liegt das Ziel in einer anderen Map (Dungeon), zeigt das Navi ans
+// Eingangs-Portal der aktuellen Map.
+let verfolgteQuest: string | null = (() => {
+  try { return localStorage.getItem('auralis-neu-verfolgte-quest'); } catch { return null; }
+})();
+function questVerfolgen(questId: string): void {
+  verfolgteQuest = verfolgteQuest === questId ? null : questId;
+  try {
+    if (verfolgteQuest) localStorage.setItem('auralis-neu-verfolgte-quest', verfolgteQuest);
+    else localStorage.removeItem('auralis-neu-verfolgte-quest');
+  } catch { /* privater Modus */ }
+  const def = verfolgteQuest ? quests.def(verfolgteQuest) : null;
+  hud.toast(def ? `🧭 Verfolge Quest: ${def.titel}` : '🧭 Navi folgt wieder der Hauptstory');
+  log.info(`Quest-Navi: ${def ? `verfolge ${def.titel}` : 'Leitfaden'}`);
+  updateQuestHud();
+}
+
+/** Aktuell verfolgte Quest (oder Leitfaden) mit Marker + Anweisung. */
+function naviQuest(): { questId: string | null; titel: string; anweisung: string;
+    marker: import('./game/quests').QuestMarker | null } {
   const lf = quests.leitfaden();
-  hud.setQuest(lf.fertig ? '' : `📜 ${lf.titel}`, lf.anweisung);
-  hud.setQuestlog(quests.questlog().map((q) => ({ titel: q.titel, text: q.text, status: q.status })));
+  if (verfolgteQuest) {
+    const st = quests.status(verfolgteQuest);
+    const def = quests.def(verfolgteQuest);
+    if (def && (st === 'aktiv' || st === 'verfuegbar')) {
+      const eintrag = quests.questlog().find((q) => q.questId === verfolgteQuest);
+      const marker = quests.marker(verfolgteQuest) ?? {
+        region: def.region, npc: def.geber,
+        x: def.schritte[0].marker.x, z: def.schritte[0].marker.z,
+        label: def.geber,
+      };
+      return { questId: verfolgteQuest, titel: def.titel,
+        anweisung: eintrag?.text ?? lf.anweisung, marker };
+    }
+    verfolgteQuest = null; // erledigt/gesperrt: zurück zum Leitfaden
+  }
+  return { questId: lf.questId, titel: lf.titel, anweisung: lf.anweisung, marker: lf.marker };
+}
+
+const REGION_MAP: Record<string, string> = {
+  keller: 'keller', vulkan: 'aschenreich', aschenkern: 'aschenkern',
+  salzgrotte: 'salzgrotte', eichengruft: 'eichengruft', eishoehle: 'eishoehle',
+  kanalisation: 'kanalisation', mine: 'mine', spinnenhoehle: 'spinnenhoehle',
+  tempel: 'tempel',
+};
+
+/** Marker → konkrete Position in der AKTUELLEN Map (Portal-Routing). */
+function naviZielAufloesen(marker: import('./game/quests').QuestMarker):
+    { x: number; z: number; label: string; inWelt: boolean } | null {
+  if (!map) return null;
+  const zielMap = marker.mapId ?? REGION_MAP[marker.region] ?? WELT_ID;
+  if (zielMap !== map.id) {
+    // Direktes Portal zum Ziel, sonst Portal zur Oberwelt (Zwischenstopp)
+    const portal = map.portals.find((p) => p.toMap === zielMap && !p.toPoint)
+      ?? map.portals.find((p) => p.toMap === WELT_ID && !p.toPoint);
+    if (portal) {
+      return { x: portal.x, z: portal.z, inWelt: map.id === WELT_ID,
+        label: portal.toMap === zielMap ? `Eingang: ${marker.label}` : `Ausgang Richtung ${marker.label}` };
+    }
+  }
+  if (marker.npc) {
+    const npc = npcs.find((n) => n.alive && n.def.name === marker.npc);
+    if (npc) return { x: npc.pos.x, z: npc.pos.z, label: marker.label, inWelt: map.id === WELT_ID };
+  }
+  if (marker.x !== undefined && marker.z !== undefined && zielMap === map.id) {
+    return { x: marker.x, z: marker.z, label: marker.label, inWelt: map.id === WELT_ID };
+  }
+  const region = (map.regions ?? []).find((r) => r.id === marker.region);
+  if (region) return { x: region.x, z: region.z, label: marker.label, inWelt: map.id === WELT_ID };
+  if (marker.x !== undefined && marker.z !== undefined) {
+    return { x: marker.x, z: marker.z, label: marker.label, inWelt: map.id === WELT_ID };
+  }
+  return null;
+}
+
+// Ziel-Marke in der Welt: goldener Lichtstrahl + schwebende Raute
+const naviMarke3d = new THREE.Group();
+{
+  const strahl = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.32, 0.55, 16, 12, 1, true),
+    new THREE.MeshBasicMaterial({ color: 0xffd75e, transparent: true, opacity: 0.34,
+      side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending }));
+  strahl.position.y = 8;
+  const raute = new THREE.Mesh(
+    new THREE.OctahedronGeometry(0.42),
+    new THREE.MeshBasicMaterial({ color: 0xffd75e }));
+  raute.position.y = 2.6;
+  raute.name = 'navi-raute';
+  naviMarke3d.add(strahl, raute);
+  naviMarke3d.visible = false;
+  scene.add(naviMarke3d);
+}
+let naviZiel: { x: number; z: number; label: string; dist: number } | null = null;
+
+function naviAktualisieren(): void {
+  const nq = naviQuest();
+  const ziel = started && !benchmarkLaeuft && nq.marker
+    ? naviZielAufloesen(nq.marker) : null;
+  if (!ziel) {
+    naviZiel = null;
+    hud.setNavi(null);
+    hud.setKartenZiel(null);
+    naviMarke3d.visible = false;
+    return;
+  }
+  const dx = ziel.x - player.pos.x, dz = ziel.z - player.pos.z;
+  const dist = Math.hypot(dx, dz);
+  naviZiel = { x: ziel.x, z: ziel.z, label: ziel.label, dist };
+  hud.setNavi({
+    bearingGrad: THREE.MathUtils.radToDeg(Math.atan2(dx, -dz)),
+    dist, label: ziel.label,
+  });
+  hud.setKartenZiel(ziel.inWelt ? { x: ziel.x, z: ziel.z, label: ziel.label } : null);
+  const y = terrain ? terrain.groundAt(ziel.x, ziel.z) : 0;
+  naviMarke3d.position.set(ziel.x, y, ziel.z);
+  naviMarke3d.visible = dist < 170 && dist > 2.2;
+}
+
+function updateQuestHud(): void {
+  const nq = naviQuest();
+  const lf = quests.leitfaden();
+  hud.setQuest(lf.fertig && !verfolgteQuest ? '' : `📜 ${nq.titel}`, nq.anweisung);
+  hud.setQuestlog(quests.questlog().map((q) => ({
+    titel: q.titel, text: q.text, status: q.status, questId: q.questId,
+    zielLabel: quests.marker(q.questId)?.label
+      ?? quests.def(q.questId)?.schritte[0].marker.label,
+    verfolgt: q.questId === nq.questId,
+  })));
 }
 
 function gainXp(amount: number): void {
@@ -1656,16 +1793,29 @@ function logicStep(dt: number): void {
     n.attackCd = Math.max(0, n.attackCd - dt);
     const distToPlayer = n.pos.distanceTo(player.pos);
     let moveSpeed = 0;
-    if (n.def.kind === 'gegner' && distToPlayer < (n.def.name.includes('Wolf') ? 15 : 13) && started) {
-      // Aggro: verfolgen und angreifen
+    n.aggroT = Math.max(0, (n.aggroT ?? 0) - dt);
+    if (n.def.kind === 'gegner' && started
+      && (distToPlayer < (n.def.name.toLowerCase().includes('wolf') ? 15 : 13) || (n.aggroT ?? 0) > 0)) {
+      // Aggro: verfolgen und angreifen. Wölfe jagen im Rudel (v1.1.3):
+      // Wer einen Wolf reizt, hat das ganze Rudel (28 m) am Hals.
+      if (n.def.name.toLowerCase().includes('wolf') && (n.aggroT ?? 0) <= 0) {
+        for (const m of npcs) {
+          if (m.alive && m.def.name.toLowerCase().includes('wolf')
+            && m.pos.distanceTo(n.pos) < 28) m.aggroT = 12;
+        }
+      } else if (n.def.name.toLowerCase().includes('wolf')) {
+        n.aggroT = Math.max(n.aggroT ?? 0, distToPlayer < 20 ? 12 : 0);
+      }
       n.yaw = Math.atan2(player.pos.x - n.pos.x, player.pos.z - n.pos.z);
       if (distToPlayer > 1.55) {
-        moveSpeed = npcBewegen(n, n.yaw, n.def.name.includes('Wolf') ? 4.4 : n.def.name.includes('Spinne') ? 4.0 : n.def.name.includes('Wildschwein') ? 4.2 : 3.4, dt);
+        moveSpeed = npcBewegen(n, n.yaw, n.def.name.toLowerCase().includes('wolf') ? 4.4 : n.def.name.toLowerCase().includes('spinne') ? 4.0 : n.def.name.includes('Wildschwein') ? 4.2 : 3.4, dt);
       } else if (n.attackCd <= 0) {
         n.attackCd = 1.3;
-        hurtPlayer(Math.round((n.def.name.includes('Leitwolf') ? 16 : n.def.name.includes('Wolf') ? 11
-          : n.def.name.includes('Skelett') || n.def.name.includes('Bandit') || n.def.name.includes('Räuber') ? 13
-          : n.def.name.includes('Spinne') ? 9 : 6) + (n.def.level ?? 1) * 0.9), n.def.name);
+        // Biss-Sprung: Körper schnellt vor, Kopf stößt zu (figures.ts)
+        if (n.creature) n.creature.body.userData.lungeT = 0.38;
+        hurtPlayer(Math.round((n.def.name.includes('Leitwolf') ? 16 : n.def.name.toLowerCase().includes('wolf') ? 11
+          : /skelett|bandit|räuber/.test(n.def.name.toLowerCase()) ? 13
+          : n.def.name.toLowerCase().includes('spinne') ? 9 : 6) + (n.def.level ?? 1) * 0.9), n.def.name);
       }
     } else if (n.def.kind === 'tier' && distToPlayer < 9 && started
       && (n.def.name.includes('Reh') || n.def.name.includes('Hase')
@@ -1913,6 +2063,25 @@ function frame(now: number): void {
     hud.setPrompt(`🏠 ${BAUTEILE[bauen.gewaehltesTeil()].name} · ${v.gueltig ? 'Klick: bauen' : (v.gruende[0] ?? 'ungültig')} · Tab/R/X/B`);
   }
   updateCamera(dt);
+  // Navi: Raute drehen/wippen + Bildschirm-Marke aufs Ziel projizieren
+  if (naviMarke3d.visible) {
+    const raute = naviMarke3d.getObjectByName('navi-raute');
+    if (raute) {
+      raute.rotation.y += dt * 2.4;
+      raute.position.y = 2.6 + Math.sin(performance.now() / 420) * 0.28;
+    }
+  }
+  if (naviZiel && started && !paused) {
+    const v = new THREE.Vector3(naviZiel.x,
+      (terrain ? terrain.groundAt(naviZiel.x, naviZiel.z) : 0) + 3.4, naviZiel.z)
+      .project(camera);
+    const aufBild = v.z < 1 && Math.abs(v.x) < 0.92 && Math.abs(v.y) < 0.88;
+    hud.setNaviMarke((v.x * 0.5 + 0.5) * window.innerWidth,
+      (-v.y * 0.5 + 0.5) * window.innerHeight,
+      naviZiel.dist, naviZiel.label, aufBild && naviZiel.dist > 2.2 && naviZiel.dist < 220);
+  } else {
+    hud.setNaviMarke(0, 0, 0, '', false);
+  }
   renderer.render(scene, camera);
   lastPerf = {
     fps: Math.round(fpsEma),
@@ -1940,6 +2109,7 @@ function frame(now: number): void {
     }
     hud.setCoords(player.pos.x, player.pos.y, player.pos.z,
       istDungeon(map.id) ? map.name : gebietName(aktuelleRegion()));
+    naviAktualisieren();
     hud.setKompass(THREE.MathUtils.radToDeg(Math.atan2(Math.sin(camYaw), -Math.cos(camYaw))));
     hud.setKartenSpieler(player.pos.x, player.pos.z, camYaw, istDungeon(map.id));
     hud.setWetterText(istDungeon(map.id)
@@ -1954,6 +2124,7 @@ function frame(now: number): void {
         r: n.def.kind === 'questgeber' ? 3.6 : 2.4,
       })),
       ...map.portals.map((p) => ({ x: p.x, z: p.z, color: '#b48ce0', r: 3.4 })),
+      ...(naviZiel ? [{ x: naviZiel.x, z: naviZiel.z, color: '#ffd75e', r: 5.5, clamp: true, diamond: true }] : []),
     ];
     hud.drawMinimap(map.size, { x: player.pos.x, z: player.pos.z, yaw: player.yaw }, dots,
       [
@@ -2370,6 +2541,7 @@ interface AuralisHooks {
   teleport: (x: number, z: number) => void;
   mapId: () => string | null;
   questState: () => string;
+  naviState: () => { x: number; z: number; label: string; dist: number } | null;
   playerPos: () => { x: number; y: number; z: number };
   setTime: (stunde: number) => void;
   setWeather: (wetter: WetterArt) => void;
@@ -2399,6 +2571,7 @@ const hooks: AuralisHooks = {
   teleport: (x, z) => teleport(x, z),
   mapId: () => map?.id ?? null,
   questState: () => quests.leitfaden().questId ?? 'fertig',
+  naviState: () => naviZiel ? { ...naviZiel } : null,
   playerPos: () => ({ x: player.pos.x, y: player.pos.y, z: player.pos.z }),
   setTime: (stunde) => { wetter.automatik = false; wetter.setTime(stunde); hud.setWetterState(wetter.automatik, wetter.wetter); },
   setWeather: (art) => wetterSetzen(art),
