@@ -25,8 +25,12 @@ import { cloud } from '../net/firebase';
 import { loginBox } from '../ui/login';
 import { GEBIETE as REGISTRY_GEBIETE, MAP_IDS, WELT_ID } from '../maps/registry';
 import { SPIEL_VERSION } from '../version';
+import {
+  dauerhaftenSpeicherAnfragen, entwurfIndexedDbSpeichern, entwurfLocalStorageLaden,
+  entwurfLocalStorageSpeichern, entwurfLokalLaden, entwurfLokalLoeschen,
+  neuesterEntwurf, type Entwurf,
+} from './entwurf-speicher';
 
-const DRAFT_PREFIX = 'auralis-neu-editor-entwurf:';
 /** Salzbucht-Meer wie im Spiel (src/engine/leben.ts): Höhe + Fläche westlich des Kais. */
 const MEER_Y = 0.3;
 const MEER_MITTE = { x: -260, z: -562 }; // Plane 360×470 -> x -440..-80, z -797..-327
@@ -249,8 +253,19 @@ export class Editor implements EditorHost {
   private cloudStand = new Map<string, { version: number; updatedAtMs: number; verworfen?: boolean }>();
   /** Quelle der aktuell geladenen Map für die Stand-Anzeige. */
   private mapQuelle = 'Repo (mitgeliefert)';
-  /** true, sobald der Nutzer seit dem Laden etwas geändert hat. */
+  /** true = aktuelle Map weicht von der Live-Map ab (unveröffentlicht). */
   private mapDirty = false;
+  /** JSON der Live-Map (Baseline für „unveröffentlicht“), null = keine Live-Map (neu/Datei). */
+  private liveBaselineJson: string | null = null;
+  /** Bekannte Entwürfe je Map (lokal/Cloud), für Gebiete-Liste + Banner. */
+  private bekannteEntwuerfe = new Map<string, Entwurf>();
+  /** Schon angebotene Entwürfe (mapId|quelle|savedAtMs) – kein Banner-Dauerfeuer. */
+  private angeboteneEntwuerfe = new Set<string>();
+  private autosaveSeq = 0;
+  private cloudEntwurfTimer: number | null = null;
+  private cloudEntwurfStatus: 'aus' | 'wartet' | 'laeuft' | 'ok' | 'fehler' = 'aus';
+  private cloudEntwurfFehlerGemeldet = false;
+  private letzterAutosaveText = '';
   private builtinAvailable: Record<string, boolean> = Object.fromEntries(MAP_IDS.map((id) => [id, false]));
   private textureSets: TextureSets = {};
   /** Primäre Auswahl (Eigenschaften-Panel); die volle Menge steht in selectionSet. */
@@ -354,6 +369,7 @@ export class Editor implements EditorHost {
     if (!this.builtinAvailable[WELT_ID]) {
       this.panels.toast('Platzhalter-Welt geladen – src/maps/welt.json fehlt noch.');
     }
+    this.setupSicherung();
     this.entwurfAnbieten(WELT_ID);
     this.setupCloud();
     this.installHooks();
@@ -366,6 +382,12 @@ export class Editor implements EditorHost {
     const btnLogin = document.getElementById('btn-login') as HTMLButtonElement | null;
     const login = loginBox((user) => {
       if (btnLogin) btnLogin.textContent = user ? `☁ ${user.email}` : 'Konto';
+      if (user) {
+        // Angemeldet: Cloud-Entwurf der aktuellen Map anbieten (falls
+        // neuer als lokal) und unveröffentlichte Arbeit hoch sichern.
+        this.entwurfAnbieten(this.map.id);
+        if (this.mapDirty) this.cloudEntwurfPlanen();
+      }
       if (btnPublish) {
         btnPublish.disabled = !cloud.konfiguriert;
         btnPublish.title = !cloud.konfiguriert
@@ -394,7 +416,13 @@ export class Editor implements EditorHost {
           this.cloudStand.set(this.map.id, { version: eintrag.version, updatedAtMs: eintrag.updatedAtMs });
           this.builtinMaps[this.map.id] = structuredClone(this.map);
           this.mapQuelle = `Live-Map aus der Cloud (Version ${eintrag.version})`;
+          this.liveBaselineJson = JSON.stringify(this.map);
           this.mapDirty = false;
+          this.dirtyAnzeigen();
+          // Veröffentlicht = Entwurf erledigt: lokal + Cloud aufräumen,
+          // damit kein alter Entwurf später wieder angeboten wird.
+          void this.entwurfVerwerfen(this.map.id, false);
+          this.panels.setAutosave(`☁ Veröffentlicht ${new Date().toLocaleTimeString('de-DE')} · ${this.map.objects.length} Objekte · keine unveröffentlichten Änderungen`);
           this.standAnzeigen();
           this.panels.toast(`☁ „${this.map.name}“ online veröffentlicht (Version ${eintrag.version}). Spieler bekommen sie beim nächsten Start.`);
         })
@@ -439,6 +467,7 @@ export class Editor implements EditorHost {
         this.standAnzeigen();
         const aktuelle = neuere.get(this.map.id);
         if (!aktuelle) {
+          this.entwurfAnbieten(this.map.id);
           if (verworfen > 0) {
             this.panels.toast('☁ Online liegt eine alte Map-Version – verworfen, die aktuelle Live-Map aus dem Spiel bleibt geladen. Einmal „Online veröffentlichen“ bringt die Cloud auf Stand.');
           }
@@ -827,9 +856,19 @@ export class Editor implements EditorHost {
   }
 
   // ---------------------------------------------------------- Map laden / speichern
-  private loadMap(map: GameMap, opts: { frameCamera?: boolean; silent?: boolean; autosave?: boolean } = {}): void {
-    this.mapDirty = false;
+  private loadMap(
+    map: GameMap,
+    opts: {
+      frameCamera?: boolean; silent?: boolean; autosave?: boolean;
+      /** Live-Baseline für „unveröffentlicht“: Map, null (neu/Datei) oder weglassen = geladene Map ist live. */
+      baseline?: GameMap | null;
+    } = {},
+  ): void {
     this.map = cloneMap(map);
+    this.liveBaselineJson = opts.baseline === undefined
+      ? JSON.stringify(this.map)
+      : opts.baseline === null ? null : JSON.stringify(opts.baseline);
+    this.mapDirty = this.istUnveroeffentlicht();
     this.selection = null;
     this.selectionSet.clear();
     this.cancelPlacement();
@@ -843,6 +882,7 @@ export class Editor implements EditorHost {
     // Live-Maps nicht als „Entwurf“ autosaven – sonst überschreibt der
     // Start den echten Entwurf und der nächste Start lädt Altes.
     if (opts.autosave !== false) this.autosave();
+    this.dirtyAnzeigen();
     this.standAnzeigen();
     this.panels.setMapSelect(this.map.id, this.map.name, this.builtinAvailable);
     this.panels.refreshDynamic();
@@ -861,46 +901,233 @@ export class Editor implements EditorHost {
     this.flyAnim = null;
   }
 
+  /** true = aktuelle Map weicht von der Live-Map ab (oder ist neu/Datei). */
+  private istUnveroeffentlicht(): boolean {
+    if (this.liveBaselineJson === null) return true;
+    return JSON.stringify(this.map) !== this.liveBaselineJson;
+  }
+
+  /** Badge + Titel + Publish-Knopf ehrlich auf „unveröffentlicht“ stellen. */
+  private dirtyAnzeigen(): void {
+    this.mapDirty = this.istUnveroeffentlicht();
+    const badge = document.getElementById('dirty-badge');
+    if (badge) {
+      badge.hidden = !this.mapDirty;
+      badge.textContent = this.mapDirty
+        ? '● Unveröffentlichte Änderungen' : '';
+      badge.title = this.mapDirty
+        ? 'Diese Änderungen sind als Entwurf gesichert, aber noch NICHT online veröffentlicht. Spieler sehen sie erst nach „☁ Online veröffentlichen“.'
+        : '';
+    }
+    document.title = `${this.mapDirty ? '● ' : ''}Auralis Neu – Editor v${SPIEL_VERSION}`;
+    const btnPublish = document.getElementById('btn-publish');
+    btnPublish?.classList.toggle('btn-dirty', this.mapDirty);
+  }
+
+  /**
+   * Entwurf-Sicherung einrichten (v1.1.5): Schließ-/Reload-Warnung nur
+   * bei unveröffentlichten Änderungen, Flush beim Wegschalten, Browser
+   * um dauerhaften Speicher bitten.
+   */
+  private setupSicherung(): void {
+    dauerhaftenSpeicherAnfragen();
+    for (const id of MAP_IDS) {
+      void entwurfLokalLaden(id).then((e) => {
+        if (e && !this.bekannteEntwuerfe.has(id)) {
+          this.bekannteEntwuerfe.set(id, e);
+          this.panels?.refreshGebiete();
+        }
+      });
+    }
+    window.addEventListener('beforeunload', (e) => {
+      if (!this.istUnveroeffentlicht()) return;
+      // Entwurf ist autosaved, aber eben nicht veröffentlicht – warnen,
+      // statt Ronny im Glauben zu lassen, Spieler hätten den Stand schon.
+      e.preventDefault();
+      e.returnValue = 'Unveröffentlichte Änderungen! Der Entwurf ist gesichert, aber noch nicht online veröffentlicht.';
+    });
+    const flush = (): void => {
+      if (!this.istUnveroeffentlicht()) return;
+      entwurfLocalStorageSpeichern(this.map, Date.now());
+      void entwurfIndexedDbSpeichern(this.map, Date.now());
+      if (cloud.user) void this.cloudEntwurfJetzt();
+    };
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') flush();
+    });
+    window.addEventListener('pagehide', flush);
+  }
+
+  /**
+   * Autosave (v1.1.5): localStorage-Spiegel sofort/synchron, IndexedDB
+   * asynchron, Cloud-Entwurf entprellt (nur angemeldet). Statuszeile
+   * zeigt Zeit + Objektzahl + ehrlich, welche Stufen geklappt haben.
+   */
   private autosave(): void {
+    const seq = ++this.autosaveSeq;
+    const map = structuredClone(this.map);
+    const savedAtMs = Date.now();
+    const lsOk = entwurfLocalStorageSpeichern(map, savedAtMs);
+    try { localStorage.setItem(LAST_MAP_KEY, map.id); } catch { /* egal */ }
+    this.bekannteEntwuerfe.set(map.id, {
+      map, savedAt: new Date(savedAtMs).toISOString(), savedAtMs, quelle: 'lokal',
+    });
+    this.dirtyAnzeigen();
+    this.standAnzeigen();
+    const zeit = new Date(savedAtMs).toLocaleTimeString('de-DE');
+    const cloudText = !cloud.konfiguriert || !cloud.user
+      ? '☁ Cloud-Entwurf: nur mit Konto'
+      : this.cloudEntwurfStatus === 'ok' ? '☁ Cloud-Entwurf ✓'
+        : this.cloudEntwurfStatus === 'fehler' ? '☁ Cloud-Entwurf ✗ (siehe Hinweis)'
+          : '☁ Cloud-Entwurf …';
+    this.letzterAutosaveText =
+      `💾 Entwurf ${zeit} · ${map.objects.length} Objekte · lokal ${lsOk ? '✓' : '✗'} (localStorage+IndexedDB) · ${cloudText}`
+      + (this.mapDirty ? ' · ● unveröffentlicht' : '');
+    this.panels?.setAutosave(this.letzterAutosaveText);
+    void entwurfIndexedDbSpeichern(map, savedAtMs).then((idbOk) => {
+      if (seq !== this.autosaveSeq) return;
+      if (!idbOk && !lsOk) {
+        this.panels?.setAutosave('⚠ Autosave fehlgeschlagen! Entwurf nur im Arbeitsspeicher – bitte Map als JSON speichern.');
+        this.panels?.toast('⚠ Entwurf konnte lokal nicht gesichert werden (Speicher blockiert/voll). Bitte „Speichern“ (JSON) nutzen.');
+      } else if (!idbOk) {
+        this.letzterAutosaveText =
+          `💾 Entwurf ${zeit} · ${map.objects.length} Objekte · lokal ✓ (nur localStorage, IndexedDB ✗) · ${cloudText}`
+          + (this.mapDirty ? ' · ● unveröffentlicht' : '');
+        this.panels?.setAutosave(this.letzterAutosaveText);
+      }
+    });
+    if (this.mapDirty) this.cloudEntwurfPlanen();
+  }
+
+  /** Cloud-Entwurf entprellt sichern (nicht bei jedem Klick hochladen). */
+  private cloudEntwurfPlanen(): void {
+    if (!cloud.konfiguriert || !cloud.user) return;
+    this.cloudEntwurfStatus = 'wartet';
+    if (this.cloudEntwurfTimer !== null) window.clearTimeout(this.cloudEntwurfTimer);
+    this.cloudEntwurfTimer = window.setTimeout(() => {
+      this.cloudEntwurfTimer = null;
+      void this.cloudEntwurfJetzt();
+    }, 4000);
+  }
+
+  private async cloudEntwurfJetzt(): Promise<void> {
+    if (!cloud.konfiguriert || !cloud.user || !this.istUnveroeffentlicht()) return;
+    if (this.cloudEntwurfTimer !== null) {
+      window.clearTimeout(this.cloudEntwurfTimer);
+      this.cloudEntwurfTimer = null;
+    }
+    this.cloudEntwurfStatus = 'laeuft';
+    const map = structuredClone(this.map);
     try {
-      const payload = JSON.stringify({ savedAt: new Date().toISOString(), map: this.map });
-      localStorage.setItem(DRAFT_PREFIX + this.map.id, payload);
-      localStorage.setItem(LAST_MAP_KEY, this.map.id);
-      const time = new Date().toLocaleTimeString('de-DE');
-      this.panels?.setAutosave(`Entwurf gespeichert ${time} · ${this.map.objects.length} Objekte`);
+      const eintrag = await cloud.editorEntwurfSpeichern(map);
+      this.cloudEntwurfStatus = 'ok';
+      this.bekannteEntwuerfe.set(map.id, {
+        map, savedAt: new Date(eintrag.updatedAtMs).toISOString(),
+        savedAtMs: eintrag.updatedAtMs, quelle: 'cloud',
+      });
+      if (this.map.id === map.id) {
+        const zeit = new Date(eintrag.updatedAtMs).toLocaleTimeString('de-DE');
+        this.letzterAutosaveText =
+          `💾 Entwurf ${zeit} · ${map.objects.length} Objekte · lokal ✓ · ☁ Cloud-Entwurf ✓`
+          + (this.mapDirty ? ' · ● unveröffentlicht' : '');
+        this.panels?.setAutosave(this.letzterAutosaveText);
+      }
     } catch (err) {
-      console.warn('[Editor] Autosave fehlgeschlagen:', err);
-      this.panels?.setAutosave('Autosave fehlgeschlagen!');
+      this.cloudEntwurfStatus = 'fehler';
+      const text = err instanceof Error ? err.message : String(err);
+      console.warn('[Editor] Cloud-Entwurf fehlgeschlagen (lokaler Entwurf gilt weiter):', err);
+      if (this.map.id === map.id && this.letzterAutosaveText) {
+        this.panels?.setAutosave(this.letzterAutosaveText.replace('☁ Cloud-Entwurf …', '☁ Cloud-Entwurf ✗'));
+      }
+      if (!this.cloudEntwurfFehlerGemeldet) {
+        this.cloudEntwurfFehlerGemeldet = true;
+        this.panels?.toast(
+          `☁ Cloud-Entwurf konnte nicht gesichert werden: ${text} `
+          + 'Lokaler Entwurf (IndexedDB+localStorage) ist gesichert. '
+          + 'Falls Firestore-Regeln: neue Regeln aus firestore.rules in der Firebase-Console veröffentlichen (FIREBASE.md).');
+      }
     }
   }
 
-  /** Entwurf nur anbieten (Banner), nie automatisch statt Live-Map laden. */
+  /**
+   * Entwurf nur anbieten (Banner), nie automatisch statt Live-Map laden.
+   * Quellen: IndexedDB/localStorage (lokal) + Cloud-Entwurf (angemeldet);
+   * der neueste gewinnt. So kommt die Arbeit auch nach Cache-Teillöschung
+   * oder – mit Konto – nach komplettem Browserdaten-Löschen zurück.
+   */
   private entwurfAnbieten(mapId: string): void {
-    const draft = this.draftFor(mapId);
-    if (!draft) return;
-    if (JSON.stringify(draft) === JSON.stringify(this.builtinOrStarter(mapId))) return;
-    if (this.map.id === mapId && JSON.stringify(draft) === JSON.stringify(this.map)) return;
-    let savedAt = '';
-    try {
-      const raw = localStorage.getItem(DRAFT_PREFIX + mapId);
-      const parsed = raw ? JSON.parse(raw) as { savedAt?: string } : null;
-      if (parsed?.savedAt) {
-        savedAt = ` vom ${new Date(parsed.savedAt).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}`;
+    void (async () => {
+      const lokal = await entwurfLokalLaden(mapId);
+      let cloudEntwurf: Entwurf | null = null;
+      if (cloud.konfiguriert && cloud.user) {
+        try {
+          const geladen = await cloud.editorEntwurfLaden(mapId);
+          if (geladen) {
+            cloudEntwurf = {
+              map: geladen.map,
+              savedAt: new Date(geladen.eintrag.updatedAtMs).toISOString(),
+              savedAtMs: geladen.eintrag.updatedAtMs,
+              quelle: 'cloud',
+            };
+          }
+        } catch (err) {
+          console.warn('[Editor] Cloud-Entwurf nicht ladbar, lokaler Entwurf gilt:', err);
+        }
       }
-    } catch { /* Zeit ist nur Anzeige */ }
-    this.panels.draftBanner(
-      `Neueste Live-Map ist geladen. Es gibt noch einen lokalen Entwurf von „${draft.name}“${savedAt} (${draft.objects.length} Objekte).`,
-      () => {
-        this.mapQuelle = 'Lokaler Entwurf (per Knopf geladen)';
-        this.loadMap(draft, { frameCamera: true, silent: true, autosave: false });
-        this.panels.toast(`Entwurf von „${draft.name}“ geladen.`);
-      },
-      () => {
-        try { localStorage.removeItem(DRAFT_PREFIX + mapId); } catch { /* ignorieren */ }
-        this.panels.refreshGebiete();
-        this.panels.toast('Entwurf verworfen, Live-Map bleibt geladen.');
-      },
-    );
+      const entwurf = neuesterEntwurf(lokal, cloudEntwurf);
+      if (!entwurf) return;
+      this.bekannteEntwuerfe.set(mapId, entwurf);
+      this.panels?.refreshGebiete();
+      // Nur anbieten, wenn er wirklich von Live-Map und aktuellem Stand abweicht.
+      if (JSON.stringify(entwurf.map) === JSON.stringify(this.builtinOrStarter(mapId))) return;
+      if (this.map.id === mapId && JSON.stringify(entwurf.map) === JSON.stringify(this.map)) return;
+      if (this.map.id !== mapId) return; // Banner nur für die geladene Map
+      // Schon am Editieren? Dann kein Banner – Laden würde frische
+      // Änderungen überschreiben. Der Entwurf bleibt gespeichert.
+      if (this.istUnveroeffentlicht()) return;
+      const key = `${mapId}|${entwurf.quelle}|${entwurf.savedAtMs}`;
+      if (this.angeboteneEntwuerfe.has(key)) return;
+      this.angeboteneEntwuerfe.add(key);
+      const zeit = new Date(entwurf.savedAtMs).toLocaleString('de-DE', {
+        day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit',
+      });
+      const herkunft = entwurf.quelle === 'cloud'
+        ? '☁ Cloud-Entwurf (dein Konto)' : 'lokalen Entwurf (dieser Browser)';
+      this.panels.draftBanner(
+        `Neueste Live-Map ist geladen. Es gibt noch einen ${herkunft} von „${entwurf.map.name}“ vom ${zeit} (${entwurf.map.objects.length} Objekte, unveröffentlicht).`,
+        () => {
+          this.mapQuelle = entwurf.quelle === 'cloud'
+            ? 'Cloud-Entwurf (per Knopf geladen)' : 'Lokaler Entwurf (per Knopf geladen)';
+          this.loadMap(entwurf.map, {
+            frameCamera: true, silent: true, autosave: false,
+            baseline: this.builtinOrStarter(mapId),
+          });
+          this.autosave();
+          this.panels.toast(`Entwurf von „${entwurf.map.name}“ geladen – ● unveröffentlicht, bis du online veröffentlichst.`);
+        },
+        () => { void this.entwurfVerwerfen(mapId, true); },
+      );
+    })();
+  }
+
+  /** Entwurf überall löschen: IndexedDB + localStorage + Cloud (angemeldet). */
+  private async entwurfVerwerfen(mapId: string, melden: boolean): Promise<void> {
+    this.bekannteEntwuerfe.delete(mapId);
+    await entwurfLokalLoeschen(mapId);
+    if (cloud.konfiguriert && cloud.user) {
+      try {
+        await cloud.editorEntwurfLoeschen(mapId);
+      } catch (err) {
+        console.warn('[Editor] Cloud-Entwurf löschen fehlgeschlagen:', err);
+        if (melden) {
+          this.panels.toast('Lokaler Entwurf verworfen, Cloud-Entwurf konnte nicht gelöscht werden (Firestore-Regeln? FIREBASE.md). Er wird evtl. erneut angeboten.');
+          this.panels.refreshGebiete();
+          return;
+        }
+      }
+    }
+    this.panels?.refreshGebiete();
+    if (melden) this.panels.toast('Entwurf verworfen (lokal + Cloud), Live-Map bleibt geladen.');
   }
 
   /** Map-Stand sichtbar machen: Quelle, Cloud-Version/Zeit, Zähler. */
@@ -915,34 +1142,30 @@ export class Editor implements EditorHost {
         ? `<br>☁ Cloud: alte Version ${cloudInfo.version}${zeit ? ` (${zeit})` : ''} – <b>verworfen</b>, Repo-Live-Map ist neuer. Einmal veröffentlichen bringt die Cloud auf Stand.`
         : `<br>☁ Cloud: Version ${cloudInfo.version}${zeit ? ` · veröffentlicht ${zeit}` : ''}`
       : '<br>☁ Cloud: wird geprüft …';
+    const dirtyZeile = this.istUnveroeffentlicht()
+      ? '<br><b>● Unveröffentlichte Änderungen</b> – als Entwurf gesichert (lokal'
+        + (cloud.user ? ' + Cloud-Entwurf' : ', Cloud-Entwurf nur mit Konto')
+        + '), Spieler sehen sie erst nach „☁ Online veröffentlichen“.'
+      : '<br>✓ Keine unveröffentlichten Änderungen.';
     this.panels.setMapStand(
-      `<b>Map-Stand:</b> „${this.map.name}“<br>Quelle: <b>${this.mapQuelle}</b>${cloudZeile}` +
+      `<b>Map-Stand:</b> „${this.map.name}“<br>Quelle: <b>${this.mapQuelle}</b>${cloudZeile}${dirtyZeile}` +
       `<br>${this.map.objects.length} Objekte · ${this.map.npcs.length} NPCs · Editor v${SPIEL_VERSION} = Spiel v${SPIEL_VERSION}`,
-      `Map: ${this.mapQuelle} · ${this.map.objects.length} Objekte`,
+      `Map: ${this.mapQuelle} · ${this.map.objects.length} Objekte${this.istUnveroeffentlicht() ? ' · ● unveröffentlicht' : ''}`,
     );
   }
 
-  /** Geparste Entwürfe zwischenspeichern (Gebiete-Liste/Validierung fragen oft). */
-  private draftCache = new Map<string, { raw: string; map: GameMap | null }>();
-
+  /** Bekannter Entwurf (Speicher/localStorage); IndexedDB/Cloud füllen den Speicher asynchron. */
   private draftFor(id: string): GameMap | null {
-    try {
-      const raw = localStorage.getItem(DRAFT_PREFIX + id);
-      if (!raw) {
-        this.draftCache.delete(id);
-        return null;
-      }
-      const cached = this.draftCache.get(id);
-      if (cached && cached.raw === raw) return cached.map;
-      const parsed = JSON.parse(raw) as { map?: unknown };
-      const result = validateMap(parsed.map);
-      const map = result.ok ? result.map : null;
-      this.draftCache.set(id, { raw, map });
-      return map;
-    } catch {
-      return null;
+    const bekannt = this.bekannteEntwuerfe.get(id);
+    if (bekannt) return bekannt.map;
+    const lokal = entwurfLocalStorageLaden(id);
+    if (lokal) {
+      this.bekannteEntwuerfe.set(id, lokal);
+      return lokal.map;
     }
+    return null;
   }
+
 
   // ---------------------------------------------------------- Terrain & Szene aufbauen
   private rebuildTerrain(): void {
@@ -2768,7 +2991,7 @@ export class Editor implements EditorHost {
       flora: { seed: 42, density: 1 },
     };
     this.mapQuelle = 'Neue Map (noch nicht veröffentlicht)';
-    this.loadMap(map, { frameCamera: true, silent: true });
+    this.loadMap(map, { frameCamera: true, silent: true, baseline: null });
     this.panels.toast('Neue Map angelegt – Name und ID rechts in den Map-Einstellungen ändern.');
   }
 
@@ -2788,7 +3011,7 @@ export class Editor implements EditorHost {
         return;
       }
       this.mapQuelle = `Datei ${file.name}`;
-      this.loadMap(result.map, { frameCamera: true });
+      this.loadMap(result.map, { frameCamera: true, baseline: null });
     }).catch(() => this.panels.toast('Datei konnte nicht gelesen werden.'));
   }
 
@@ -2821,9 +3044,7 @@ export class Editor implements EditorHost {
   }
 
   discardDraft(): void {
-    try {
-      localStorage.removeItem(DRAFT_PREFIX + this.map.id);
-    } catch { /* ignorieren */ }
+    void this.entwurfVerwerfen(this.map.id, false);
     const base = this.builtinMaps[this.map.id] || starterMaps()[this.map.id]
       ? this.builtinOrStarter(this.map.id)
       : this.builtinOrStarter(WELT_ID);
@@ -3479,6 +3700,8 @@ export class Editor implements EditorHost {
       texturesDirty: () => this.texturesDirty,
       applyTextures: () => this.applyTextures(),
       seaVisible: () => this.seaMesh?.visible === true,
+      unveroeffentlicht: () => this.istUnveroeffentlicht(),
+      autosaveStatus: () => this.letzterAutosaveText,
     };
   }
 }
@@ -3511,6 +3734,8 @@ export async function startEditor(): Promise<void> {
     texturesDirty: () => false,
     applyTextures: () => 0,
     seaVisible: () => false,
+    unveroeffentlicht: () => false,
+    autosaveStatus: () => '',
   };
   try {
     const editor = new Editor();

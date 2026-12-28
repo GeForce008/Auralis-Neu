@@ -249,6 +249,17 @@ body.right-collapsed .collapse-right { right: 0; }
 #toast { bottom: calc(var(--status-h) + 64px); background: rgba(17,22,30,.96); border: 1px solid var(--border); pointer-events: none; }
 #draft-banner[hidden], #placement-hint[hidden], #toast[hidden], #help-overlay[hidden] { display: none; }
 
+/* v1.1.5: unveröffentlichte Änderungen sichtbar (Badge + Publish-Knopf) */
+.dirty-badge {
+  background: #4a2c0e; border: 1px solid #e0a83c; color: #ffd98a;
+  border-radius: 999px; padding: 4px 10px; font-size: 12px; font-weight: 600;
+  white-space: nowrap; animation: dirty-pulse 2s ease-in-out infinite;
+}
+.dirty-badge[hidden] { display: none; }
+@keyframes dirty-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .65; } }
+#btn-publish.btn-dirty { border-color: #e0a83c; color: #ffd98a; font-weight: 600; }
+#status-save { color: var(--text); }
+
 #statusbar {
   position: absolute; left: 0; right: 0; bottom: 0; height: var(--status-h); z-index: 30;
   display: flex; align-items: center; gap: 22px; padding: 0 14px;

@@ -112,6 +112,10 @@ export interface EditorHooks {
   applyTextures: () => number;
   /** Salzbucht-Meer im Editor sichtbar (nur Welt-Map mit hafen-Region). */
   seaVisible: () => boolean;
+  /** true = unveröffentlichte Änderungen gegenüber der Live-Map (v1.1.5). */
+  unveroeffentlicht: () => boolean;
+  /** Letzte Autosave-Statuszeile (Zeit/Objekte/Stufen) für Tests. */
+  autosaveStatus: () => string;
 }
 
 declare global {

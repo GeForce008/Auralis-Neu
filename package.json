@@ -1,13 +1,14 @@
 {
   "name": "auralis-neu",
-  "version": "1.1.4",
+  "version": "1.1.5",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "test:cloud": "node tools/test-cloud.mjs"
+    "test:cloud": "node tools/test-cloud.mjs",
+    "test:entwurf": "node tools/test-entwurf.mjs"
   },
   "dependencies": {
     "firebase": "^13.5.1",

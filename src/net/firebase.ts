@@ -16,8 +16,10 @@ import type { Auth, User } from 'firebase/auth';
 import type { Firestore } from 'firebase/firestore';
 import { FIREBASE_CONFIG, firebaseKonfiguriert } from './firebase-config';
 import {
-  charakterLesen, istNeuer, mapAusChunks, mapZumVeroeffentlichen, neuerEintrag,
-  weltIndexLesen, type CharakterStand, type WeltIndex, type WeltMapEintrag,
+  charakterLesen, editorEntwurfIndexLesen, editorEntwurfPaket, istNeuer,
+  mapAusChunks, mapZumVeroeffentlichen, neuerEintrag,
+  weltIndexLesen, type CharakterStand, type EditorEntwurfEintrag,
+  type WeltIndex, type WeltMapEintrag,
 } from './welt-paket';
 import type { GameMap } from '../world/mapformat';
 import { log } from '../engine/log';
@@ -25,6 +27,8 @@ import { log } from '../engine/log';
 export interface CloudUser { uid: string; email: string }
 
 export interface GeladeneMap { map: GameMap; json: string; eintrag: WeltMapEintrag }
+
+export interface GeladenerEntwurf { map: GameMap; eintrag: EditorEntwurfEintrag }
 
 type UserListener = (user: CloudUser | null) => void;
 
@@ -235,6 +239,77 @@ export class Cloud {
     await setDoc(doc(db, 'spieler', this.user.uid), {
       format: 1, updatedAtMs: Date.now(), charakter,
     });
+  }
+  /**
+   * Editor-Entwurf in der Cloud sichern (v1.1.5): editor-drafts/<uid>,
+   * nur das eigene Konto (Firestore-Regeln). Überschreibt NIE die
+   * Live-Map (welt/live) – der Entwurf wird im Editor nur angeboten.
+   * Wirft bei Fehlern (z. B. Regeln noch nicht veröffentlicht), damit
+   * der Editor den Status ehrlich anzeigen kann.
+   */
+  async editorEntwurfSpeichern(map: GameMap): Promise<EditorEntwurfEintrag> {
+    if (!this.user) throw new Error('Nicht angemeldet – Cloud-Entwurf braucht ein Konto.');
+    const paket = editorEntwurfPaket(structuredClone(map), Date.now());
+    if (!paket.ok) throw new Error(`Entwurf ungültig, nichts gesichert: ${paket.errors.join('; ')}`);
+    const { db } = await this.bereit();
+    const { doc, setDoc, writeBatch } = await import('firebase/firestore');
+    try {
+      // Erst Chunks, dann Index (wie beim Veröffentlichen).
+      const batch = writeBatch(db);
+      paket.chunks.forEach((data, i) => {
+        batch.set(doc(db, 'editor-drafts', this.user!.uid, 'chunks', `${map.id}_${i}`), {
+          data, mapId: map.id, teil: i,
+        });
+      });
+      await batch.commit();
+      await setDoc(doc(db, 'editor-drafts', this.user.uid), {
+        format: 1, maps: { [map.id]: paket.eintrag },
+      }, { merge: true });
+      return paket.eintrag;
+    } catch (err) {
+      throw new Error(fehlerDeutsch(err));
+    }
+  }
+
+  /** Eigenen Cloud-Entwurf einer Map laden; null = keiner da. */
+  async editorEntwurfLaden(mapId: string): Promise<GeladenerEntwurf | null> {
+    if (!this.user) return null;
+    const { db } = await this.bereit();
+    const { doc, getDoc } = await import('firebase/firestore');
+    const snap = await getDoc(doc(db, 'editor-drafts', this.user.uid));
+    if (!snap.exists()) return null;
+    const eintrag = editorEntwurfIndexLesen(snap.data()).maps[mapId];
+    if (!eintrag) return null;
+    const teile = await Promise.all(
+      Array.from({ length: eintrag.chunks }, async (_, i) => {
+        const chunk = await getDoc(doc(db, 'editor-drafts', this.user!.uid, 'chunks', `${mapId}_${i}`));
+        const data = chunk.exists() ? (chunk.data() as { data?: unknown }).data : undefined;
+        return typeof data === 'string' ? data : undefined;
+      }),
+    );
+    const check = mapAusChunks(teile, eintrag.chunks);
+    if (!check.ok || check.map.id !== mapId) {
+      log.warn(`Firebase: Cloud-Entwurf „${mapId}“ ungültig, ignoriert.`);
+      return null;
+    }
+    return { map: check.map, eintrag };
+  }
+
+  /** Eigenen Cloud-Entwurf einer Map löschen (Index-Eintrag + Chunks). */
+  async editorEntwurfLoeschen(mapId: string): Promise<void> {
+    if (!this.user) return;
+    const { db } = await this.bereit();
+    const { deleteDoc, doc, getDoc, setDoc } = await import('firebase/firestore');
+    const snap = await getDoc(doc(db, 'editor-drafts', this.user.uid));
+    const eintrag = snap.exists()
+      ? editorEntwurfIndexLesen(snap.data()).maps[mapId] : undefined;
+    // Erst Index-Eintrag weg (Entwurf gilt ab dann als gelöscht), dann Chunks.
+    await setDoc(doc(db, 'editor-drafts', this.user.uid), {
+      format: 1, maps: { [mapId]: null },
+    }, { merge: true });
+    const anzahl = eintrag?.chunks ?? 1;
+    await Promise.all(Array.from({ length: anzahl }, (_, i) =>
+      deleteDoc(doc(db, 'editor-drafts', this.user!.uid, 'chunks', `${mapId}_${i}`))));
   }
 }
 

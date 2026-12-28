@@ -190,3 +190,68 @@ export function charakterLesen(raw: unknown): CharakterStand | null {
     quest, items, lager: c.lager, basis: c.basis,
   };
 }
+
+// ---------- Editor-Cloud-Entwurf (v1.1.5, nur eigenes Konto) ----------
+//
+// Firestore-Aufbau:
+//   editor-drafts/<uid>                     Index: je Map ein Eintrag
+//   editor-drafts/<uid>/chunks/<mapId>_<i>  Map-JSON in Stücken
+//
+// Der Cloud-Entwurf ist NICHT die Live-Map: Er überschreibt nie welt/live
+// und wird im Editor nur per Banner angeboten. Er existiert, damit
+// Mapping-Arbeit auch komplettes Browserdaten-Löschen überlebt
+// (IndexedDB + localStorage wären dann weg).
+
+export interface EditorEntwurfEintrag {
+  updatedAtMs: number;
+  name: string;
+  chunks: number;
+  zeichen: number;
+  objekte: number;
+}
+
+export interface EditorEntwurfIndex {
+  format: 1;
+  maps: Record<string, EditorEntwurfEintrag>;
+}
+
+export function editorEntwurfPaket(
+  map: GameMap,
+  jetztMs: number,
+): { ok: true; eintrag: EditorEntwurfEintrag; chunks: string[] } | { ok: false; errors: string[] } {
+  const paket = mapZumVeroeffentlichen(map);
+  if (!paket.ok) return paket;
+  return {
+    ok: true,
+    chunks: paket.chunks,
+    eintrag: {
+      updatedAtMs: jetztMs,
+      name: map.name,
+      chunks: paket.chunks.length,
+      zeichen: paket.json.length,
+      objekte: map.objects.length,
+    },
+  };
+}
+
+/** Fremden Entwurfs-Index defensiv lesen. */
+export function editorEntwurfIndexLesen(raw: unknown): EditorEntwurfIndex {
+  const index: EditorEntwurfIndex = { format: 1, maps: {} };
+  if (!raw || typeof raw !== 'object') return index;
+  const maps = (raw as { maps?: unknown }).maps;
+  if (!maps || typeof maps !== 'object') return index;
+  for (const [id, wert] of Object.entries(maps as Record<string, unknown>)) {
+    const e = wert as Partial<EditorEntwurfEintrag> | null;
+    if (!e || typeof e !== 'object') continue;
+    if (typeof e.chunks !== 'number' || e.chunks < 1) continue;
+    if (typeof e.updatedAtMs !== 'number' || !Number.isFinite(e.updatedAtMs)) continue;
+    index.maps[id] = {
+      updatedAtMs: e.updatedAtMs,
+      name: typeof e.name === 'string' ? e.name : id,
+      chunks: e.chunks,
+      zeichen: typeof e.zeichen === 'number' ? e.zeichen : 0,
+      objekte: typeof e.objekte === 'number' ? e.objekte : 0,
+    };
+  }
+  return index;
+}

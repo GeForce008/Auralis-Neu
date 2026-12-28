@@ -16,6 +16,14 @@
 
 ## Einträge
 
+### HF-7: Editor-Entwurf nur in localStorage, unveröffentlicht unsichtbar (v1.1.5, 2026-12-28)
+
+- **Symptom:** Entwurf lag nur im localStorage (ein Browserdaten-Löschen = Arbeit weg), kein sichtbares Zeichen für unveröffentlichte Änderungen, keine Schließ-Warnung; Hilfe-Text behauptete fälschlich automatische Wiederherstellung statt Banner (v1.1.2).
+- **Ursache:** `autosave()` in `src/editor/editor.ts` schrieb nur localStorage; `mapDirty` wurde nur in `commit()` gesetzt (Ziehen/Terraforming/Rückgängig nicht) und nirgends angezeigt; kein beforeunload, kein Cloud-Entwurf, Firestore-Regeln ohne Entwurfs-Pfad.
+- **Fix:** Neues `src/editor/entwurf-speicher.ts` (IndexedDB + localStorage-Spiegel, Spiegel-Heilung, persistenter Speicher), Cloud-Entwurf `editor-drafts/<uid>` (+Chunks) in `src/net/firebase.ts`/`welt-paket.ts`, Regeln in `firestore.rules`, Dirty = Vergleich gegen Live-Baseline, Badge/Titel/Publish-Markierung, beforeunload nur wenn dirty, Banner mit Herkunft (lokal/Cloud), Veröffentlichen/Verwerfen räumt Entwürfe auf.
+- **Beweis:** tsc/Build, `test:cloud` + neues `test:entwurf` grün; Playwright: Änderung → Autosave-Status/Badge, Reload → Live-Map + Banner → Entwurf laden, localStorage gelöscht → IndexedDB heilt, IndexedDB gelöscht → localStorage heilt, beforeunload nur dirty, Screenshot angesehen.
+- **Offen:** Cloud-Entwurf live erst, wenn Ronny die neuen Firestore-Regeln in der Console veröffentlicht (FIREBASE.md) – bis dahin meldet der Editor den Fehler ehrlich und lokal gilt weiter. Echte Schließ-Warnung + Anmeldung auf Ronnys PC prüfen.
+
 ### HF-6: Grabspinne/Hafen/Lava/Admin-Keller/Ladezeit/Editor-Terraforming (v1.1.4, 2026-12-28)
 
 - **Symptom:** Ronny-Screenshots: Grabspinne wie Ratte, Hafen-Boote/Wasserlinie kaputt, Lava wie belegtes Brot, Admin-Kellerportal führt ins Nichts, Map lädt unnormal lange (Benchmark 21,6 s), Editor ohne Salzbucht-Wasser, Terraforming hängt 2–5 s.

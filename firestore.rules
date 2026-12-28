@@ -6,6 +6,7 @@ rules_version = '2';
 //   veröffentlichte Map laden kann.
 // - Welt schreiben/veröffentlichen: nur freigegebene Konten (Allowlist unten).
 // - Spielerdaten: nur der Spieler selbst, niemand sonst.
+// - Editor-Entwürfe (v1.1.5): nur das eigene Konto, nie die Live-Map.
 // - Alles andere: verboten.
 //
 // So freigeben: Ronny registriert sich im Spiel/Editor, kopiert seine UID
@@ -41,6 +42,18 @@ service cloud.firestore {
     // Charakterstand: nur das eigene Konto.
     match /spieler/{uid} {
       allow read, write: if angemeldet() && request.auth.uid == uid;
+    }
+
+    // Editor-Cloud-Entwurf (v1.1.5): Index + Map-Chunks, nur eigenes
+    // Konto. Das ist NICHT die Live-Map (welt/live) und ändert für
+    // Spieler nichts – er sichert nur Ronnys Mapping-Arbeit, falls die
+    // Browserdaten gelöscht werden (IndexedDB/localStorage wären weg).
+    match /editor-drafts/{uid} {
+      allow read, write: if angemeldet() && request.auth.uid == uid;
+
+      match /chunks/{chunk} {
+        allow read, write: if angemeldet() && request.auth.uid == uid;
+      }
     }
 
     // Alles andere ist zu.

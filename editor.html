@@ -28,6 +28,7 @@
       </div>
 
       <div class="top-group">
+        <span id="dirty-badge" class="dirty-badge" hidden></span>
         <button id="btn-publish" class="btn" title="Aktuelle Map online veröffentlichen (Anmeldung + Freigabe nötig, siehe FIREBASE.md)">☁ Online veröffentlichen</button>
         <button id="btn-login" class="btn" title="Konto: anmelden / registrieren / abmelden">Konto</button>
       </div>
@@ -137,7 +138,8 @@
             <li><b>Eine Welt + Dungeon</b> links oben: Grauwacht, Eichenwald und Salzbucht liegen in <b>einer</b> großen Map – Klick fliegt zur Region, kein Map-Wechsel. Nur der Keller ist eine eigene Dungeon-Map.</li>
             <li><b>Strg+Z / Strg+Y</b>: Rückgängig / Wiederholen</li>
             <li><b>Strg+S</b>: JSON speichern, <b>Strg+O</b>: öffnen</li>
-            <li>Jede Änderung wird sofort automatisch als Entwurf im Browser gesichert (Statuszeile unten rechts: Uhrzeit + Objektzahl) und beim Start wiederhergestellt.</li>
+            <li>Jede Änderung wird sofort automatisch als Entwurf gesichert: IndexedDB + localStorage-Spiegel im Browser und – wenn angemeldet – als Cloud-Entwurf im eigenen Konto (Statuszeile unten rechts: Uhrzeit + Objektzahl + Stufen). Der Editor startet immer mit der neuesten Live-Map; ein Entwurf wird per Banner angeboten und erst auf Klick geladen.</li>
+            <li><b>● Unveröffentlichte Änderungen</b> (Badge oben, Punkt im Tab-Titel): Entwurf ist gesichert, Spieler sehen ihn aber erst nach <b>☁ Online veröffentlichen</b>. Beim Schließen/Neuladen warnt der Editor dann. Ehrlich: Komplettes Browserdaten-Löschen löscht auch IndexedDB/localStorage – dann hilft nur der Cloud-Entwurf (Anmeldung nötig).</li>
             <li><b>Im Spiel testen</b> legt den Entwurf unter <code>auralis-neu-testmap</code> ab und öffnet das Spiel mit <code>?testmap=1</code>.</li>
           </ul></div>
           <div><h3>Wege, Flüsse, Flora</h3><ul>

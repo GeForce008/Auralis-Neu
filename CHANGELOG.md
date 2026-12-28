@@ -2,6 +2,30 @@
 
 Alle nennenswerten Änderungen, neueste zuerst. Format: Version – Datum – Stufe. Jeder Eintrag sagt ehrlich, was drin ist und was noch offen ist. Einzelne Bugfixes stehen zusätzlich in [HOTFIXES.md](HOTFIXES.md).
 
+## v1.1.5 – Editor-Sicherung (2026-12-28)
+- **Entwurf dreifach gesichert:** Jede Änderung wird automatisch als
+  Entwurf gespeichert – IndexedDB (Hauptspeicher) + localStorage-Spiegel
+  (sofort/synchron, Fallback) und, wenn angemeldet, als **Cloud-Entwurf**
+  im eigenen Konto (`editor-drafts/<uid>`, Firestore-Regeln ergänzt).
+  Autosave-Status unten rechts zeigt Zeit + Objektzahl + ehrlich, welche
+  Stufen geklappt haben (💾 … lokal ✓ · ☁ Cloud-Entwurf ✓/✗/nur mit Konto).
+- **Unveröffentlicht sichtbar:** Badge „● Unveröffentlichte Änderungen“
+  oben, Punkt im Tab-Titel, Publish-Knopf markiert, Zeile im Map-Stand.
+  Schließen/Neuladen warnt (beforeunload) **nur**, wenn wirklich
+  unveröffentlichte Änderungen da sind. Rückgängig bis zur Live-Map
+  schaltet die Warnung wieder aus (Vergleich gegen die Live-Baseline).
+- **Wiederherstellung:** Editor startet weiter immer mit der neuesten
+  Live-Map (v1.1.2), der neueste Entwurf (lokal oder Cloud) wird per
+  Banner mit Herkunft/Zeit/Objektzahl angeboten, nie automatisch geladen.
+  Cache-Teillöschung (nur localStorage oder nur IndexedDB weg) wird aus
+  der jeweils anderen Stufe geheilt. Ehrliche Grenze: Komplettes
+  Browserdaten-Löschen löscht IndexedDB + localStorage – dann hilft nur
+  der Cloud-Entwurf (Anmeldung nötig; neue Firestore-Regeln einmal in der
+  Console veröffentlichen, siehe FIREBASE.md).
+- Veröffentlichen räumt den Entwurf (lokal + Cloud) auf; Verwerfen löscht
+  ihn überall. Alt-Cloud-Schutz und Live-Map-Verhalten unverändert.
+  Cloud-Entwurf überschreibt nie die Live-Map (`welt/live`).
+
 ## v1.1.4 – Spinne/Hafen/Lava/Admin/Ladezeit/Editor-Go (2026-12-28)
 - **Grabspinne echte Spinne:** Modell komplett neu (kein Kopf-Ball mehr):
   flacher Vorderleib mit 8 Augen, schmale Taille, hoch gewölbter

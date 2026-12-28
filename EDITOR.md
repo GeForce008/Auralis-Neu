@@ -92,3 +92,18 @@ Jedes gesetzte Objekt bekommt automatisch eine stabile ID. Darum musst du dich n
 - Spiel und Editor teilen eine Versionsnummer (`src/version.ts`).
   Bei jedem Spiel-Release: Version dort + `package.json` +
   CHANGELOG erhöhen und Map/Editor mitprüfen.
+
+## Entwurf-Sicherung & unveröffentlichte Änderungen (v1.1.5)
+- **Dreifach-Autosave:** Jede Änderung sichert den Entwurf automatisch in
+  IndexedDB + localStorage-Spiegel und – angemeldet – als Cloud-Entwurf
+  im eigenen Konto. Status unten rechts: Zeit, Objektzahl, Stufen-✓/✗.
+- **● Unveröffentlichte Änderungen:** Badge oben + Punkt im Tab-Titel.
+  Gesichert ≠ veröffentlicht: Spieler sehen den Stand erst nach
+  „☁ Online veröffentlichen“. Schließen/Neuladen warnt nur dann.
+- **Start:** immer neueste Live-Map; neuester Entwurf (lokal/Cloud) wird
+  per Banner angeboten (Herkunft, Zeit, Objektzahl), nie automatisch
+  geladen. Verwerfen löscht lokal + Cloud, Veröffentlichen räumt auf.
+- **Ehrliche Grenze:** Komplettes Browserdaten-Löschen löscht IndexedDB
+  und localStorage. Dann rettet nur der Cloud-Entwurf – dafür anmelden
+  und einmal die neuen Firestore-Regeln veröffentlichen (FIREBASE.md).
+  Cache-Teillöschung (nur eine Stufe weg) heilt der Editor selbst.

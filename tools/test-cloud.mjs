@@ -18,6 +18,7 @@ execFileSync(join(wurzel, 'node_modules/.bin/esbuild'), [
 const {
   mapInChunks, mapAusChunks, mapZumVeroeffentlichen, neuerEintrag,
   istNeuer, weltIndexLesen, charakterLesen, CHUNK_ZEICHEN,
+  editorEntwurfPaket, editorEntwurfIndexLesen,
 } = await import(pathToFileURL(ziel).href);
 
 let fehler = 0;
@@ -94,6 +95,34 @@ pruefe('Charakter aus Müll = null', charakterLesen(null) === null && charakterL
 pruefe('Quest-Stand durchgereicht (QuestSystem validiert/migriert)',
   charakterLesen({ charakter: { quest: { state: 'hack' } } })?.quest.state === 'hack'
   && charakterLesen({ charakter: {} })?.quest.state === 'sprich');
+
+// Editor-Cloud-Entwurf (v1.1.5): Paket + Index, nie Live-Map
+const weltMap = JSON.parse(readFileSync(join(wurzel, 'src/maps/welt.json'), 'utf8'));
+const entwurfPaket = editorEntwurfPaket(weltMap, 4242);
+pruefe('Cloud-Entwurf-Paket gültig', entwurfPaket.ok
+  && entwurfPaket.eintrag.updatedAtMs === 4242
+  && entwurfPaket.eintrag.objekte === weltMap.objects.length
+  && entwurfPaket.eintrag.chunks === entwurfPaket.chunks.length);
+const entwurfZurueck = entwurfPaket.ok
+  ? mapAusChunks(entwurfPaket.chunks, entwurfPaket.chunks.length) : { ok: false };
+pruefe('Cloud-Entwurf Roundtrip identisch', entwurfZurueck.ok
+  && entwurfZurueck.map.id === 'welt'
+  && entwurfZurueck.map.objects.length === weltMap.objects.length);
+pruefe('Ungültiger Entwurf wird nicht gesichert',
+  !editorEntwurfPaket({ ...weltMap, version: 2 }, 1).ok);
+const entwurfIndex = editorEntwurfIndexLesen({
+  format: 1,
+  maps: {
+    welt: entwurfPaket.ok ? entwurfPaket.eintrag : null,
+    geloescht: null, kaputt: { chunks: 'x' }, ohneZeit: { chunks: 1 },
+  },
+});
+pruefe('Entwurfs-Index defensiv gelesen (Gelöschtes/Kaputtes raus)',
+  entwurfIndex.maps.welt?.updatedAtMs === 4242
+  && !entwurfIndex.maps.geloescht && !entwurfIndex.maps.kaputt
+  && !entwurfIndex.maps.ohneZeit);
+pruefe('Entwurfs-Index aus Müll = leer',
+  Object.keys(editorEntwurfIndexLesen('müll').maps).length === 0);
 
 console.log(fehler ? `\n${fehler} Fehler` : '\nAlle Cloud-Tests OK');
 process.exit(fehler ? 1 : 0);

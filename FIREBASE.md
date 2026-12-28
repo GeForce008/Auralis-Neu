@@ -46,7 +46,15 @@ Die Regeln sagen:
 - **Welt lesen:** jeder, auch ohne Anmeldung (das Spiel muss die Map laden).
 - **Welt schreiben/veröffentlichen:** nur freigegebene Konten (Allowlist).
 - **Spielerdaten:** nur der Spieler selbst.
+- **Editor-Entwürfe (v1.1.5):** nur das eigene Konto (`editor-drafts/<uid>`).
 - **Alles andere:** verboten.
+
+**Update v1.1.5:** Für den Cloud-Entwurf müssen die Regeln einmal neu
+veröffentlicht werden (Console → Firestore → Regeln → Inhalt von
+`firestore.rules` einfügen → Veröffentlichen). Bis dahin lehnt Firebase
+Cloud-Entwürfe ab; der Editor zeigt das ehrlich an und der lokale
+Entwurf (IndexedDB + localStorage) gilt weiter. Veröffentlichen und
+Spielen sind davon nicht betroffen.
 
 ### 3. Eigene UID freigeben (Veröffentlichen erlauben)
 
@@ -109,6 +117,8 @@ Server (Roadmap Stufe 4).
 | `welt/live` | Index: je Map Version, Zeitpunkt, Autor-UID, Chunk-Anzahl |
 | `welt/live/chunks/<mapId>_<i>` | Map-JSON in Stücken à 700.000 Zeichen (Firestore-Limit: 1 MB pro Dokument) |
 | `spieler/<uid>` | Charakterstand, nur für dieses Konto les-/schreibbar |
+| `editor-drafts/<uid>` | Editor-Entwurfs-Index (je Map Zeit/Objekte/Chunks), nur eigenes Konto |
+| `editor-drafts/<uid>/chunks/<mapId>_<i>` | Entwurfs-Map-JSON in Stücken à 700.000 Zeichen |
 
 Erst werden die Chunks geschrieben, dann der Index – der Index zeigt nie
 auf halb geschriebene Daten. Jede Map wird vor dem Hochladen und nach dem
@@ -122,3 +132,14 @@ Werte aus Console → Projekteinstellungen → Deine Apps → Web-App →
 SDK-Setup und -Konfiguration. Stehen dort Platzhalter (`HIER-…`), läuft
 alles im Lokal-Modus. Keine Passwörter, keine Service-Account-Schlüssel,
 keine Tokens in den Code – die Web-Config ist der einzige erlaubte Wert.
+
+### Editor-Cloud-Entwurf (v1.1.5)
+
+Angemeldet sichert der Editor unveröffentlichte Änderungen zusätzlich
+entprellt (4 s nach der letzten Änderung) als eigenen Cloud-Entwurf –
+**nie** in `welt/live`, Spieler sehen davon nichts. Beim Start lädt
+weiter die neueste Live-Map; der neueste Entwurf (lokal oder Cloud)
+wird per Banner angeboten. Veröffentlichen/Verwerfen löscht den
+Entwurf lokal und in der Cloud. Zweck: Komplettes Browserdaten-Löschen
+löscht IndexedDB + localStorage – der Cloud-Entwurf überlebt das.
+Ohne Anmeldung gibt es keinen Cloud-Entwurf (Statuszeile sagt das).
