@@ -2,6 +2,12 @@
 
 Alle nennenswerten Änderungen, neueste zuerst. Format: Version – Datum – Stufe. Jeder Eintrag sagt ehrlich, was drin ist und was noch offen ist. Einzelne Bugfixes stehen zusätzlich in [HOTFIXES.md](HOTFIXES.md).
 
+## v1.2.1 – Editor-Start-Fix Werkzeugleiste (2026-12-28)
+- Live-editor.html fehlte die #toolbar aus v1.1.6 (Push-Lücke), Editor
+  startete nicht. editor.html jetzt mitgepusht; zusätzlich erzeugt der
+  Editor die Werkzeugleiste selbst, falls eine alte editor.html aus dem
+  Cache kommt – kein Absturz mehr bei Versions-Mismatch.
+
 ## v1.2.0 – Grafik-Überarbeitung: erwachsen statt Kindergame (2026-12-28)
 - **Neue Farbpalette (entsättigt/erdig):** Knallgrün/Bonbon ist raus.
   Alle 11 eigenen 1024-Texturen neu eingefärbt (Gras Oliv, Putz Greige,

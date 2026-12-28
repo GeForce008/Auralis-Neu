@@ -199,6 +199,45 @@ export class Panels {
 
   /** Zusätzliche Werkzeugleiste (v1.1.6, editor.html #toolbar). */
   private wireToolbar(): void {
+    // v1.2.1: Falls editor.html aus dem Cache älter ist als das JS
+    // (fehlende #toolbar ließ den Editor-Start scheitern), Leiste
+    // selbst erzeugen statt abzustürzen.
+    if (!document.getElementById('toolbar')) {
+      const tpl = document.createElement('template');
+      tpl.innerHTML = `<nav id="toolbar" aria-label="Werkzeugleiste">
+      <div class="toolbar-group" role="group" aria-label="Werkzeug">
+        <button class="tool-btn active" data-tool="auswahl" title="Auswahl (Taste 1): Klick wählt aus, Ziehen verschiebt, Ziehen ins Leere dreht die Kamera"><span class="tool-icon">⌖</span><span class="tool-label">Auswahl</span></button>
+        <button class="tool-btn" data-tool="verschieben" title="Verschieben (Taste 2): Ziehen – auch ins Leere – verschiebt die Auswahl, Snap gilt"><span class="tool-icon">✥</span><span class="tool-label">Verschieben</span></button>
+        <button class="tool-btn" data-tool="drehen" title="Drehen (Taste 3): links/rechts ziehen dreht die Auswahl, Snap = 15°-Schritte, Shift = fein"><span class="tool-icon">⟳</span><span class="tool-label">Drehen</span></button>
+        <button class="tool-btn" data-tool="skalieren" title="Skalieren (Taste 4): hoch/runter ziehen skaliert Objekte 0,1–3×, Snap = 0,05-Schritte"><span class="tool-icon">⤢</span><span class="tool-label">Skalieren</span></button>
+      </div>
+      <div class="toolbar-sep"></div>
+      <div class="toolbar-group" role="group" aria-label="Bearbeiten">
+        <button class="tool-btn" data-action="copy" title="Kopieren (Strg+C) – geht auch auf einer anderen Map"><span class="tool-icon">⧉</span><span class="tool-label">Kopieren</span></button>
+        <button class="tool-btn" data-action="paste" title="Einfügen (Strg+V) – neue IDs, Versatz wächst bei jedem Einfügen"><span class="tool-icon">⎗</span><span class="tool-label">Einfügen</span></button>
+        <button class="tool-btn" data-action="duplicate" title="Duplizieren (Strg+D) – Kopie mit 3 m Versatz, wird ausgewählt"><span class="tool-icon">❐</span><span class="tool-label">Duplizieren</span></button>
+        <button class="tool-btn tool-danger" data-action="delete" title="Löschen (Entf) – Strg+Z holt es zurück"><span class="tool-icon">🗑</span><span class="tool-label">Löschen</span></button>
+        <button class="tool-btn" data-action="undo" title="Rückgängig (Strg+Z)"><span class="tool-icon">↶</span><span class="tool-label">Rückgängig</span></button>
+        <button class="tool-btn" data-action="redo" title="Wiederholen (Strg+Y)"><span class="tool-icon">↷</span><span class="tool-label">Wiederholen</span></button>
+      </div>
+      <div class="toolbar-sep"></div>
+      <div class="toolbar-group" role="group" aria-label="Auswahl-Aktionen">
+        <button class="tool-btn" data-action="ground" title="Auf Boden (Taste H): Y-Offset der ausgewählten Objekte auf 0 setzen"><span class="tool-icon">⤓</span><span class="tool-label">Auf Boden</span></button>
+        <button class="tool-btn" data-action="focus" title="Zur Auswahl fliegen (Taste F)"><span class="tool-icon">◎</span><span class="tool-label">Fokus</span></button>
+        <button class="tool-btn" data-action="scale-down" title="Größe −10 % (ausgewählte Objekte, 0,1–3×)"><span class="tool-icon">−</span><span class="tool-label">Größe</span></button>
+        <button class="tool-btn" data-action="scale-up" title="Größe +10 % (ausgewählte Objekte, 0,1–3×)"><span class="tool-icon">+</span><span class="tool-label">Größe</span></button>
+      </div>
+      <div class="toolbar-sep"></div>
+      <div class="toolbar-group" role="group" aria-label="Map">
+        <button class="tool-btn" data-action="snap" title="Snap wechseln (Taste G): 4 m / 2 m / 1 m / 0,25 m / aus"><span class="tool-icon">⊞</span><span class="tool-label" id="toolbar-snap-label">Snap 1 m</span></button>
+        <button class="tool-btn" data-action="minimap" title="Minimap ein-/ausklappen (Taste M)"><span class="tool-icon">🗺</span><span class="tool-label">Karte</span></button>
+        <button class="tool-btn" data-action="validation" title="Prüfung: Bericht rechts öffnen und neu erstellen (schwebende Objekte, doppelte IDs, Portale ohne Ziel …)"><span class="tool-icon">✓</span><span class="tool-label">Prüfung</span></button>
+        <button class="tool-btn" data-action="test" title="Entwurf speichern und im Spiel testen"><span class="tool-icon">▶</span><span class="tool-label">Testen</span></button>
+        <button class="tool-btn" data-action="publish" title="Aktuelle Map online veröffentlichen (Anmeldung + Freigabe nötig)"><span class="tool-icon">☁</span><span class="tool-label">Online</span></button>
+      </div>
+    </nav>`;
+      document.getElementById('app')?.appendChild(tpl.content);
+    }
     const bar = el('toolbar');
     bar.addEventListener('click', (e) => {
       const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('.tool-btn');
