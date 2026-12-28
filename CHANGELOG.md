@@ -2,6 +2,24 @@
 
 Alle nennenswerten Änderungen, neueste zuerst. Format: Version – Datum – Stufe. Jeder Eintrag sagt ehrlich, was drin ist und was noch offen ist. Einzelne Bugfixes stehen zusätzlich in [HOTFIXES.md](HOTFIXES.md).
 
+## v1.1.2 – Editor zieht mit (2026-12-28)
+- **Editor lädt die neueste Live-Map:** Start lädt immer die Live-Map
+  (Repo, danach Cloud-Check). Ein alter lokaler Entwurf blockiert sie
+  nicht mehr und wird nur noch per Banner angeboten (Entwurf laden /
+  verwerfen / Live-Map behalten) – nichts geht verloren. Live-Maps
+  werden nicht mehr als „Entwurf“ autosaved.
+- **Alt-Cloud-Schutz auch im Editor:** Eine deutlich ärmere alte
+  Cloud-Map wird verworfen (wie im Spiel v1.1.1), die aktuelle
+  Live-Map bleibt; Hinweis + einmal veröffentlichen bringt die
+  Cloud auf Stand. Eigene Änderungen werden nie still überschrieben.
+- **„Eine Welt + Dungeon“ ist ein eigenes Menü** (Reiter 🗺
+  Welt+Dungeon); Objekte/Landschaft/Liste/NPC sind daneben alle
+  erreichbar, nichts liegt mehr über den Reitern.
+- **Eine Versionsnummer für Spiel + Editor** (`src/version.ts`):
+  Editor zeigt v1.1.2 statt des alten v0.4.0. Map-Stand (Quelle,
+  Cloud-Version/Zeit, Objektzahl) steht im Welt-Menü und in der
+  Statuszeile. Regel: Bei jedem Spiel-Release Editor/Map mitziehen.
+
 ## v1.1.1 – Bugliste (2026-12-28)
 - **Leere Gebiete:** Ursache alte Cloud-/Cache-Map überschrieb die volle
   Repo-Welt. Schutz: Cloud-Map wird verworfen, wenn sie deutlich weniger

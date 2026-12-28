@@ -12,7 +12,7 @@
     <header id="topbar">
       <div class="brand">
         <span class="brand-mark">A</span>
-        <span class="brand-text">AURALIS&nbsp;NEU<small>Editor · v0.4.0 – Eine Welt</small></span>
+        <span class="brand-text">AURALIS&nbsp;NEU<small id="brand-version">Editor</small></span>
       </div>
 
       <label class="top-field">
@@ -59,13 +59,14 @@
     </header>
 
     <aside id="panel-left" class="panel">
-      <section id="gebiete-section"></section>
       <nav class="tabs" id="left-tabs">
+        <button data-tab="gebiete">🗺 Welt+Dungeon</button>
         <button data-tab="catalog" class="active">🧱 Objekte</button>
         <button data-tab="landscape">🌿 Landschaft</button>
         <button data-tab="objects">📋 Liste</button>
         <button data-tab="actors">🧑 NPC</button>
       </nav>
+      <div id="tab-gebiete" class="tab-page"><section id="gebiete-section"></section></div>
       <div id="tab-catalog" class="tab-page active"></div>
       <div id="tab-landscape" class="tab-page"></div>
       <div id="tab-objects" class="tab-page"></div>
@@ -99,6 +100,7 @@
     <footer id="statusbar">
       <span id="status-coords">Maus: –</span>
       <span id="status-mode">Bereit</span>
+      <span id="status-stand"></span>
       <span id="status-save"></span>
     </footer>
 

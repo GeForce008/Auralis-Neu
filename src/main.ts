@@ -2440,7 +2440,7 @@ const hooks: AuralisHooks = {
 // ---------- Boot ----------
 async function boot(): Promise<void> {
   const cat = catalogStats();
-  log.info(`Auralis Neu v1.1.1 startet · Katalog: ${cat.types} Typen · Eine Welt (1792 m): ${GEBIETE.map((g) => g.name).join(', ')}`);
+  log.info(`Auralis Neu v${SPIEL_VERSION} startet · Katalog: ${cat.types} Typen · Eine Welt (1792 m): ${GEBIETE.map((g) => g.name).join(', ')}`);
   // Editor-Testmap: ?testmap=1 liest den Entwurf aus localStorage (Editor-Knopf „Im Spiel testen“)
   const bootParams = new URLSearchParams(window.location.search);
   let startMap = WELT_ID;

@@ -25,7 +25,8 @@ export interface InventarCallbacks {
   onBenutzen?: (itemId: string, slotIndex: number) => void;
 }
 
-export const SPIEL_VERSION = '1.1.1';
+import { SPIEL_VERSION } from '../version';
+export { SPIEL_VERSION };
 
 export interface GebietInfo {
   id: string;

@@ -81,3 +81,14 @@ Jedes gesetzte Objekt bekommt automatisch eine stabile ID. Darum musst du dich n
 - **Browser abgestürzt:** Editor neu öffnen, Entwurf wiederherstellen.
 - **Fehlermeldung beim Speichern:** Meldung lesen (sie sagt, welches Objekt/Portal gemeint ist), Ursache beheben, erneut speichern. Meldung nie wegklicken und „irgendwie“ weitermachen.
 - **Etwas sieht im Spiel anders aus als im Editor:** Screenshot von beiden machen und mit Map-Name melden – das ist ein Bug, kein Bedienfehler.
+
+
+## Map-Stand & Version (v1.1.2)
+- Der Editor startet immer mit der neuesten Live-Map (Repo, danach
+  Cloud). Ein lokaler Entwurf wird per Banner angeboten, nie
+  automatisch statt der Live-Map geladen.
+- „Eine Welt + Dungeon“ ist der Reiter 🗺 Welt+Dungeon; dort steht
+  auch der Map-Stand (Quelle, Cloud-Version/Zeit, Objektzahl).
+- Spiel und Editor teilen eine Versionsnummer (`src/version.ts`).
+  Bei jedem Spiel-Release: Version dort + `package.json` +
+  CHANGELOG erhöhen und Map/Editor mitprüfen.

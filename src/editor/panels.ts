@@ -233,7 +233,11 @@ export class Panels {
     const section = el('gebiete-section');
     section.innerHTML = `
       <h2>Eine Welt + Dungeon</h2>
-      <div id="gebiete-list" class="gebiete-grid"></div>`;
+      <p class="hint">Eigenes Menü: Region anklicken fliegt in der einen Welt dorthin,
+      Dungeon anklicken lädt seine eigene Map. Objekte/Landschaft/Liste/NPC sind
+      die anderen Reiter oben.</p>
+      <div id="gebiete-list" class="gebiete-grid"></div>
+      <div id="map-stand">Map-Stand wird geprüft …</div>`;
   }
 
   /** Sichtbare Gebiete-/Dungeon-Liste links oben; Klick lädt die Map. */
@@ -1404,6 +1408,13 @@ export class Panels {
   setCoords(text: string): void { el('status-coords').textContent = text; }
   setMode(text: string): void { el('status-mode').textContent = text; }
   setAutosave(text: string): void { el('status-save').textContent = text; }
+  /** Sichtbarer Map-Stand (Quelle/Version/Zeit) in Welt-Menü + Statuszeile. */
+  setMapStand(html: string, kurz: string): void {
+    const stand = document.getElementById('map-stand');
+    if (stand) stand.innerHTML = html;
+    const status = document.getElementById('status-stand');
+    if (status) status.textContent = kurz;
+  }
   setCompass(headingDeg: number): void {
     const needle = el('compass-needle');
     needle.style.transform = `rotate(${headingDeg}deg)`;
@@ -1421,13 +1432,16 @@ export class Panels {
     window.clearTimeout(this.toastTimer);
     this.toastTimer = window.setTimeout(() => { toast.hidden = true; }, 4200);
   }
-  draftBanner(text: string | null, onDiscard?: () => void): void {
+  draftBanner(text: string | null, onLoadDraft?: () => void, onDiscard?: () => void): void {
     const banner = el('draft-banner');
     if (text === null) { banner.hidden = true; banner.innerHTML = ''; return; }
-    banner.innerHTML = `<span>${esc(text)}</span><button class="btn" id="draft-discard">Entwurf verwerfen</button>
-      <button class="btn" id="draft-keep">Behalten</button>`;
+    banner.innerHTML = `<span>${esc(text)}</span>
+      <button class="btn btn-primary" id="draft-load">Entwurf laden</button>
+      <button class="btn" id="draft-discard">Entwurf verwerfen</button>
+      <button class="btn" id="draft-keep">Live-Map behalten</button>`;
     banner.hidden = false;
     el('draft-keep').addEventListener('click', () => this.draftBanner(null));
+    el('draft-load').addEventListener('click', () => { this.draftBanner(null); onLoadDraft?.(); });
     el('draft-discard').addEventListener('click', () => { this.draftBanner(null); onDiscard?.(); });
   }
 }

@@ -24,6 +24,7 @@ import { buildValidationReport, dayPreviewAt, regionStats, type ValidationIssue 
 import { cloud } from '../net/firebase';
 import { loginBox } from '../ui/login';
 import { GEBIETE as REGISTRY_GEBIETE, MAP_IDS, WELT_ID } from '../maps/registry';
+import { SPIEL_VERSION } from '../version';
 
 const DRAFT_PREFIX = 'auralis-neu-editor-entwurf:';
 const EDITOR_EINSTELLUNGEN_KEY = 'auralis-neu-editor-einstellungen-v1';
@@ -229,6 +230,14 @@ export class Editor implements EditorHost {
   private sculptRing: THREE.LineLoop;
   private draftLine: THREE.Line | null = null;
   private builtinMaps: Record<string, GameMap> = {};
+  /** Repo-Basis je Map (vor Cloud-Übernahme) für den Alt-Cloud-Schutz. */
+  private repoBasis = new Map<string, { objekte: number; regionen: number }>();
+  /** Cloud-Stand je Map (Version/Zeit), sobald geprüft. */
+  private cloudStand = new Map<string, { version: number; updatedAtMs: number; verworfen?: boolean }>();
+  /** Quelle der aktuell geladenen Map für die Stand-Anzeige. */
+  private mapQuelle = 'Repo (mitgeliefert)';
+  /** true, sobald der Nutzer seit dem Laden etwas geändert hat. */
+  private mapDirty = false;
   private builtinAvailable: Record<string, boolean> = Object.fromEntries(MAP_IDS.map((id) => [id, false]));
   private textureSets: TextureSets = {};
   /** Primäre Auswahl (Eigenschaften-Panel); die volle Menge steht in selectionSet. */
@@ -319,28 +328,27 @@ export class Editor implements EditorHost {
     this.setupEinstellungen();
     this.scene.add(this.entityGroup, this.lineGroup, this.selectionVisualGroup, this.ghostRing, this.sculptRing);
 
-    // Start-Map: Entwurf wiederherstellen (Regel gegen Datenverlust),
-    // sonst Grauwacht (echte Map oder Platzhalter).
-    const restored = this.restoreDraft();
-    if (restored) {
-      this.loadMap(restored.map, { frameCamera: true, silent: true });
-      this.panels.draftBanner(
-        `Entwurf von „${restored.map.name}“ wiederhergestellt (gespeichert ${restored.savedAt}).`,
-        () => this.discardDraft(),
-      );
-    } else {
-      this.loadMap(this.builtinOrStarter(WELT_ID), { frameCamera: true, silent: true });
-      if (!this.builtinAvailable[WELT_ID]) {
-        this.panels.toast('Platzhalter-Welt geladen – src/maps/welt.json fehlt noch.');
-      }
+    // Editor-Version = Spielversion (eine Quelle: src/version.ts).
+    const brand = document.getElementById('brand-version');
+    if (brand) brand.textContent = `Editor · v${SPIEL_VERSION} – Eine Welt`;
+    document.title = `Auralis Neu – Editor v${SPIEL_VERSION}`;
+    // Start-Map ist IMMER die neueste Live-Map (Repo, danach Cloud-Check
+    // in setupCloud). Ein alter lokaler Entwurf blockiert sie nicht mehr,
+    // geht aber auch nicht verloren: Er wird per Banner angeboten und
+    // erst auf Klick geladen (Ronny: „lädt nie die neueste Map“).
+    this.mapQuelle = this.builtinAvailable[WELT_ID] ? 'Live-Map aus dem Spiel (Repo)' : 'Platzhalter';
+    this.loadMap(this.builtinOrStarter(WELT_ID), { frameCamera: true, silent: true, autosave: false });
+    if (!this.builtinAvailable[WELT_ID]) {
+      this.panels.toast('Platzhalter-Welt geladen – src/maps/welt.json fehlt noch.');
     }
-    this.setupCloud(!!restored);
+    this.entwurfAnbieten(WELT_ID);
+    this.setupCloud();
     this.installHooks();
     this.animate();
   }
 
   /** Konto + „Online veröffentlichen“ (Firebase, siehe FIREBASE.md). */
-  private setupCloud(entwurfWiederhergestellt: boolean): void {
+  private setupCloud(): void {
     const btnPublish = document.getElementById('btn-publish') as HTMLButtonElement | null;
     const btnLogin = document.getElementById('btn-login') as HTMLButtonElement | null;
     const login = loginBox((user) => {
@@ -370,6 +378,11 @@ export class Editor implements EditorHost {
       this.autosave();
       void cloud.mapVeroeffentlichen(structuredClone(this.map))
         .then((eintrag) => {
+          this.cloudStand.set(this.map.id, { version: eintrag.version, updatedAtMs: eintrag.updatedAtMs });
+          this.builtinMaps[this.map.id] = structuredClone(this.map);
+          this.mapQuelle = `Live-Map aus der Cloud (Version ${eintrag.version})`;
+          this.mapDirty = false;
+          this.standAnzeigen();
           this.panels.toast(`☁ „${this.map.name}“ online veröffentlicht (Version ${eintrag.version}). Spieler bekommen sie beim nächsten Start.`);
         })
         .catch((err: unknown) => {
@@ -387,23 +400,44 @@ export class Editor implements EditorHost {
       console.info('[Editor] Firebase ohne Config – Editor läuft lokal, Veröffentlichen ist aus. Anleitung: FIREBASE.md');
       return;
     }
-    // Veröffentlichter Stand ist die Ausgangsbasis, aber ein lokaler Entwurf
-    // wird nie überschrieben (Datenverlust-Regel).
+    // Neueste Live-Map = Cloud, wenn sie nicht deutlich ärmer ist als die
+    // Repo-Map (Alt-Cloud-Schutz wie im Spiel v1.1.1). Eigene ungespeicherte
+    // Änderungen seit dem Start werden nie still überschrieben.
     void cloud.neuereMaps(new Map(MAP_IDS.map((id) => [id, null] as [string, null])))
       .then((neuere) => {
-        for (const [id, geladen] of neuere) {
+        let verworfen = 0;
+        for (const [id, geladen] of [...neuere]) {
+          const basis = this.repoBasis.get(id);
+          const objekte = geladen.map.objects.length;
+          const regionen = geladen.map.regions?.length ?? 0;
+          if (basis && (objekte < basis.objekte - 250 || regionen < basis.regionen - 2)) {
+            this.cloudStand.set(id, { version: geladen.eintrag.version, updatedAtMs: geladen.eintrag.updatedAtMs, verworfen: true });
+            neuere.delete(id);
+            verworfen++;
+            console.warn(`[Editor] Alte Cloud-Map „${id}“ v${geladen.eintrag.version} verworfen (${objekte} Objekte/${regionen} Regionen gegen Repo ${basis.objekte}/${basis.regionen}).`);
+            continue;
+          }
+          this.cloudStand.set(id, { version: geladen.eintrag.version, updatedAtMs: geladen.eintrag.updatedAtMs });
           this.builtinMaps[id] = geladen.map;
           this.builtinAvailable[id] = true;
         }
         this.panels.setMapSelect(this.map.id, this.map.name, this.builtinAvailable);
         this.panels.refreshGebiete();
+        this.standAnzeigen();
         const aktuelle = neuere.get(this.map.id);
-        if (!aktuelle) return;
-        if (entwurfWiederhergestellt) {
-          this.panels.toast(`☁ Online gibt es „${aktuelle.map.name}“ Version ${aktuelle.eintrag.version} – dein lokaler Entwurf bleibt geladen und wird nicht überschrieben.`);
+        if (!aktuelle) {
+          if (verworfen > 0) {
+            this.panels.toast('☁ Online liegt eine alte Map-Version – verworfen, die aktuelle Live-Map aus dem Spiel bleibt geladen. Einmal „Online veröffentlichen“ bringt die Cloud auf Stand.');
+          }
+          return;
+        }
+        if (this.mapDirty) {
+          this.panels.toast(`☁ Online gibt es „${aktuelle.map.name}“ Version ${aktuelle.eintrag.version} – deine Änderungen bleiben geladen und werden nicht überschrieben.`);
         } else {
-          this.loadMap(aktuelle.map, { frameCamera: true, silent: true });
-          this.panels.toast(`☁ Online-Stand geladen: „${aktuelle.map.name}“ Version ${aktuelle.eintrag.version}.`);
+          this.mapQuelle = `Live-Map aus der Cloud (Version ${aktuelle.eintrag.version})`;
+          this.loadMap(aktuelle.map, { frameCamera: true, silent: true, autosave: false });
+          this.panels.toast(`☁ Neueste Live-Map geladen: „${aktuelle.map.name}“ Version ${aktuelle.eintrag.version}.`);
+          this.entwurfAnbieten(this.map.id);
         }
       })
       .catch((err: unknown) => console.warn('[Editor] Cloud-Maps nicht ladbar, lokale Maps gelten:', err));
@@ -742,6 +776,10 @@ export class Editor implements EditorHost {
         if (result.ok) {
           this.builtinMaps[id] = result.map;
           this.builtinAvailable[id] = true;
+          this.repoBasis.set(id, {
+            objekte: result.map.objects.length,
+            regionen: result.map.regions?.length ?? 0,
+          });
         } else {
           console.warn(`[Editor] Map ${id}.json ungültig:`, result.errors);
         }
@@ -776,7 +814,8 @@ export class Editor implements EditorHost {
   }
 
   // ---------------------------------------------------------- Map laden / speichern
-  private loadMap(map: GameMap, opts: { frameCamera?: boolean; silent?: boolean } = {}): void {
+  private loadMap(map: GameMap, opts: { frameCamera?: boolean; silent?: boolean; autosave?: boolean } = {}): void {
+    this.mapDirty = false;
     this.map = cloneMap(map);
     this.selection = null;
     this.selectionSet.clear();
@@ -788,7 +827,10 @@ export class Editor implements EditorHost {
     this.rebuildTerrain();
     this.rebuildAllEntities();
     if (opts.frameCamera) this.frameMap();
-    this.autosave();
+    // Live-Maps nicht als „Entwurf“ autosaven – sonst überschreibt der
+    // Start den echten Entwurf und der nächste Start lädt Altes.
+    if (opts.autosave !== false) this.autosave();
+    this.standAnzeigen();
     this.panels.setMapSelect(this.map.id, this.map.name, this.builtinAvailable);
     this.panels.refreshDynamic();
     this.updateSelectionVisuals();
@@ -819,22 +861,52 @@ export class Editor implements EditorHost {
     }
   }
 
-  private restoreDraft(): { map: GameMap; savedAt: string } | null {
+  /** Entwurf nur anbieten (Banner), nie automatisch statt Live-Map laden. */
+  private entwurfAnbieten(mapId: string): void {
+    const draft = this.draftFor(mapId);
+    if (!draft) return;
+    if (JSON.stringify(draft) === JSON.stringify(this.builtinOrStarter(mapId))) return;
+    if (this.map.id === mapId && JSON.stringify(draft) === JSON.stringify(this.map)) return;
+    let savedAt = '';
     try {
-      const lastId = localStorage.getItem(LAST_MAP_KEY);
-      if (!lastId) return null;
-      const raw = localStorage.getItem(DRAFT_PREFIX + lastId);
-      if (!raw) return null;
-      const parsed = JSON.parse(raw) as { savedAt?: string; map?: unknown };
-      const result = validateMap(parsed.map);
-      if (!result.ok) return null;
-      const when = parsed.savedAt
-        ? new Date(parsed.savedAt).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
-        : 'unbekannt';
-      return { map: result.map, savedAt: when };
-    } catch {
-      return null;
-    }
+      const raw = localStorage.getItem(DRAFT_PREFIX + mapId);
+      const parsed = raw ? JSON.parse(raw) as { savedAt?: string } : null;
+      if (parsed?.savedAt) {
+        savedAt = ` vom ${new Date(parsed.savedAt).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}`;
+      }
+    } catch { /* Zeit ist nur Anzeige */ }
+    this.panels.draftBanner(
+      `Neueste Live-Map ist geladen. Es gibt noch einen lokalen Entwurf von „${draft.name}“${savedAt} (${draft.objects.length} Objekte).`,
+      () => {
+        this.mapQuelle = 'Lokaler Entwurf (per Knopf geladen)';
+        this.loadMap(draft, { frameCamera: true, silent: true, autosave: false });
+        this.panels.toast(`Entwurf von „${draft.name}“ geladen.`);
+      },
+      () => {
+        try { localStorage.removeItem(DRAFT_PREFIX + mapId); } catch { /* ignorieren */ }
+        this.panels.refreshGebiete();
+        this.panels.toast('Entwurf verworfen, Live-Map bleibt geladen.');
+      },
+    );
+  }
+
+  /** Map-Stand sichtbar machen: Quelle, Cloud-Version/Zeit, Zähler. */
+  private standAnzeigen(): void {
+    if (!this.panels) return;
+    const cloudInfo = this.cloudStand.get(this.map.id);
+    const zeit = cloudInfo?.updatedAtMs
+      ? new Date(cloudInfo.updatedAtMs).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
+      : null;
+    const cloudZeile = cloudInfo
+      ? cloudInfo.verworfen
+        ? `<br>☁ Cloud: alte Version ${cloudInfo.version}${zeit ? ` (${zeit})` : ''} – <b>verworfen</b>, Repo-Live-Map ist neuer. Einmal veröffentlichen bringt die Cloud auf Stand.`
+        : `<br>☁ Cloud: Version ${cloudInfo.version}${zeit ? ` · veröffentlicht ${zeit}` : ''}`
+      : '<br>☁ Cloud: wird geprüft …';
+    this.panels.setMapStand(
+      `<b>Map-Stand:</b> „${this.map.name}“<br>Quelle: <b>${this.mapQuelle}</b>${cloudZeile}` +
+      `<br>${this.map.objects.length} Objekte · ${this.map.npcs.length} NPCs · Editor v${SPIEL_VERSION} = Spiel v${SPIEL_VERSION}`,
+      `Map: ${this.mapQuelle} · ${this.map.objects.length} Objekte`,
+    );
   }
 
   /** Geparste Entwürfe zwischenspeichern (Gebiete-Liste/Validierung fragen oft). */
@@ -1760,6 +1832,7 @@ export class Editor implements EditorHost {
       this.undoStack.push(before);
       if (this.undoStack.length > HISTORY_LIMIT) this.undoStack.shift();
     }
+    this.mapDirty = true;
     this.coalesceKey = opts.coalesceKey ?? '';
     this.coalesceTime = now;
     this.redoStack = [];
@@ -2494,9 +2567,12 @@ export class Editor implements EditorHost {
     // Region in der einen Welt: hinfliegen statt Map wechseln
     if (region && region.art !== 'Dungeon' && region.x !== undefined) {
       if (this.map.id !== WELT_ID) {
-        this.autosave();
-        const draft = this.draftFor(WELT_ID);
-        this.loadMap(draft ?? this.builtinOrStarter(WELT_ID), { frameCamera: false, silent: true });
+        if (this.mapDirty) this.autosave();
+        this.mapQuelle = this.cloudStand.has(WELT_ID) && !this.cloudStand.get(WELT_ID)?.verworfen
+          ? `Live-Map aus der Cloud (Version ${this.cloudStand.get(WELT_ID)!.version})`
+          : 'Live-Map aus dem Spiel (Repo)';
+        this.loadMap(this.builtinOrStarter(WELT_ID), { frameCamera: false, silent: true, autosave: false });
+        this.entwurfAnbieten(WELT_ID);
       }
       const target = new THREE.Vector3(region.x, 0, region.z ?? 0);
       target.y = this.terrainModel.heightAt(target.x, target.z);
@@ -2505,17 +2581,15 @@ export class Editor implements EditorHost {
       this.panels.refreshGebiete();
       return;
     }
-    this.autosave();
-    const draft = this.draftFor(id);
-    if (draft && JSON.stringify(draft) !== JSON.stringify(this.builtinOrStarter(id))) {
-      this.loadMap(draft, { frameCamera: true, silent: true });
-      this.panels.toast(`Entwurf von „${draft.name}“ geladen (nicht die Original-Map).`);
-    } else {
-      this.loadMap(this.builtinOrStarter(id), { frameCamera: true });
-      if (!this.builtinAvailable[id]) {
-        this.panels.toast(`Platzhalter geladen – src/maps/${id}.json fehlt noch.`);
-      }
+    if (this.mapDirty) this.autosave();
+    this.mapQuelle = this.cloudStand.has(id) && !this.cloudStand.get(id)?.verworfen
+      ? `Live-Map aus der Cloud (Version ${this.cloudStand.get(id)!.version})`
+      : 'Live-Map aus dem Spiel (Repo)';
+    this.loadMap(this.builtinOrStarter(id), { frameCamera: true, autosave: false });
+    if (!this.builtinAvailable[id]) {
+      this.panels.toast(`Platzhalter geladen – src/maps/${id}.json fehlt noch.`);
     }
+    this.entwurfAnbieten(id);
   }
 
   loadMapById(id: string): boolean {
@@ -2571,6 +2645,7 @@ export class Editor implements EditorHost {
       objects: [], npcs: [], portals: [], regions: [], paths: [], rivers: [],
       flora: { seed: 42, density: 1 },
     };
+    this.mapQuelle = 'Neue Map (noch nicht veröffentlicht)';
     this.loadMap(map, { frameCamera: true, silent: true });
     this.panels.toast('Neue Map angelegt – Name und ID rechts in den Map-Einstellungen ändern.');
   }
@@ -2590,6 +2665,7 @@ export class Editor implements EditorHost {
         console.warn('[Editor] Geöffnete Map ungültig:', result.errors);
         return;
       }
+      this.mapQuelle = `Datei ${file.name}`;
       this.loadMap(result.map, { frameCamera: true });
     }).catch(() => this.panels.toast('Datei konnte nicht gelesen werden.'));
   }
@@ -2629,8 +2705,9 @@ export class Editor implements EditorHost {
     const base = this.builtinMaps[this.map.id] || starterMaps()[this.map.id]
       ? this.builtinOrStarter(this.map.id)
       : this.builtinOrStarter(WELT_ID);
-    this.loadMap(base, { frameCamera: true, silent: true });
-    this.panels.toast('Entwurf verworfen, Original-Map geladen.');
+    this.mapQuelle = 'Live-Map aus dem Spiel (Repo)';
+    this.loadMap(base, { frameCamera: true, silent: true, autosave: false });
+    this.panels.toast('Entwurf verworfen, Live-Map geladen.');
   }
 
   portalTargets(): PortalTargetInfo[] {

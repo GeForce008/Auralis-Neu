@@ -127,7 +127,9 @@ body.right-collapsed .collapse-right { right: 0; }
 .gebiet-card.active .gebiet-name { color: var(--accent-2); }
 .gebiet-meta { color: var(--muted); font-size: 11.5px; display: block; margin-top: 1px; }
 
-.tabs { display: flex; border-bottom: 1px solid var(--border); flex: none; }
+.tabs { display: flex; flex-wrap: wrap; border-bottom: 1px solid var(--border); flex: none; }
+#map-stand { margin-top: 10px; font-size: 12px; line-height: 1.5; color: var(--muted); }
+#map-stand b { color: var(--text); }
 .tabs button {
   flex: 1; background: none; border: 0; border-bottom: 2px solid transparent;
   color: var(--muted); padding: 11px 4px; cursor: pointer; font-size: 13px; font-weight: 600;
