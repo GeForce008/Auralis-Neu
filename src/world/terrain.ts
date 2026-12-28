@@ -15,6 +15,7 @@ import {
   type GameMap, type HeightDeltaChunk,
 } from './mapformat';
 import { lineBounds, nearestOnLine, smooth01 } from './landscape';
+import { brueckenDeckY, brueckenSpec } from './bruecke';
 
 /** Pinsel-Arten des Editor-Landschafts-Tabs. */
 export type SculptMode = 'heben' | 'senken' | 'glaetten' | 'einebnen' | 'berg' | 'tal';
@@ -380,23 +381,30 @@ export class Terrain {
   groundAt(x: number, z: number): number {
     let ground = this.heightAt(x, z);
     if (!this.deckObjekte) {
-      const deckTypen = new Set(['bruecke', 'kai', 'steg', 'gangway', 'galeone', 'salzpfanne']);
+      const deckTypen = new Set(['bruecke', 'steinbruecke', 'kai', 'steg', 'gangway', 'galeone', 'salzpfanne']);
       this.deckObjekte = this.map.objects.filter((o) => deckTypen.has(o.type));
     }
     for (const o of this.deckObjekte) {
       const dx = x - o.x, dz = z - o.z;
       const reichweite = o.type === 'galeone' ? 17 : o.type === 'kai' ? 9
-        : o.type === 'salzpfanne' ? 9 : 10;
+        : o.type === 'salzpfanne' ? 9 : 16;
       if (Math.abs(dx) > reichweite || Math.abs(dz) > reichweite) continue;
       const sin = Math.sin(-o.ry), cos = Math.cos(-o.ry);
       const lx = (dx * cos - dz * sin) / o.s;
       const lz = (dx * sin + dz * cos) / o.s;
       let deckLocal: number | null = null;
       let blend = 1;
-      if (o.type === 'bruecke') {
-        if (Math.abs(lx) <= 1.65 && Math.abs(lz) <= 5.6) {
-          deckLocal = 1.45 + Math.max(0, 1 - (lz / 5.2) ** 2) * 0.75;
-          blend = smooth01((5.6 - Math.abs(lz)) / 1.6);
+      const bruecke = brueckenSpec(o.type);
+      if (bruecke) {
+        // v1.1.6: Holz- UND Steinbrücke, Profil exakt wie das Modell
+        // (bruecke.ts), inkl. Ufer-Rampen; Blend nur am Rampenende,
+        // damit der Übergang ans Ufer ohne Stufe/Sprung läuft.
+        if (Math.abs(lx) <= bruecke.walkHalfX + 0.25 && Math.abs(lz) <= bruecke.rampHalfZ) {
+          deckLocal = brueckenDeckY(bruecke, lz);
+          blend = smooth01((bruecke.rampHalfZ - Math.abs(lz)) / 1.1);
+          // Seitlich weich auslaufen statt harter Deck-Kante in der Luft
+          const seitlich = smooth01((bruecke.walkHalfX + 0.25 - Math.abs(lx)) / 0.25);
+          blend = Math.min(blend, Math.max(seitlich, Math.abs(lz) > bruecke.deckHalfZ ? 1 : 0));
         }
       } else if (o.type === 'kai') {
         if (Math.abs(lx) <= 3.65 && Math.abs(lz) <= 6.05) deckLocal = 0.98;

@@ -10,6 +10,11 @@ Der Editor ist Ronnys Mapping-Werkzeug: Welt bauen, ohne Code anzufassen. Er arb
 2. Im Browser die Editor-Seite öffnen (`editor.html`; die genaue Adresse zeigt das Startfenster).
 3. Map wählen: Oberwelt oder eine Dungeon-Map. Die Map lädt vollständig in den Editor; das Spiel bleibt davon unberührt, bis du speicherst.
 
+## Werkzeugleiste + Brücken (v1.1.6)
+
+- **Werkzeugleiste:** Senkrecht links neben der Welt, dockt ans linke Panel und wandert beim Einklappen mit (überlagert keine Panels). **1 Auswahl** (Klick wählt, Ziehen verschiebt, Ziehen ins Leere dreht die Kamera), **2 Verschieben** (Ziehen auch ins Leere verschiebt die Auswahl), **3 Drehen** (links/rechts ziehen, Snap = 15°-Schritte, Shift = fein), **4 Skalieren** (hoch/runter ziehen, Objekte 0,1–3×, Snap = 0,05). Darunter: Kopieren/Einfügen/Duplizieren/Löschen, Rückgängig/Wiederholen, **Auf Boden (H)**, Fokus (F), Größe ±10 %, Snap mit Wert (G), Karte (M), Prüfung (öffnet den Bericht rechts), Testen, Online. Jeder Knopf hat einen Tooltip mit Shortcut; das aktive Werkzeug ist gold, gerade nicht mögliche Aktionen sind grau.
+- **Brücken setzen:** Katalog → Deko → **Holzbrücke (begehbar)** oder **Steinbrücke (begehbar)**. Längs über den Fluss setzen: Mitte über dem Wasser, Rampen-Enden auf den Ufern, ggf. mit Skalieren größer stellen (Salzach: s≈1,7). Deck + Rampen sind im Spiel begehbar, Geländer/Brüstung hält einen oben, Pfeiler stehen im Wasser – unter der Brücke kommt man durch.
+
 ## Die Oberfläche
 
 - **Mitte:** 3D-Ansicht der Map. Mit der Maus drehen/zoomen, um dich umzusehen.

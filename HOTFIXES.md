@@ -16,6 +16,14 @@
 
 ## Einträge
 
+### HF-8: Steinbrücke nicht begehbar, Holzbrücken-Deck schief/grob (v1.1.6, 2026-12-28)
+
+- **Symptom:** Steinbrücke aus dem Katalog war im Spiel kein Boden (Durchfallen), Holzbrücke nur 7 grobe Decksegmente mit falscher Neigungsrichtung (Sägezahn statt Bogen), kein Uferanschluss, Geländer ohne Kollision (seitlich runterfallen), Pfeiler ohne Kollision.
+- **Ursache:** `terrain.groundAt` kannte nur `bruecke`, nicht `steinbruecke`; Deckzahlen standen doppelt (catalog.ts vs. terrain.ts), Segment-Neigung `rx` mit falschem Vorzeichen; Kollision war rein 2D ohne Höhe, darum durfte das Geländer gar keinen Collider haben (unsichtbare Wand unter der Brücke).
+- **Fix:** Neue gemeinsame Geometrie `src/world/bruecke.ts` (Profil/Breiten/Rampen) für Modell + `groundAt` (beide Typen) + Collider; beide Brücken komplett neu gebaut (Bohlen-/Pflaster-Deck, Geländer/Brüstung, Joche/Strompfeiler, Widerlager/Flügelmauern/Rampen, Laternen); höhenbewusste Collider (`y0/y1` in catalog.ts, Auswertung in collision.ts mit Terrain-Basis aus main.ts): Geländer wirkt nur auf Deckhöhe, Pfeiler nur darunter.
+- **Beweis:** `npm run test:bruecke` (Profil, Begehung Rampe→Deck→Rampe Holz+Stein, echte Salzach-Brücken in welt.json ohne Sprung + Deck über Wasser, Geländer/Pfeiler oben/unten), tsc/Build, Playwright Editor+Spiel mit Screenshots (siehe Release-Bericht v1.1.6).
+- **Offen:** Look/Begehung auf Ronnys PC (RTX 3060), Salzach-Brücken ggf. im Editor fein nachsetzen, wenn er die Rampen anders will.
+
 ### HF-7: Editor-Entwurf nur in localStorage, unveröffentlicht unsichtbar (v1.1.5, 2026-12-28)
 
 - **Symptom:** Entwurf lag nur im localStorage (ein Browserdaten-Löschen = Arbeit weg), kein sichtbares Zeichen für unveröffentlichte Änderungen, keine Schließ-Warnung; Hilfe-Text behauptete fälschlich automatische Wiederherstellung statt Banner (v1.1.2).

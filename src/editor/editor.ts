@@ -14,7 +14,7 @@ import {
 import { pathGeometry, pathMaterialKey, riverWaterGeometry } from '../world/landscape';
 import { weltUvLokal } from '../world/catalog';
 import type {
-  Catalog, CatalogEntry, GebietInfo, SculptSettings, Selection, SnapMode, TextureSets,
+  Catalog, CatalogEntry, GebietInfo, SculptSettings, Selection, SnapMode, TextureSets, ToolMode,
 } from './types';
 import { FALLBACK_CATALOG, unknownTypeEntry } from './fallback-catalog';
 import { MaterialFactory } from './materials';
@@ -276,6 +276,8 @@ export class Editor implements EditorHost {
   /** Wie oft dieselbe Zwischenablage schon eingefügt wurde (Versatz wächst). */
   private pasteStreak = 0;
   private placement: Placement | null = null;
+  /** Aktives Werkzeug der Werkzeugleiste (v1.1.6), Standard Auswahl. */
+  private toolMode: ToolMode = 'auswahl';
   private snap: SnapMode = 1;
   private undoStack: string[] = [];
   private redoStack: string[] = [];
@@ -2051,6 +2053,7 @@ export class Editor implements EditorHost {
     this.rebuildLines();
     this.updateSelectionVisuals();
     this.updateModeStatus();
+    this.panels?.refreshToolbar();
   }
 
   /** Auswahl nach Änderungen bereinigen (gelöschte Einträge raus). */
@@ -2241,6 +2244,42 @@ export class Editor implements EditorHost {
     this.panels.refreshTopbarState();
     this.panels.toast(mode === 0 ? 'Snap aus (Raster zeigt weiter 4-m-Hauptlinien).' : `Snap: ${String(mode).replace('.', ',')} m.`);
   }
+  getToolMode(): ToolMode { return this.toolMode; }
+
+  /** Werkzeug wechseln (Werkzeugleiste / Tasten 1-4). Platzieren,
+   *  Terraforming und Weg/Fluss bleiben eigene Zustände darüber. */
+  setToolMode(mode: ToolMode): void {
+    this.toolMode = mode;
+    const label = { auswahl: 'Auswahl', verschieben: 'Verschieben', drehen: 'Drehen', skalieren: 'Skalieren' }[mode];
+    const hilfe = {
+      auswahl: 'Klick wählt aus, Ziehen verschiebt, Ziehen ins Leere dreht die Kamera.',
+      verschieben: 'Ziehen (auch ins Leere) verschiebt die Auswahl, Snap gilt.',
+      drehen: 'Links/rechts ziehen dreht die Auswahl (Snap = 15°-Schritte, Shift = fein).',
+      skalieren: 'Hoch/runter ziehen skaliert Objekte (0,1-3x, Snap = 0,05-Schritte).',
+    }[mode];
+    this.panels.toast(`Werkzeug: ${label} – ${hilfe}`);
+    this.panels.refreshToolbar();
+    this.updateModeStatus();
+  }
+
+  /** Zwischenablage gefüllt? (Werkzeugleiste: Einfügen aktiv/inaktiv) */
+  hasClipboard(): boolean { return this.readClipboard().length > 0; }
+
+  /** Auswahl um Faktor skalieren (Werkzeugleiste Größe +/-), ein Undo-Schritt. */
+  scaleSelection(faktor: number): void {
+    const ids = new Set(this.selectionList().filter((s) => s.kind === 'object').map((s) => s.id));
+    if (ids.size === 0) {
+      this.panels.toast('Skalieren geht nur bei Objekten – erst ein Objekt auswählen.');
+      return;
+    }
+    this.commit(() => {
+      for (const o of this.map.objects)
+        if (ids.has(o.id)) o.s = round2(clamp(o.s * faktor, 0.1, 3));
+    }, { coalesceKey: `scale:${[...ids].join(',')}` });
+    for (const id of ids) this.refreshNode('object', id);
+    this.panels.refreshDynamic();
+  }
+
   setToggle(name: 'grid' | 'labels' | 'shadow', on: boolean): void {
     if (name === 'grid') {
       this.gridVisible = on;
@@ -2374,11 +2413,14 @@ export class Editor implements EditorHost {
       this.panels.setMode(`Platzieren: ${this.placementDisplayName()}`);
     } else if (this.selection) {
       const count = this.selectionCount();
+      const werkzeug = this.toolMode === 'auswahl' ? '' : `Werkzeug ${this.toolMode} · `;
       this.panels.setMode(count > 1
-        ? `Ausgewählt: ${count} Einträge · primär: ${this.selectionDisplayName()}`
-        : `Ausgewählt: ${this.selectionDisplayName()}`);
+        ? `${werkzeug}Ausgewählt: ${count} Einträge · primär: ${this.selectionDisplayName()}`
+        : `${werkzeug}Ausgewählt: ${this.selectionDisplayName()}`);
     } else {
-      this.panels.setMode(`Bereit · ${this.map.name}`);
+      this.panels.setMode(this.toolMode === 'auswahl'
+        ? `Bereit · ${this.map.name}`
+        : `Werkzeug: ${this.toolMode} – erst etwas anklicken/auswählen`);
     }
   }
 
@@ -3112,7 +3154,7 @@ export class Editor implements EditorHost {
   }
 
   // ---------------------------------------------------------- Eingaben
-  private pointerMode: 'none' | 'rotate' | 'pan' | 'drag-entity' | 'maybe-place' | 'maybe-deselect' | 'sculpt' = 'none';
+  private pointerMode: 'none' | 'rotate' | 'pan' | 'drag-entity' | 'tool-drag' | 'maybe-place' | 'maybe-deselect' | 'sculpt' = 'none';
   private pointerStart = { x: 0, y: 0 };
   private pointerLast = { x: 0, y: 0 };
   private pointerMoved = false;
@@ -3121,6 +3163,8 @@ export class Editor implements EditorHost {
   /** Startpositionen aller Mitgezogenen (Mehrfachauswahl behält ihre Abstände). */
   private dragStartPositions = new Map<string, { sel: Selection; x: number; z: number }>();
   private dragPrimaryStart = { x: 0, z: 0 };
+  /** Start-Drehung/-Skalierung je Eintrag fürs Drehen/Skalieren-Ziehen. */
+  private toolDragStart = new Map<string, { sel: Selection; ry: number; s: number }>();
   private dragBeforeSnapshot = '';
   private activePointers = new Map<number, { x: number; y: number }>();
   private pinchDistance = 0;
@@ -3228,6 +3272,48 @@ export class Editor implements EditorHost {
       return;
     }
     const hit = this.pickEntity(e);
+    if (this.toolMode !== 'auswahl') {
+      // Werkzeugleiste (v1.1.6): Klick wählt aus, Ziehen wirkt auf die
+      // Auswahl – auch wenn der Zug im Leeren beginnt (Verschieben).
+      if ((e.ctrlKey || e.metaKey || e.shiftKey) && hit && hit.kind !== 'spawn') {
+        this.selectToggle(hit);
+        this.pointerMode = 'none';
+        return;
+      }
+      if (hit && !this.isSelected(hit)) this.select(hit);
+      else if (hit && this.selectionCount() > 1) {
+        this.applySelection(this.selectionList(), hit);
+        this.panels.refreshProps();
+      }
+      if (this.selectionCount() === 0) {
+        this.pointerMode = 'maybe-deselect';
+        return;
+      }
+      const primary = hit ?? this.selection;
+      if (!primary) { this.pointerMode = 'maybe-deselect'; return; }
+      this.pointerMode = 'tool-drag';
+      this.dragSelection = primary;
+      this.dragBeforeSnapshot = JSON.stringify(this.map);
+      const ground = this.groundPoint(e);
+      const pos = this.entityPosition(primary);
+      this.dragOffset = ground && pos ? pos.clone().sub(ground) : new THREE.Vector3();
+      this.dragPrimaryStart = pos ? { x: pos.x, z: pos.z } : { x: 0, z: 0 };
+      this.dragStartPositions.clear();
+      this.toolDragStart.clear();
+      for (const sel of this.selectionList()) {
+        const p = this.entityPosition(sel);
+        if (p) this.dragStartPositions.set(Editor.selKey(sel), { sel, x: p.x, z: p.z });
+        let ry = 0, s = 1;
+        if (sel.kind === 'object') {
+          const o = this.map.objects.find((x) => x.id === sel.id);
+          if (o) { ry = o.ry; s = o.s; }
+        } else if (sel.kind === 'npc') ry = this.map.npcs.find((x) => x.id === sel.id)?.ry ?? 0;
+        else if (sel.kind === 'portal') ry = this.map.portals.find((x) => x.id === sel.id)?.ry ?? 0;
+        else if (sel.kind === 'spawn') ry = this.map.spawn.yaw;
+        this.toolDragStart.set(Editor.selKey(sel), { sel, ry, s });
+      }
+      return;
+    }
     if (hit) {
       // Strg-/Shift+Klick: zur Mehrfachauswahl hinzufügen/herausnehmen, kein Ziehen.
       if ((e.ctrlKey || e.metaKey || e.shiftKey) && hit.kind !== 'spawn') {
@@ -3300,6 +3386,8 @@ export class Editor implements EditorHost {
       this.camTarget.addScaledVector(right, -dx * scale);
       this.camTarget.addScaledVector(forward, -dy * scale);
       this.clampTarget();
+    } else if (this.pointerMode === 'tool-drag' && this.pointerMoved) {
+      this.toolDragTo(e);
     } else if (this.pointerMode === 'drag-entity' && this.pointerMoved && this.dragSelection) {
       const ground = this.groundPoint(e);
       if (ground) this.dragEntityTo(ground.clone().add(this.dragOffset));
@@ -3376,8 +3464,62 @@ export class Editor implements EditorHost {
     this.panels.syncPropInputs({ x: primaryX, z: primaryZ });
   }
 
+  /** Ziehen mit Werkzeug Drehen/Skalieren/Verschieben (v1.1.6). */
+  private toolDragTo(e: PointerEvent): void {
+    if (this.toolMode === 'verschieben') {
+      const ground = this.groundPoint(e);
+      if (ground) this.dragEntityTo(ground.clone().add(this.dragOffset));
+      return;
+    }
+    const totalDx = e.clientX - this.pointerStart.x;
+    const totalDy = e.clientY - this.pointerStart.y;
+    if (this.toolMode === 'drehen') {
+      let winkel = totalDx * 0.01;
+      if (this.snap > 0 && !e.shiftKey) {
+        const schritt = Math.PI / 12; // 15°
+        winkel = Math.round(winkel / schritt) * schritt;
+      }
+      for (const start of this.toolDragStart.values()) {
+        const ry = start.ry + winkel;
+        const sel = start.sel;
+        if (sel.kind === 'object') {
+          const o = this.map.objects.find((x) => x.id === sel.id);
+          if (o) o.ry = ry;
+        } else if (sel.kind === 'npc') {
+          const n = this.map.npcs.find((x) => x.id === sel.id);
+          if (n) n.ry = ry;
+        } else if (sel.kind === 'portal') {
+          const portal = this.map.portals.find((x) => x.id === sel.id);
+          if (portal) portal.ry = ry;
+        } else if (sel.kind === 'spawn') this.map.spawn.yaw = ry;
+        const node = this.nodes.get(Editor.selKey(sel));
+        if (node) node.rotation.y = ry;
+      }
+      const primary = this.selection ? this.toolDragStart.get(Editor.selKey(this.selection)) : null;
+      if (primary) {
+        const grad = ((primary.ry + winkel) * 180) / Math.PI;
+        this.panels.syncPropInputs({ ryDeg: ((grad % 360) + 360) % 360 });
+      }
+    } else if (this.toolMode === 'skalieren') {
+      let faktor = Math.exp(-totalDy * 0.005);
+      for (const start of this.toolDragStart.values()) {
+        if (start.sel.kind !== 'object') continue;
+        let s = clamp(start.s * faktor, 0.1, 3);
+        if (this.snap > 0 && !e.shiftKey) s = clamp(Math.round(s / 0.05) * 0.05, 0.1, 3);
+        const o = this.map.objects.find((x) => x.id === start.sel.id);
+        if (o) o.s = round2(s);
+        const node = this.nodes.get(Editor.selKey(start.sel));
+        if (node) node.scale.setScalar(round2(s));
+      }
+      const primary = this.selection?.kind === 'object'
+        ? this.map.objects.find((x) => x.id === this.selection?.id) : null;
+      if (primary) this.panels.syncPropInputs({ s: primary.s });
+    }
+    this.updateSelectionVisuals();
+  }
+
   private finalizeDrag(): void {
-    if (this.pointerMode === 'drag-entity' && this.pointerMoved
+    if ((this.pointerMode === 'drag-entity' || this.pointerMode === 'tool-drag') && this.pointerMoved
       && this.dragBeforeSnapshot && this.dragBeforeSnapshot !== JSON.stringify(this.map)) {
       this.undoStack.push(this.dragBeforeSnapshot);
       if (this.undoStack.length > HISTORY_LIMIT) this.undoStack.shift();
@@ -3396,6 +3538,7 @@ export class Editor implements EditorHost {
     this.dragSelection = null;
     this.dragBeforeSnapshot = '';
     this.dragStartPositions.clear();
+    this.toolDragStart.clear();
   }
 
   private onPointerUp(e: PointerEvent): void {
@@ -3422,7 +3565,7 @@ export class Editor implements EditorHost {
       && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
       // Strg-/Shift+Klick ins Leere lässt die Mehrfachauswahl stehen.
       this.select(null);
-    } else if (this.pointerMode === 'drag-entity') {
+    } else if (this.pointerMode === 'drag-entity' || this.pointerMode === 'tool-drag') {
       this.finalizeDrag();
     } else if (this.pointerMode === 'sculpt') {
       this.finalizeSculptStroke();
@@ -3467,6 +3610,12 @@ export class Editor implements EditorHost {
       return;
     }
     switch (e.key) {
+      case '1': this.setToolMode('auswahl'); break;
+      case '2': this.setToolMode('verschieben'); break;
+      case '3': this.setToolMode('drehen'); break;
+      case '4': this.setToolMode('skalieren'); break;
+      case 'h':
+      case 'H': this.groundSelection(); break;
       case 'Escape': {
         const help = document.getElementById('help-overlay');
         if (help && !help.hidden) { help.hidden = true; break; }
@@ -3679,7 +3828,7 @@ export class Editor implements EditorHost {
       validationReport: () => this.validationReport().map((i) => ({
         severity: i.severity, category: i.category, message: i.message,
       })),
-      flyToPoint: (x: number, z: number) => this.flyToPoint(x, z),
+      flyToPoint: (x: number, z: number, radius?: number) => this.flyToPoint(x, z, radius),
       cameraView: () => this.cameraView(),
       setDayPreview: (hour: number | null) => this.setDayPreview(hour),
       dayPreviewHour: () => this.dayPreviewHour,
@@ -3701,6 +3850,12 @@ export class Editor implements EditorHost {
       applyTextures: () => this.applyTextures(),
       seaVisible: () => this.seaMesh?.visible === true,
       unveroeffentlicht: () => this.istUnveroeffentlicht(),
+      toolMode: () => this.toolMode,
+      setToolMode: (mode: ToolMode) => this.setToolMode(mode),
+      objectState: (id: string) => {
+        const o = this.map.objects.find((x) => x.id === id);
+        return o ? { x: o.x, y: o.y, z: o.z, ry: o.ry, s: o.s, type: o.type } : null;
+      },
       autosaveStatus: () => this.letzterAutosaveText,
     };
   }
@@ -3735,6 +3890,9 @@ export async function startEditor(): Promise<void> {
     applyTextures: () => 0,
     seaVisible: () => false,
     unveroeffentlicht: () => false,
+    toolMode: () => 'auswahl' as ToolMode,
+    setToolMode: () => undefined,
+    objectState: () => null,
     autosaveStatus: () => '',
   };
   try {

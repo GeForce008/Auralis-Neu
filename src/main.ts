@@ -973,7 +973,8 @@ async function loadMap(id: string, arrivalPortalId?: string): Promise<void> {
   if (!check.ok) throw new Error(`Map ${id} ungültig: ${check.errors.join('; ')}`);
   map = check.map;
   terrain = new Terrain(map);
-  collision = new CollisionWorld(map);
+  const terrainFuerKollision = terrain;
+  collision = new CollisionWorld(map, (x, z) => terrainFuerKollision.heightAt(x, z));
   const arrival = arrivalPortalId ? map.portals.find((p) => p.id === arrivalPortalId) : undefined;
   phase('Vorbereitung');
 

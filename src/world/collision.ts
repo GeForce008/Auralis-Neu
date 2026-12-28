@@ -12,12 +12,18 @@ import * as THREE from 'three';
 import { CATALOG, collidersForType } from './catalog';
 import type { GameMap, MapPortal } from './mapformat';
 
-export interface Collider { x: number; z: number; r: number; id: string }
+export interface Collider {
+  x: number; z: number; r: number; id: string;
+  /** Welt-Höhen-Spanne (v1.1.6 Brücken), undefined = immer. */
+  y0?: number; y1?: number;
+}
 
 /** Gedrehte Box in Weltkoordinaten (hw/hd = halbe Breite/Tiefe). */
 export interface BoxCollider {
   x: number; z: number; hw: number; hd: number;
   cos: number; sin: number; id: string;
+  /** Welt-Höhen-Spanne (v1.1.6 Brücken), undefined = immer. */
+  y0?: number; y1?: number;
 }
 
 type Body =
@@ -47,7 +53,11 @@ export class CollisionWorld {
   private zusatz: Body[] = [];
   private halfSize: number;
 
-  constructor(map: GameMap) {
+  /**
+   * heightAt: Terrainhöhe für die Welt-Höhe höhenbewusster Collider
+   * (Brücken-Geländer/Pfeiler, v1.1.6). Ohne Angabe Basis 0.
+   */
+  constructor(map: GameMap, heightAt?: (x: number, z: number) => number) {
     this.halfSize = map.size / 2 - 1.2;
     for (const o of map.objects) {
       const entry = CATALOG[o.type];
@@ -60,8 +70,11 @@ export class CollisionWorld {
           const lx = sp.x * o.s, lz = sp.z * o.s;
           const wx = o.x + lx * cos + lz * sin;
           const wz = o.z - lx * sin + lz * cos;
+          const basisY = (heightAt ? heightAt(o.x, o.z) : 0) + o.y;
+          const y0 = sp.y0 !== undefined ? basisY + sp.y0 * o.s : undefined;
+          const y1 = sp.y1 !== undefined ? basisY + sp.y1 * o.s : undefined;
           if (sp.r !== undefined) {
-            const c: Collider = { x: wx, z: wz, r: sp.r * o.s, id: o.id };
+            const c: Collider = { x: wx, z: wz, r: sp.r * o.s, id: o.id, y0, y1 };
             this.colliders.push(c);
             this.insert({ kind: 'kreis', c }, wx, wz, c.r);
           } else {
@@ -69,7 +82,7 @@ export class CollisionWorld {
             const b: BoxCollider = {
               x: wx, z: wz,
               hw: ((sp.w ?? 0) / 2) * o.s, hd: ((sp.d ?? 0) / 2) * o.s,
-              cos: Math.cos(ry), sin: Math.sin(ry), id: o.id,
+              cos: Math.cos(ry), sin: Math.sin(ry), id: o.id, y0, y1,
             };
             this.boxes.push(b);
             // AABB-Radius der gedrehten Box fürs Grid
@@ -131,6 +144,12 @@ export class CollisionWorld {
     if (bodies) {
       for (let pass = 0; pass < 2; pass++) {
         for (const body of bodies) {
+          // Höhenbewusst (Brücken): Füße deutlich unter/über der Spanne
+          // = keine Kollision (unter der Brücke durch, auf dem Deck
+          // nicht am Pfeiler hängen). 0,55 m Toleranz = Stufe/Rampe.
+          const spanne = body.kind === 'kreis' ? body.c : body.b;
+          if (spanne.y0 !== undefined && spanne.y1 !== undefined
+            && (pos.y < spanne.y0 - 0.55 || pos.y > spanne.y1)) continue;
           if (body.kind === 'kreis') {
             const c = body.c;
             const dx = pos.x - c.x, dz = pos.z - c.z;

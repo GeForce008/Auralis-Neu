@@ -24,6 +24,7 @@
 // collision.ts. Kein Voll-Kreis mehr ums Haus, keine Phantom-Kollisionen.
 
 import * as THREE from 'three';
+import { HOLZBRUECKE, STEINBRUECKE, brueckenDeckSlope, brueckenDeckY } from './bruecke';
 
 export const TEXTURE_SETS = [
   'grass', 'dirt', 'cobble', 'stone', 'brick', 'plaster', 'planks', 'roof',
@@ -44,6 +45,11 @@ export interface CatalogPart {
 export interface ColliderSpec {
   x: number; z: number;
   w?: number; d?: number; r?: number; ry?: number;
+  /** Optionale Höhen-Spanne lokal (v1.1.6, Brücken): Kollision wirkt nur,
+   *  wenn die Füße des Spielers/NPCs in [y0-0,55, y1] liegen – Geländer
+   *  hält einen auf dem Deck, darunter kommt man durch. Ohne y0/y1 wie
+   *  bisher immer (Wände, Möbel). */
+  y0?: number; y1?: number;
 }
 
 /** Innenraum-Grundriss lokal (für „Spieler ist drinnen“-Erkennung, Kamera). */
@@ -2369,29 +2375,108 @@ export const CATALOG: Record<string, CatalogEntry> = {
     },
   },
   bruecke: {
-    name: 'Holzbrücke', category: 'Deko', footprint: 0, height: 3.3,
+    name: 'Holzbrücke (begehbar)', category: 'Deko', footprint: 0, height: 3.6,
     build() {
-      const p = new Parts();
-      // Fußabdruck 0: Deck ist begehbar (Längsachse Z, leichter Bogen).
-      for (const sz of [-1, 1])                                         // Widerlager
-        p.box(3.6, 1.5, 1.6, 'moss', 0x8d9682, 0, 0.55, sz * 5.1);
-      for (let i = 0; i < 7; i++) {                                     // Decksegmente im Bogen
-        const z = -4.5 + i * 1.5;
-        const y = 1.35 + (1 - (z / 5.2) ** 2) * 0.75;
-        const neigung = Math.atan2(-2 * 0.75 * z / 27, 1);
-        p.box(3.1, 0.2, 1.62, 'planks', HOLZ, 0, y, z, { rx: neigung });
-        for (const sx of [-1, 1])
-          p.box(0.14, 1.0, 0.14, 'planks', HOLZ_DUNKEL, sx * 1.45, y + 0.55, z);
+      // v1.1.6 komplett neu: durchgehendes Bohlen-Deck im Bogen,
+      // Längsträger, Pfahljoche mit Streben, Geländer (oben+mitte+
+      // Diagonalen), Stein-Widerlager mit Flügelmauern und Rampen als
+      // Uferanschluss. Maße/Profil nur aus bruecke.ts (Deck = Bodenhöhe).
+      const spec = HOLZBRUECKE;
+      const p = new TreeParts();
+      const deckY = (z: number) => brueckenDeckY(spec, z);
+      const neigung = (z: number) => -Math.atan(brueckenDeckSlope(spec, z));
+      // Deck: Querbohlen, eng an eng, Farbwechsel wie echtes Holz
+      const bohlen = [0x9a7148, 0x8f6842, 0xa67c50, 0x86603c];
+      for (let i = 0; i <= 24; i++) {
+        const z = -spec.deckHalfZ + (i / 24) * spec.deckHalfZ * 2;
+        p.box(3.5, 0.16, 0.5, 'planks', bohlen[i % bohlen.length],
+          0, deckY(z) - 0.08, z, { rx: neigung(z) });
       }
-      for (const sx of [-1, 1]) for (let i = 0; i < 6; i++) {           // Handlauf im Bogen
-        const z = -3.75 + i * 1.5;
-        const y = 2.42 + (1 - (z / 5.2) ** 2) * 0.75;
-        const neigung = Math.atan2(-2 * 0.75 * z / 27, 1);
-        p.box(0.12, 0.12, 1.66, 'planks', HOLZ_DUNKEL, sx * 1.45, y, z, { rx: neigung });
+      // Längsträger unter dem Deck + Querbalken an den Geländerpfosten
+      for (const sx of [-1, 1])
+        for (let i = 0; i < 8; i++) {
+          const z = -5.43 + i * 1.55;
+          p.box(0.28, 0.44, 1.62, 'planks', HOLZ_DUNKEL,
+            sx * 1.25, deckY(z) - 0.38, z, { rx: neigung(z) });
+        }
+      for (let i = 0; i <= 8; i++) {
+        const z = -spec.deckHalfZ + i * 1.55;
+        p.box(3.65, 0.22, 0.26, 'planks', 0x5d4430, 0, deckY(z) - 0.3, z);
       }
-      for (const sx of [-1, 1]) for (const sz of [-1, 1])               // Stützpfähle
-        p.cyl(0.2, 0.24, 2.2, 'planks', 0x5d4430, sx * 1.25, 0.55, sz * 2.6, 8);
-      return p.list;
+      // Geländer: Pfosten, Handlauf + Mittelholm im Bogen, Diagonalen
+      for (const sx of [-1, 1]) {
+        for (let i = 0; i <= 8; i++) {
+          const z = -spec.deckHalfZ + i * 1.55;
+          const endePfosten = i === 0 || i === 8;
+          const w = endePfosten ? 0.26 : 0.16;
+          p.box(w, 1.3, w, 'planks', HOLZ_DUNKEL,
+            sx * 1.62, deckY(z) + 0.5, z);
+          if (endePfosten) {
+            p.box(0.4, 0.12, 0.4, 'planks', 0x54381f,
+              sx * 1.62, deckY(z) + 1.2, z);
+            wandLaterne(p, sx * 1.62, deckY(z) + 1.52, z);
+          }
+        }
+        for (let i = 0; i < 8; i++) {
+          const z = -spec.deckHalfZ + (i + 0.5) * 1.55;
+          p.box(0.2, 0.15, 1.66, 'planks', 0x7d5636,
+            sx * 1.62, deckY(z) + spec.railHeight, z, { rx: neigung(z) });
+          p.box(0.1, 0.12, 1.62, 'planks', HOLZ_DUNKEL,
+            sx * 1.62, deckY(z) + 0.55, z, { rx: neigung(z) });
+          // Diagonale im Feld (abwechselnd steigend/fallend)
+          p.box(0.08, 0.1, 1.78, 'planks', 0x6b4a2f,
+            sx * 1.62, deckY(z) + 0.55, z,
+            { rx: (i % 2 ? 1 : -1) * 0.52 + neigung(z) });
+        }
+        // Geländer-Kollision nur auf Deckhöhe (höhenbewusst, v1.1.6):
+        // oben hält es einen auf der Brücke, unten kommt man durch.
+        p.colliders.push({
+          x: sx * 1.62, z: 0, w: 0.32, d: spec.deckHalfZ * 2,
+          y0: spec.deckEndY - 0.2, y1: spec.deckCrownY + spec.railHeight + 0.3,
+        });
+      }
+      // Pfahljoche: je 2 Hauptpfähle + 2 schräge Außenpfähle, Holm,
+      // X-Streben quer und Längsstreben zwischen den Jochen
+      for (const jz of [-5.0, -2.4, 2.4, 5.0]) {
+        const top = deckY(jz) - 0.55;
+        for (const sx of [-1, 1]) {
+          p.cyl(0.19, 0.23, top + 1.9, 'planks', 0x5d4430,
+            sx * 1.25, (top - 1.9) / 2, jz, 9);
+          p.cyl(0.15, 0.18, top + 1.9, 'planks', 0x54402e,
+            sx * 1.72, (top - 1.9) / 2, jz, 8, { rz: -sx * 0.1 });
+          p.colliders.push({ x: sx * 1.25, z: jz, r: 0.3, y0: -2, y1: top - 0.1 });
+          p.colliders.push({ x: sx * 1.72, z: jz, r: 0.26, y0: -2, y1: top - 0.1 });
+        }
+        p.box(3.95, 0.26, 0.32, 'planks', HOLZ_DUNKEL, 0, top + 0.05, jz);
+        p.limb(-1.25, -0.5, jz, 1.25, top - 0.15, jz, 0.09, 0.09, 'planks', 0x6b4a2f);
+        p.limb(1.25, -0.5, jz, -1.25, top - 0.15, jz, 0.09, 0.09, 'planks', 0x6b4a2f);
+      }
+      for (const sx of [-1, 1]) for (const sz of [-1, 1])
+        p.limb(sx * 1.25, -0.4, sz * 2.4, sx * 1.25, deckY(sz * 5.0) - 0.75, sz * 5.0,
+          0.08, 0.08, 'planks', 0x6b4a2f);
+      // Widerlager + Flügelmauern + Rampen (Uferanschluss)
+      for (const sz of [-1, 1]) {
+        p.box(4.4, 1.9, 1.6, 'stone', 0x8f8a82, 0, 0.35, sz * 6.6);
+        p.box(4.55, 0.24, 1.75, 'moss', 0x99a18e, 0, 1.32, sz * 6.6);
+        for (const sx of [-1, 1]) {
+          p.box(0.65, 1.6, 2.9, 'moss', 0x8d9682,
+            sx * 2.2, 0.3, sz * 7.0, { ry: -sx * sz * 0.38 });
+          stein(p, 0.55, 'moss', 0x848e7a, sx * 2.55, -0.15, sz * 6.1,
+            1.15, 0.65, 0.95, sx * sz, 601 + sx + sz);
+        }
+        // Rampen-Bohlen folgen dem Rampenprofil bis fast auf den Boden
+        for (let i = 0; i < 7; i++) {
+          const z = sz * (spec.deckHalfZ + 0.24 + i * 0.47);
+          p.box(3.5, 0.16, 0.5, 'planks', bohlen[(i + 1) % bohlen.length],
+            0, deckY(z) - 0.08, z, { rx: neigung(z) });
+        }
+        p.colliders.push({
+          x: 0, z: sz * 6.6, w: 4.4, d: 1.6, y0: -1.2, y1: spec.deckEndY - 0.45,
+        });
+      }
+      moosFleck(p, 2.24, 0.75, 6.6, 0.7, Math.PI / 2, 607);
+      moosFleck(p, -2.24, 0.6, -6.6, 0.65, -Math.PI / 2, 613);
+      return ende(p, 'bruecke');
     },
   },
   // ---------- v0.5.0 Ultra-Realismus (neue Typen, Bestand unverändert) ----------
@@ -3388,47 +3473,110 @@ export const CATALOG: Record<string, CatalogEntry> = {
     },
   },
   steinbruecke: {
-    name: 'Steinbrücke', category: 'Deko', footprint: 0, height: 6.9,
+    name: 'Steinbrücke (begehbar)', category: 'Deko', footprint: 0, height: 4.3,
     build() {
+      // v1.1.6 komplett neu UND jetzt wirklich begehbar (war vorher
+      // kein Deck in terrain.groundAt): Pflaster-Fahrbahn im Bogen,
+      // Brüstung mit Decksteinen, Bogenring aus Keilsteinen, zwei
+      // Strompfeiler mit Eisbrecher-Nasen, Widerlager + Flügelmauern
+      // + Rampen als Uferanschluss, Laternen Mitte + Enden.
+      const spec = STEINBRUECKE;
       const p = new TreeParts();
-      // Fußabdruck 0: Fahrbahn begehbar (Längsachse Z, Bogen über dem Wasser).
-      for (const sz of [-1, 1]) {                                       // Widerlager + Flügelmauern
-        p.box(4.6, 2.6, 2.2, 'stone', 0x99938a, 0, 0.9, sz * 6.3);
-        p.box(0.7, 1.9, 3.2, 'moss', 0x8d9682, -2.45, 0.75, sz * 5.6, { ry: sz * 0.28 });
-        p.box(0.7, 1.9, 3.2, 'moss', 0x8d9682, 2.45, 0.75, sz * 5.6, { ry: -sz * 0.28 });
+      const deckY = (z: number) => brueckenDeckY(spec, z);
+      const neigung = (z: number) => -Math.atan(brueckenDeckSlope(spec, z));
+      // Fahrbahn: Tragkörper + Pflaster + Bordsteine, durchgehend
+      for (let i = 0; i < 11; i++) {
+        const z = -6.0 + i * 1.2;
+        p.box(4.35, 0.6, 1.3, 'stone', 0x99938a,
+          0, deckY(z) - 0.42, z, { rx: neigung(z) });
+        p.box(3.55, 0.14, 1.3, 'cobble', i % 2 ? 0x9b978f : 0xa39d92,
+          0, deckY(z) - 0.07, z, { rx: neigung(z) });
+        for (const sx of [-1, 1])
+          p.box(0.34, 0.2, 1.3, 'stone', 0x8f8a82,
+            sx * 1.82, deckY(z) - 0.02, z, { rx: neigung(z) });
       }
-      const deckY = (z: number) => 2.35 + (1 - (z / 6.4) ** 2) * 1.15;
-      for (let i = 0; i < 9; i++) {                                     // Fahrbahn im Bogen
-        const z = -6 + i * 1.5;
-        const neigung = Math.atan2(-2 * 1.15 * z / 41, 1);
-        p.box(4.3, 0.55, 1.66, 'stone', 0xa39d92, 0, deckY(z) - 0.28, z, { rx: neigung });
-        p.box(3.7, 0.14, 1.66, 'cobble', 0x9b978f, 0, deckY(z) + 0.05, z, { rx: neigung });
-        for (const sx of [-1, 1]) {                                     // Brüstung + Decksteine
-          p.box(0.42, 0.85, 1.66, 'stone', 0xa8a195, sx * 1.98, deckY(z) + 0.52, z, { rx: neigung });
-          p.box(0.56, 0.18, 1.7, 'stone', 0x8f8a82, sx * 1.98, deckY(z) + 1.02, z, { rx: neigung });
-        }
-      }
-      // Bogenring aus Keilsteinen an beiden Seitenflächen
-      for (const sx of [-1, 1])
-        for (let i = 0; i < 9; i++) {
-          const a = Math.PI * (0.06 + i * 0.11);
-          p.box(0.5, 1.05, 0.95, 'moss', i % 2 ? 0x99a18e : 0x8d9682,
-                sx * 2.02, 0.55 + Math.sin(a) * 2.35, Math.cos(a) * 3.9, { rx: a - Math.PI / 2 });
-        }
-      p.box(4.1, 0.5, 1.1, 'moss', 0x848e7a, 0, 2.95, 0);               // Schlussstein-Band
-      for (const sx of [-1, 1]) {                                       // Pfeiler im Wasser
-        p.box(0.9, 2.4, 1.6, 'moss', 0x8d9682, sx * 1.75, 0.55, 0);
-        stein(p, 0.75, 'moss', 0x848e7a, sx * 2.5, 0.3, 2.9, 1.15, 0.6, 0.95, sx, 373);
-        stein(p, 0.65, 'moss', 0x99a18e, sx * 2.6, 0.26, -3.1, 1.1, 0.58, 0.95, -sx, 379);
-      }
-      // Laternen auf der Brückenmitte
+      // Brüstung: Wand + Decksteine im Bogen, Pfosten an Enden/Mitte
       for (const sx of [-1, 1]) {
-        p.box(0.16, 1.7, 0.16, 'plain', 0x2b2e33, sx * 1.98, deckY(0) + 1.75, 0);
-        wandLaterne(p, sx * 1.98, deckY(0) + 2.85, 0);
+        for (let i = 0; i < 11; i++) {
+          const z = -6.0 + i * 1.2;
+          p.box(0.42, 0.88, 1.3, 'stone', i % 2 ? 0xa8a195 : 0x9d978c,
+            sx * 2.0, deckY(z) + 0.44, z, { rx: neigung(z) });
+          p.box(0.58, 0.18, 1.34, 'stone', 0x8f8a82,
+            sx * 2.0, deckY(z) + spec.railHeight, z, { rx: neigung(z) });
+        }
+        for (const pz of [-spec.deckHalfZ, 0, spec.deckHalfZ]) {
+          p.box(0.62, 1.35, 0.62, 'stone', 0xa39d94,
+            sx * 2.0, deckY(pz) + 0.55, pz);
+          p.box(0.78, 0.16, 0.78, 'moss', 0x99a18e,
+            sx * 2.0, deckY(pz) + 1.3, pz);
+          p.box(0.14, 0.75, 0.14, 'plain', 0x2b2e33,
+            sx * 2.0, deckY(pz) + 1.72, pz);
+          wandLaterne(p, sx * 2.0, deckY(pz) + 2.28, pz);
+        }
+        // Brüstungs-Kollision nur auf Deckhöhe (höhenbewusst)
+        p.colliders.push({
+          x: sx * 2.0, z: 0, w: 0.5, d: spec.deckHalfZ * 2,
+          y0: spec.deckEndY - 0.2, y1: spec.deckCrownY + spec.railHeight + 0.3,
+        });
       }
-      moosFleck(p, 2.28, 1.7, 3.4, 0.8, Math.PI / 2, 383);
-      moosFleck(p, -2.28, 1.45, -3.2, 0.7, -Math.PI / 2, 389);
-      return p.list;
+      // Stirnwände + Bogenring aus Keilsteinen an beiden Seiten
+      for (const sx of [-1, 1]) {
+        for (let i = 0; i < 11; i++) {
+          const z = -6.0 + i * 1.2;
+          p.box(0.34, 1.15, 1.3, 'moss', i % 2 ? 0x8d9682 : 0x99a18e,
+            sx * 2.02, deckY(z) - 1.05, z, { rx: neigung(z) });
+        }
+        for (let i = 0; i < 13; i++) {
+          const a = Math.PI * (0.04 + i * 0.077);
+          p.box(0.42, 1.0, 0.82, 'stone', i % 2 ? 0xa8a195 : 0x8f8a82,
+            sx * 2.06, 0.15 + Math.sin(a) * 1.72, Math.cos(a) * 5.1,
+            { rx: a - Math.PI / 2 });
+        }
+      }
+      p.box(4.5, 0.42, 1.0, 'moss', 0x848e7a, 0, deckY(0) - 0.85, 0);
+      // Strompfeiler mit Eisbrecher-Nasen (spitz gegen die Strömung)
+      for (const pz of [-3.1, 3.1]) {
+        const top = deckY(pz) - 0.7;
+        p.box(4.1, top + 1.9, 1.15, 'moss', 0x8d9682,
+          0, (top - 1.9) / 2, pz);
+        p.box(4.35, 0.3, 1.4, 'stone', 0x99938a, 0, top + 0.05, pz);
+        for (const sx of [-1, 1]) {
+          const nase = new THREE.CylinderGeometry(0.02, 0.85, top + 1.9, 4);
+          nase.rotateY(Math.PI / 4);
+          nase.scale(1, 1, 0.72);
+          p.add(nase, 'moss', 0x99a18e, sx * 2.35, (top - 1.9) / 2, pz);
+          stein(p, 0.6, 'moss', 0x848e7a, sx * 2.7, -0.35, pz + 1.1,
+            1.15, 0.6, 0.95, sx, 619 + pz);
+        }
+        p.colliders.push({
+          x: 0, z: pz, w: 4.6, d: 1.3, y0: -2.2, y1: top - 0.15,
+        });
+      }
+      // Widerlager + Flügelmauern + Pflaster-Rampen (Uferanschluss)
+      for (const sz of [-1, 1]) {
+        p.box(4.8, 2.3, 1.9, 'stone', 0x99938a, 0, 0.4, sz * 7.0);
+        p.box(4.95, 0.26, 2.05, 'moss', 0x99a18e, 0, 1.58, sz * 7.0);
+        for (const sx of [-1, 1]) {
+          p.box(0.7, 1.9, 3.4, 'moss', 0x8d9682,
+            sx * 2.55, 0.35, sz * 7.4, { ry: -sx * sz * 0.36 });
+          stein(p, 0.65, 'moss', 0x848e7a, sx * 2.9, -0.2, sz * 6.3,
+            1.15, 0.62, 0.95, sx * sz, 631 + sx + sz);
+        }
+        for (let i = 0; i < 7; i++) {
+          const z = sz * (spec.deckHalfZ + 0.26 + i * 0.5);
+          p.box(3.9, 0.2, 0.56, 'cobble', i % 2 ? 0x9b978f : 0xa39d92,
+            0, deckY(z) - 0.1, z, { rx: neigung(z) });
+          for (const sx of [-1, 1])
+            p.box(0.4, 0.55, 0.56, 'stone', 0xa8a195,
+              sx * 2.0, deckY(z) + 0.12, z, { rx: neigung(z) });
+        }
+        p.colliders.push({
+          x: 0, z: sz * 7.0, w: 4.8, d: 1.9, y0: -1.4, y1: spec.deckEndY - 0.45,
+        });
+      }
+      moosFleck(p, 2.22, 0.9, 4.6, 0.8, Math.PI / 2, 641);
+      moosFleck(p, -2.22, 0.75, -4.2, 0.7, -Math.PI / 2, 643);
+      return ende(p, 'steinbruecke');
     },
   },
   klippe: {

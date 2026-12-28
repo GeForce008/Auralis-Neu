@@ -2,6 +2,35 @@
 
 Alle nennenswerten Änderungen, neueste zuerst. Format: Version – Datum – Stufe. Jeder Eintrag sagt ehrlich, was drin ist und was noch offen ist. Einzelne Bugfixes stehen zusätzlich in [HOTFIXES.md](HOTFIXES.md).
 
+## v1.1.6 – Brücke komplett neu + Werkzeugleiste (2026-12-28)
+- **Brücke komplett neu (Holz + Stein, Salzach + alle):** Durchgehendes
+  Deck im flachen Bogen (Holz: Querbohlen mit Farbwechsel, Längsträger,
+  Querbalken; Stein: Pflaster-Fahrbahn mit Bordsteinen), Geländer mit
+  Handlauf/Mittelholm/Diagonalen bzw. Steinbrüstung mit Decksteinen,
+  Pfahljoche mit X-/Längsstreben bzw. Strompfeiler mit Eisbrecher-Nasen
+  und Bogenring aus Keilsteinen, Stein-Widerlager mit Flügelmauern und
+  Rampen als sauberer Uferanschluss, Laternen an den Enden (Stein auch
+  Mitte). Eine Geometrie-Quelle (`src/world/bruecke.ts`) für Modell,
+  Begehbarkeit und Kollision – Deck und Bodenhöhe laufen nie auseinander.
+- **Begehbar + Kollision ehrlich:** Die Steinbrücke war vorher gar kein
+  Deck (man fiel durch), jetzt sind beide begehbar inkl. Rampen ohne
+  Stufe. Geländer/Brüstung und Pfeiler sind höhenbewusste Collider:
+  oben hält einen das Geländer auf der Brücke, unter der Brücke kommt
+  man durch (keine unsichtbare Wand), Pfeiler blockieren nur unten.
+  Im Editor unter Deko als „Holzbrücke/Steinbrücke (begehbar)“ setzbar,
+  Skalieren für breite Flüsse (Salzach-Brücken weiter s=1,7).
+- **Zusätzliche Werkzeugleiste im Editor:** Senkrechte Leiste links
+  neben der Welt (dockt ans linke Panel, wandert beim Einklappen mit,
+  überlagert keine Panels, scrollt bei niedrigen Fenstern). Werkzeuge
+  Auswahl/Verschieben/Drehen/Skalieren (Tasten 1–4, Ziehen wirkt auf
+  die Auswahl, Snap 15°/0,05, Shift = fein), Kopieren/Einfügen/
+  Duplizieren/Löschen, Rückgängig/Wiederholen, Auf Boden (H), Fokus,
+  Größe ±10 %, Snap (mit Wert), Karte, Prüfung (öffnet Bericht rechts),
+  Testen, Online. Tooltips mit Shortcuts, aktive Zustände gold,
+  nicht mögliche Aktionen grau (z. B. ohne Auswahl/leere Zwischenablage).
+- Grafik-Überarbeitung weg vom Kindergame-Look ist die nächste eigene
+  Aufgabe (Release 3), hier bewusst nicht vermischt.
+
 ## v1.1.5 – Editor-Sicherung (2026-12-28)
 - **Entwurf dreifach gesichert:** Jede Änderung wird automatisch als
   Entwurf gespeichert – IndexedDB (Hauptspeicher) + localStorage-Spiegel

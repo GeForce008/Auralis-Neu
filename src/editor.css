@@ -407,3 +407,42 @@ input[type="range"] { accent-color: var(--accent); width: 100%; cursor: pointer;
 .settings-row input[type="range"] { width: 210px; flex: none; }
 .settings-row input[type="checkbox"] { width: 19px; height: 19px; accent-color: var(--accent); }
 .settings-card .hint { margin-top: 12px; }
+
+/* ---------- Zusätzliche Werkzeugleiste (v1.1.6) ----------
+   Dockt rechts ans linke Panel (hinter dem Einklapp-Knopf), wandert beim
+   Einklappen mit an den Rand und überlagert weder Panels noch Topbar.
+   Bei niedrigen Fenstern scrollt sie senkrecht statt zu überlaufen. */
+#toolbar {
+  position: absolute; z-index: 19;
+  top: calc(var(--topbar-h) + 10px);
+  left: calc(var(--left-w) + 30px);
+  bottom: calc(var(--status-h) + 10px);
+  width: 62px; padding: 6px 5px;
+  display: flex; flex-direction: column; gap: 3px;
+  overflow-y: auto; overflow-x: hidden; scrollbar-width: thin;
+  background: var(--panel); border: 1px solid var(--border);
+  border-radius: 12px; backdrop-filter: blur(10px);
+  box-shadow: 0 8px 28px rgba(0,0,0,.4);
+  transition: left .22s ease;
+}
+body.left-collapsed #toolbar { left: 30px; }
+.toolbar-group { display: flex; flex-direction: column; gap: 3px; }
+.toolbar-sep { border-top: 1px solid var(--border); margin: 4px 2px; flex: none; }
+.tool-btn {
+  display: flex; flex-direction: column; align-items: center; gap: 1px;
+  padding: 5px 1px 4px; flex: none;
+  background: var(--panel-2); border: 1px solid var(--border-soft);
+  border-radius: 9px; color: var(--text); cursor: pointer;
+  transition: background .12s, border-color .12s, transform .05s;
+}
+.tool-btn:hover { background: #222d40; border-color: #3a4a66; }
+.tool-btn:active { transform: translateY(1px); }
+.tool-btn.active {
+  border-color: var(--accent); color: var(--accent-2); background: #2a2415;
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.tool-btn:disabled { opacity: .35; cursor: default; transform: none; }
+.tool-btn.tool-danger { color: #f0937f; }
+.tool-icon { font-size: 16px; line-height: 1.15; }
+.tool-label { font-size: 9px; line-height: 1.1; color: var(--muted); white-space: nowrap; }
+.tool-btn.active .tool-label { color: var(--accent-2); font-weight: 700; }

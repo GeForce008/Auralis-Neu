@@ -30,6 +30,10 @@ export interface Selection {
   id: string;
 }
 
+/** Werkzeug der zusätzlichen Werkzeugleiste (v1.1.6): Auswahl wie bisher,
+ *  Verschieben/Drehen/Skalieren wirken per Ziehen auf die Auswahl. */
+export type ToolMode = 'auswahl' | 'verschieben' | 'drehen' | 'skalieren';
+
 /** Rasterfang in Metern, 0 = aus. */
 export type SnapMode = 4 | 2 | 1 | 0.25 | 0;
 
@@ -92,7 +96,7 @@ export interface EditorHooks {
   /** Prüf-Bericht (Kategorie + Meldung) für Tests. */
   validationReport: () => { severity: string; category: string; message: string }[];
   /** Kamera zu einem Weltpunkt fliegen (Minimap-Test). */
-  flyToPoint: (x: number, z: number) => void;
+  flyToPoint: (x: number, z: number, radius?: number) => void;
   /** Aktuelles Kamera-Ziel + Abstand. */
   cameraView: () => { x: number; z: number; radius: number };
   /** Tag/Nacht-Vorschau setzen (Uhrzeit oder null = Standard). */
@@ -116,6 +120,11 @@ export interface EditorHooks {
   unveroeffentlicht: () => boolean;
   /** Letzte Autosave-Statuszeile (Zeit/Objekte/Stufen) für Tests. */
   autosaveStatus: () => string;
+  /** Aktives Werkzeug der Werkzeugleiste (v1.1.6). */
+  toolMode: () => ToolMode;
+  setToolMode: (mode: ToolMode) => void;
+  /** Objekt-Zustand für Tests (Position/Drehung/Skalierung). */
+  objectState: (id: string) => { x: number; y: number; z: number; ry: number; s: number; type: string } | null;
 }
 
 declare global {

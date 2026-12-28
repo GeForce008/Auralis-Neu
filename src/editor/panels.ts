@@ -3,7 +3,7 @@
 // die eigentliche Logik liegt im Editor (EditorHost).
 
 import type { GameMap, GroundPaint, MapNpc, MapObject, MapPath, MapPortal, MapRiver } from '../world/mapformat';
-import type { Catalog, GebietInfo, SculptSettings, Selection, SnapMode } from './types';
+import type { Catalog, GebietInfo, SculptSettings, Selection, SnapMode, ToolMode } from './types';
 import {
   drawMinimapBase, drawMinimapOverlay, minimapToWorld, regionStats, topObjectTypes,
   type ValidationIssue,
@@ -64,6 +64,13 @@ export interface EditorHost {
   updateTerrain(patch: Partial<GameMap['terrain']>): void;
   deleteSelection(): void;
   duplicateSelection(): void;
+  /** Werkzeugleiste (v1.1.6): Werkzeug-Modi + Zwischenablage + Skalieren. */
+  getToolMode(): ToolMode;
+  setToolMode(mode: ToolMode): void;
+  copySelection(): number;
+  pasteClipboard(): number;
+  hasClipboard(): boolean;
+  scaleSelection(faktor: number): void;
   groundSelection(): void;
   focusSelection(): void;
   loadBuiltin(id: string): void;
@@ -151,6 +158,7 @@ export class Panels {
     this.buildObjectsTab();
     this.buildActorsTab();
     this.wireTopbar();
+    this.wireToolbar();
     this.wireTabsAndCollapse();
   }
 
@@ -187,6 +195,91 @@ export class Panels {
     el('help-overlay').addEventListener('click', (e) => {
       if (e.target === el('help-overlay')) el('help-overlay').hidden = true;
     });
+  }
+
+  /** Zusätzliche Werkzeugleiste (v1.1.6, editor.html #toolbar). */
+  private wireToolbar(): void {
+    const bar = el('toolbar');
+    bar.addEventListener('click', (e) => {
+      const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('.tool-btn');
+      if (!btn || btn.disabled) return;
+      if (btn.dataset.tool) {
+        this.host.setToolMode(btn.dataset.tool as ToolMode);
+        return;
+      }
+      switch (btn.dataset.action) {
+        case 'copy': this.host.copySelection(); break;
+        case 'paste': this.host.pasteClipboard(); break;
+        case 'duplicate': this.host.duplicateSelection(); break;
+        case 'delete': this.host.deleteSelection(); break;
+        case 'undo': this.host.undo(); break;
+        case 'redo': this.host.redo(); break;
+        case 'ground': this.host.groundSelection(); break;
+        case 'focus': this.host.focusSelection(); break;
+        case 'scale-down': this.host.scaleSelection(0.9); break;
+        case 'scale-up': this.host.scaleSelection(1.1); break;
+        case 'snap': {
+          const steps: SnapMode[] = [4, 2, 1, 0.25, 0];
+          const index = steps.indexOf(this.host.getSnap());
+          this.host.setSnap(steps[(index + 1) % steps.length]);
+          break;
+        }
+        case 'minimap': this.toggleMinimap(); break;
+        case 'validation': {
+          // Rechtes Panel öffnen, Bericht neu erstellen, dorthin scrollen.
+          const panel = el('panel-right');
+          if (panel.classList.contains('collapsed')) el('collapse-right').click();
+          this.refreshValidationStats();
+          const section = el('validation-section');
+          section.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          const v = this.host.validation();
+          this.toast(v.errors.length + v.warnings.length === 0
+            ? '✓ Prüfung: keine Fehler, keine Warnungen.'
+            : `Prüfung: ${v.errors.length} Fehler, ${v.warnings.length} Warnungen – Bericht rechts, Klick springt dorthin.`);
+          break;
+        }
+        case 'test': this.host.testInGame(); break;
+        case 'publish': el<HTMLButtonElement>('btn-publish').click(); break;
+        default: break;
+      }
+      this.refreshToolbar();
+    });
+    this.refreshToolbar();
+  }
+
+  /** Aktive/deaktivierte Zustände der Werkzeugleiste (Auswahl, Verlauf …). */
+  refreshToolbar(): void {
+    const bar = document.getElementById('toolbar');
+    if (!bar) return;
+    const tool = this.host.getToolMode();
+    const selection = this.host.getSelectionSet();
+    const hasSelection = selection.length > 0;
+    const hasObject = selection.some((s) => s.kind === 'object');
+    const copyable = selection.some((s) => s.kind !== 'spawn' && s.kind !== 'path' && s.kind !== 'river');
+    const deletable = selection.some((s) => s.kind !== 'spawn');
+    for (const btn of bar.querySelectorAll<HTMLButtonElement>('.tool-btn')) {
+      if (btn.dataset.tool) {
+        btn.classList.toggle('active', btn.dataset.tool === tool);
+        continue;
+      }
+      switch (btn.dataset.action) {
+        case 'copy': case 'duplicate': btn.disabled = !copyable; break;
+        case 'paste': btn.disabled = !this.host.hasClipboard(); break;
+        case 'delete': btn.disabled = !deletable; break;
+        case 'undo': btn.disabled = !this.host.canUndo(); break;
+        case 'redo': btn.disabled = !this.host.canRedo(); break;
+        case 'ground': case 'scale-down': case 'scale-up': btn.disabled = !hasObject; break;
+        case 'focus': btn.disabled = !hasSelection; break;
+        case 'minimap': btn.classList.toggle('active', !this.minimapCollapsed); break;
+        case 'snap': btn.classList.toggle('active', this.host.getSnap() > 0); break;
+        default: break;
+      }
+    }
+    const snapLabel = document.getElementById('toolbar-snap-label');
+    if (snapLabel) {
+      const snap = this.host.getSnap();
+      snapLabel.textContent = snap === 0 ? 'Snap aus' : `Snap ${String(snap).replace('.', ',')} m`;
+    }
   }
 
   private wireTabsAndCollapse(): void {
@@ -261,6 +354,7 @@ export class Panels {
   }
 
   refreshTopbarState(): void {
+    this.refreshToolbar();
     el<HTMLButtonElement>('btn-undo').disabled = !this.host.canUndo();
     el<HTMLButtonElement>('btn-redo').disabled = !this.host.canRedo();
     const snap = this.host.getSnap();
@@ -357,6 +451,7 @@ export class Panels {
     const btn = document.getElementById('minimap-toggle');
     if (btn) btn.textContent = this.minimapCollapsed ? 'Ausklappen' : 'Einklappen';
     if (!this.minimapCollapsed) this.refreshMinimap();
+    this.refreshToolbar();
   }
 
   /** Statische Karten-Ebene neu zeichnen (nach Map-Änderungen). */
@@ -555,7 +650,7 @@ export class Panels {
         </div>
         <p class="hint">Punkte in der Welt klicken, <b>Enter</b> = fertig. Wege glätten das Terrain,
         Flüsse graben ein Bett mit Wasser. Übergänge zum Umfeld entstehen automatisch weich.
-        Brücken stehen im Katalog (Natur/Deko).</p>
+        Brücken stehen im Katalog unter Deko: Holzbrücke/Steinbrücke (begehbar) längs über den Fluss setzen, Mitte über dem Wasser – Deck, Geländer und Rampen sind im Spiel begehbar.</p>
         <div class="btn-row">
           <select id="paint-kind" title="Boden-Art">
             <option value="gras">Gras</option><option value="moos">Moos/Waldboden</option>
