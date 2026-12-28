@@ -2,6 +2,30 @@
 
 Alle nennenswerten Änderungen, neueste zuerst. Format: Version – Datum – Stufe. Jeder Eintrag sagt ehrlich, was drin ist und was noch offen ist. Einzelne Bugfixes stehen zusätzlich in [HOTFIXES.md](HOTFIXES.md).
 
+## v1.7.0 – Ruhe, Charakter-Bühne, Changelog, PBR-Modelle (2026-12-28)
+- **Stimmen (Ronny):** Nur noch Questgeber (aus den Quest-Definitionen)
+  und Hauptstory/Cutscenes sprechen hörbar. Alle anderen NPCs
+  schweigen, Dialogtexte bleiben lesbar; kein Gruß-Geplapper/Toast
+  mehr. F3 schaltet weiterhin alles an/aus.
+- **Charakter-Bühne (Ronny):** Erstellung und Spiegeltisch spawnen den
+  Charakter auf eine freie Wiese östlich von Grauwacht (100,90),
+  blenden HUD/Menüs komplett aus, Charakter links groß im Bild,
+  nur das Charaktermenü rechts. Danach exakt zurück an den alten Ort.
+- **Changelog im Hauptmenü:** Knopf „📜 Changelog“ mit den letzten
+  Versionen (Kurzfassung in `src/ui/changelog.ts`, ESC schließt).
+- **PBR-Modelle (CC0 glTF, Poly Haven):** Fass, Holzkiste, Tisch und
+  Felsen mit 1024er PBR-Texturen (Diffuse/Normal/ARM), eingebettete
+  glTF-Textdateien unter `public/modelle/` (2,4 MB, lazy nach
+  Welt-Load, blockiert den Start nicht). Je Modell ein InstancedMesh
+  pro Teil (max. 5 Draw Calls für 27 Vorkommen), Distanz-Gating
+  170 m, Grading wie der Rest der Welt. Platziert an Markt, Taverne,
+  Hafen, Goldmarkt, Wald und Fluss. Lizenz/Autoren in LIZENZEN.md.
+  Ehrlich: Häuser/Bäume von Poly Haven haben Millionen Dreiecke und
+  sind browseruntauglich – Pipeline nimmt weitere glTF-Modelle mit
+  einem Eintrag in `src/world/pbr-modelle.ts` auf.
+- Geprüft: tsc/Build, Test-Suiten, Playwright (siehe Release-Bericht).
+- Ehrlich offen: Bühnen-/PBR-Look und FPS auf Ronnys RTX 3060.
+
 ## v1.6.1 – Nachträge: Slots, Hofhund, Wasser, Sonne (2026-12-28)
 - **5 Charakter-Slots pro Konto** im Hauptmenü: Charakter wählen,
   in leerem Slot neuen erstellen, Charakter mit Rückfrage löschen.

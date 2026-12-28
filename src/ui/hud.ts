@@ -29,6 +29,7 @@ import { SPIEL_VERSION } from '../version';
 export { SPIEL_VERSION };
 // Strand B UI/Erklären: Hilfe, Berufe, Tutorial, Stadt-Dienste.
 import { HilfePanel, type HilfeReiter } from './hilfe';
+import { CHANGELOG } from './changelog';
 import { BerufePanel, type BerufeStand, type BerufId } from './berufe';
 import { Tutorial, type TutorialEreignis } from './tutorial';
 import {
@@ -410,6 +411,8 @@ export class Hud {
   // Strand B: Hilfe/Berufe/Tutorial + Dienst-Schilder + Aktionsleiste.
   hilfePanel!: HilfePanel;
   berufePanel!: BerufePanel;
+  private changelogBox!: HTMLElement;
+  changelogOpen = false;
   tutorialPanel!: Tutorial;
   private schilderBox!: HTMLElement;
   private schildChips: { box: HTMLElement; pfeil: HTMLElement; text: HTMLElement }[] = [];
@@ -1089,6 +1092,10 @@ export class Hud {
     const berufeMenu = el('button', 'btn big', menuInhalt, '⚒ Berufe') as HTMLButtonElement;
     berufeMenu.title = 'Schmieden, Schneidern, Holzfällen, Bergbau, Sammeln, Bauen – Stufen und Orte';
     berufeMenu.onclick = () => this.showBerufe();
+    const changelogMenu = el('button', 'btn big', menuInhalt,
+      `📜 Changelog – was ist neu in v${SPIEL_VERSION}?`) as HTMLButtonElement;
+    changelogMenu.title = 'Alle Änderungen der letzten Versionen ansehen';
+    changelogMenu.onclick = () => this.showChangelog();
     const editor = el('a', 'btn big link', menuInhalt, '🛠 Editor öffnen') as HTMLAnchorElement;
     editor.href = 'editor.html';
     this.menuLoginSlot = el('div', 'menu-login-slot', menuInhalt);
@@ -1243,6 +1250,22 @@ export class Hud {
     this.tutorialPanel.setOnFertig(() =>
       this.toast('✅ Tutorial geschafft! Hilfe gibt es jederzeit mit F2.'));
     r.append(this.hilfePanel.element, this.berufePanel.element, this.tutorialPanel.element);
+
+    // Changelog-Panel (v1.7.0): aus dem Hauptmenü, neueste zuerst.
+    this.changelogBox = el('div', 'panel changelog hidden', r);
+    const clKopf = el('div', 'panel-kopf', this.changelogBox);
+    el('div', 'panel-title', clKopf, '📜 Changelog – was hat sich verändert?');
+    el('span', 'panel-taste', clKopf, `Aktuell: v${SPIEL_VERSION}`);
+    const clBody = el('div', 'changelog-body', this.changelogBox);
+    for (const e of CHANGELOG) {
+      const block = el('section', 'changelog-eintrag', clBody);
+      el('h3', 'changelog-version', block, `v${e.version} · ${e.datum} – ${e.titel}`);
+      const ul = el('ul', 'changelog-punkte', block);
+      for (const p of e.punkte) el('li', '', ul, p);
+    }
+    const clZu = el('button', 'btn big changelog-zu', this.changelogBox,
+      'Schließen') as HTMLButtonElement;
+    clZu.onclick = () => this.hideChangelog();
     this.karteDiensteZeichnen();
   }
 
@@ -1258,6 +1281,15 @@ export class Hud {
   hideHilfe(): void { this.hilfePanel.hide(); }
   toggleHilfe(reiter: HilfeReiter = 'start'): void {
     if (this.hilfePanel.open) this.hilfePanel.hide(); else this.showHilfe(reiter);
+  }
+
+  showChangelog(): void {
+    this.changelogOpen = true;
+    this.changelogBox.classList.remove('hidden');
+  }
+  hideChangelog(): void {
+    this.changelogOpen = false;
+    this.changelogBox.classList.add('hidden');
   }
 
   showBerufe(stand?: BerufeStand): void {

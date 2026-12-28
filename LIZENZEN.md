@@ -22,6 +22,23 @@ Die vollständigen Lizenztexte liegen in den jeweiligen Paketen (`node_modules/<
 | Sounds im Spiel (`src/engine/sound.ts`) | **Selbst prozedural erzeugt** (WebAudio, keine Audio-Dateien) | Eigenes Werk des Projekts |
 | Code unter `src/`, Doku (`*.md`, `ANLEITUNG.txt`) | Im Projekt geschrieben | Eigenes Werk des Projekts; Weitergabe entscheidet Ronny |
 
+## PBR-Modelle (CC0, Poly Haven, v1.7.0)
+
+Alle Modelle von [Poly Haven](https://polyhaven.com/), Lizenz
+**CC0 1.0** (Public Domain, Redistribution erlaubt, keine
+Namensnennung nötig – Autoren hier freiwillig genannt). Texturen
+1024 (Diffuse/Normal GL/ARM), als eingebettete glTF-Textdateien
+unter `public/modelle/` (Texturen JPEG q82 neu kodiert, Geometrie
+unverändert). Geprüft 2026-12-28 über die Poly-Haven-API
+(`api.polyhaven.com/files/<modell>`).
+
+| Modell | Quelle | Autor(en) | Datei |
+|---|---|---|---|
+| Barrel 03 (Fass) | https://polyhaven.com/a/barrel_03 | Serhii Khromov | `public/modelle/barrel_03.gltf` |
+| Wooden Crate 02 (Holzkiste) | https://polyhaven.com/a/wooden_crate_02 | James Ray Cock, Jurita Burger | `public/modelle/wooden_crate_02.gltf` |
+| Painted Wooden Table (Tisch) | https://polyhaven.com/a/painted_wooden_table | Kirill Sannikov | `public/modelle/painted_wooden_table.gltf` |
+| Moon Rock 02 (Felsen) | https://polyhaven.com/a/moon_rock_02 | Rico Cilliers, Greg Zaal, Jenelle van Heerden | `public/modelle/moon_rock_02.gltf` |
+
 ## Neue Assets aufnehmen (Checkliste)
 
 1. Lizenz an der Quelle prüfen und wörtlich festhalten (Link + Lizenzname). „Free“ auf einer Download-Seite ist keine Lizenz.

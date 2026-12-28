@@ -1,4 +1,7 @@
-// Auralis Neu v1.5.0 – Strand C: Sprachausgabe für alle Charaktere.
+// Auralis Neu v1.5.0 – Strand C: Sprachausgabe.
+// v1.7.0 (Ronny): Nur Questgeber + Hauptstory/Cutscenes sprechen.
+// Alle anderen NPCs schweigen (Dialogtext bleibt lesbar) – das
+// Dauergequatsche der ganzen Stadt nervte.
 //
 // Web Speech API (speechSynthesis), keine Audiodateien, keine Kosten.
 // Jeder Charakter bekommt eine EIGENE, deterministische Stimme:
@@ -109,6 +112,19 @@ export function stimmProfil(name: string): StimmProfil {
     volume: bekannt?.volume ?? 1,
     stimmenIndex: Math.floor(rng() * 997),
   };
+}
+
+/** Erzähler + Hauptstory-Figuren sprechen immer (Cutscenes/Kapitel). */
+export const STORY_SPRECHER = new Set([
+  'Erzähler', 'Erzählerin', 'Aschenfürst Malachar', 'Diebin Lene',
+]);
+
+/**
+ * Darf diese Figur hörbar sprechen? Nur Questgeber (aus den
+ * Quest-Definitionen) und Story-Sprecher. Rest: stumm.
+ */
+export function darfSprechen(name: string, questGeber: ReadonlySet<string>): boolean {
+  return STORY_SPRECHER.has(name) || questGeber.has(name);
 }
 
 const round2 = (v: number) => Math.round(v * 100) / 100;

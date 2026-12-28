@@ -13,6 +13,7 @@ import { textureSetsForTypes, catalogStats, buildGeometry, CATALOG } from './wor
 import { ResourceLoader } from './world/loader';
 import { Terrain } from './world/terrain';
 import { ChunkManager } from './world/chunks';
+import { PbrModelle } from './world/pbr-modelle';
 import { computeSplatVorab } from './world/ground';
 import { floraSpotsVorab } from './world/landscape';
 import { CollisionWorld } from './world/collision';
@@ -72,7 +73,7 @@ import { patrolZiel, heimatKorrigieren, type HindernisKreis } from './game/npc-z
 import { NachtlichtPool, type LichtQuelle } from './engine/nachtlicht';
 import { GRAFIK_UNIFORMS } from './engine/grafik-material';
 import { KiSystem } from './engine/ki';
-import { StimmenSystem } from './engine/stimme';
+import { StimmenSystem, darfSprechen, sprechDauerMs } from './engine/stimme';
 import { CutsceneSpieler, CutsceneBuehne, cutsceneAusDialog, kapitelCutscene } from './game/cutscene';
 import { naechsterDienst, wegText } from './ui/orte';
 import type { BerufId, BerufeStand } from './ui/berufe';
@@ -163,6 +164,11 @@ const effekte = new EffektSystem(scene);
 const loader = new ResourceLoader(renderer);
 const chunks = new ChunkManager(loader);
 scene.add(chunks.group);
+// PBR-Modelle (v1.7.0, CC0 glTF): lazy nach Welt-Load, nur Oberwelt.
+const pbrModelle = new PbrModelle((x, z) => terrain?.heightAt(x, z) ?? 0);
+scene.add(pbrModelle.gruppe);
+let pbrGestartet = false;
+let pbrWartenSeit = 0;
 // Leben x4 (v0.9.1): Herden/Vögel/Fische/Falter/Wimpel/Meer/Boote als
 // InstancedMesh-Pools (engine/leben.ts), ersetzt die alte Einzel-Fauna.
 const leben = new LebenSystem(scene, (key) => loader.material(key));
@@ -623,6 +629,9 @@ let kapitelGesehen = new Set<number>();
 const weltEreignisse = new WeltEreignisse();
 let ereignisNachtBoost = 0;
 let kameraVorSpieler = false;
+/** v1.7.0 Charakter-Bühne: Rückkehr-Ort, solange auf freier Fläche. */
+let buehneRueckkehr: { x: number; y: number; z: number; yaw: number } | null = null;
+const BUEHNE_X = 100, BUEHNE_Z = 90; // freie Wiese östlich Grauwacht
 let eigenesPanelOffen = false;
 let cutsceneEntscheidungCb: ((optionId: string) => void) | null = null;
 
@@ -676,15 +685,18 @@ function berufXpGeben(id: BerufId, xp: number): void {
   standV160Speichern();
 }
 
-// Stimmen (Strand C): jede Figur eigene TTS-Stimme, F3 schaltet um.
+// Stimmen: eigene TTS-Stimme je Figur, F3 schaltet um. v1.7.0
+// (Ronny): Nur Questgeber + Hauptstory sprechen, Rest schweigt.
 const stimmen = new StimmenSystem();
+const QUESTGEBER = new Set(ALLE_QUESTS.map((q) => q.geber));
 function stimmeSprechen(name: string, text: string, distanz?: number, sofort = false): number {
+  if (!darfSprechen(name, QUESTGEBER)) return sprechDauerMs(text);
   return stimmen.sprechen(name, text, { distanz, sofort, prioritaet: sofort ? 5 : 2 });
 }
 function stimmenToggle(): void {
   stimmen.setAktiv(!stimmen.aktiv);
   hud.toast(stimmen.aktiv
-    ? '🔊 Stimmen AN – NPCs sprechen jetzt (F3 = aus)'
+    ? '🔊 Stimmen AN – Questgeber & Hauptstory sprechen (F3 = aus)'
     : '🔇 Stimmen AUS (F3 = wieder an)');
   log.info(`Stimmen ${stimmen.aktiv ? 'an' : 'aus'} (F3)`);
 }
@@ -905,7 +917,21 @@ function erstellungOeffnen(): void {
   log.info('Charakter-Erstellung geöffnet (neuer Spielstart)');
 }
 charakterPanel.setHooks({
-  onKamera: (stellung) => { kameraVorSpieler = stellung === 'vorne'; },
+  onKamera: (stellung) => {
+    kameraVorSpieler = stellung === 'vorne';
+    // Bühne: Charakter auf freie Fläche spawnen, danach exakt zurück.
+    if (stellung === 'vorne' && !buehneRueckkehr && map?.id === WELT_ID && terrain) {
+      buehneRueckkehr = { x: player.pos.x, y: player.pos.y, z: player.pos.z, yaw: player.yaw };
+      player.pos.set(BUEHNE_X, terrain.heightAt(BUEHNE_X, BUEHNE_Z), BUEHNE_Z);
+      player.yaw = Math.PI * 0.85; player.vy = 0; player.speedNow = 0;
+      log.info('Charakter-Bühne: freie Fläche, Menü rechts, Charakter links');
+    } else if (stellung === 'normal' && buehneRueckkehr) {
+      player.pos.set(buehneRueckkehr.x, buehneRueckkehr.y, buehneRueckkehr.z);
+      player.yaw = buehneRueckkehr.yaw; player.vy = 0; player.speedNow = 0;
+      buehneRueckkehr = null;
+      log.info('Charakter-Bühne verlassen: zurück am alten Ort');
+    }
+  },
   onFertig: (a, name) => {
     anpassung = a;
     if (name.trim()) spielerName = name.trim().slice(0, 24);
@@ -1466,10 +1492,9 @@ function kiSchritt(dt: number): void {
         n.pos.copy(n.home); n.target.copy(n.home);
         log.warn(`KI: ${ev.text}`);
       } else if (ev.art === 'gruss' && started) {
-        n.sprechenT = 2;
-        hud.toast(`👋 ${ev.text}`);
-        stimmeSprechen(n.def.name, 'Guten Tag! Schönes Wetter heute, nicht wahr?',
-          n.pos.distanceTo(player.pos));
+        // v1.7.0: Kein Gruß-Geplapper mehr (weder Stimme noch Toast) –
+        // NPC nickt nur kurz. Sprechen nur Questgeber/Hauptstory.
+        n.sprechenT = 1.2;
       } else if (ev.art === 'rudel-ruf' || ev.art === 'alarm') {
         log.info(`KI: ${ev.text}`);
       }
@@ -1925,6 +1950,10 @@ async function loadMap(id: string, arrivalPortalId?: string): Promise<void> {
   if (map.id === WELT_ID) {
     for (const e of weltEreignisse.sichtbare()) ereignisSpawnen(e.def, e.startTag);
   }
+  // PBR-Modelle: nur Oberwelt. Laden startet erst, wenn das
+  // Chunk-Streaming durch ist (visTimer unten) – sonst hungert das
+  // glTF-Parsen hinter den Merge-Zeitscheiben (VM-Befund v1.7.0).
+  pbrModelle.gruppe.visible = map.id === WELT_ID;
 
   // Umgebung je Map: Keller = dunkel mit Laternenlicht, Wetter aus.
   // Draußen steuert das WetterSystem Sonne/Himmel/Nebel (Tag/Nacht).
@@ -2779,6 +2808,7 @@ window.addEventListener('keydown', (ev) => {
     }
     return;
   }
+  if (ev.code === 'Escape' && hud.changelogOpen) { hud.hideChangelog(); return; }
   if (!started) return;
   if (ev.code === 'Escape') {
     if (eigenesPanelOffen) { wahlPanelSchliessen(); mausFangen(); }
@@ -3335,10 +3365,15 @@ function updateCamera(dt: number): void {
     return;
   }
   if (kameraVorSpieler) {
-    // Spiegeltisch/Erstellung: Kamera VOR dem Spieler, Blick ins Gesicht.
+    // Bühne (v1.7.0): Kamera VOR dem Spieler, Charakter LINKS groß
+    // im Bild (Blickpunkt nach rechts versetzt, Menü ist rechts).
     const fx = Math.sin(player.yaw), fz = Math.cos(player.yaw);
-    camera.position.set(player.pos.x + fx * 3.1, player.pos.y + 1.65, player.pos.z + fz * 3.1);
-    camera.lookAt(player.pos.x, player.pos.y + 1.3, player.pos.z);
+    const rx = fz, rz = -fx; // rechts aus Kamerasicht
+    camera.position.set(
+      player.pos.x + fx * 3.6 + rx * 1.15,
+      player.pos.y + 1.55,
+      player.pos.z + fz * 3.6 + rz * 1.15);
+    camera.lookAt(player.pos.x + rx * 1.15, player.pos.y + 1.05, player.pos.z + rz * 1.15);
     playerFig.group.visible = true;
     if (viewWeapon) viewWeapon.visible = false;
     return;
@@ -3431,6 +3466,19 @@ function frame(now: number): void {
   if (visTimer <= 0) {
     visTimer = 0.3;
     chunks.updateVisibility(player.pos);
+    if (pbrModelle.gruppe.visible) {
+      pbrModelle.update(player.pos);
+      if (!pbrWartenSeit) pbrWartenSeit = performance.now();
+      if (!pbrGestartet && (chunks.ausstehend === 0
+        || performance.now() - pbrWartenSeit > 20000)) {
+        pbrGestartet = true;
+        void pbrModelle.laden(import.meta.env.BASE_URL || './').then(() => {
+          log.info(`PBR-Modelle geladen: ${pbrModelle.geladen}/4 (CC0 glTF, instanziert)` +
+            (pbrModelle.fehler.length ? ` · Fehler: ${pbrModelle.fehler.join('; ')}` : ''));
+          pbrModelle.update(player.pos);
+        });
+      }
+    }
     // NPCs/Portale nur in der Nähe rendern (Draw Calls!). Basis 42 m
     // (v0.9.1), skaliert mit der Sichtweite-Einstellung (205 m = 1×).
     const sichtFaktor = sichtweite / 285;
@@ -4065,6 +4113,8 @@ const hooks: AuralisHooks = {
     ereignisse: weltEreignisse.sichtbare().map((e) => e.def.id),
     stimmenAn: stimmen.aktiv, cutscene: cutsceneSpieler.laeuft(),
     kiRegistriert: kiRegistriert.size, kameraVorSpieler,
+    pbrGeladen: pbrModelle.geladen, pbrDrawCalls: pbrModelle.drawCalls(),
+    pbrFehler: pbrModelle.fehler, buehne: buehneRueckkehr !== null,
   }),
 };
 (window as unknown as { __auralis: AuralisHooks }).__auralis = hooks;

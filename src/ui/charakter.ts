@@ -111,9 +111,13 @@ export class CharakterPanel {
     this.modus = info.modus ?? 'charakter';
     this.nameWert = info.name ?? this.nameWert;
     this.element.classList.remove('hidden');
+    // v1.7.0 (Ronny): Erstellung/Spiegel = Bühne. Alles andere
+    // ausblenden, nur Charaktermenü rechts, Charakter links groß.
+    const buehne = this.modus !== 'charakter';
+    this.element.classList.toggle('charakter-buehne-panel', buehne);
+    document.body.classList.toggle('charakter-buehne-aktiv', buehne);
     this.render(a, info);
-    // Erstellung + Spiegeltisch: Kamera von vorne, damit man sich sieht.
-    if (this.modus !== 'charakter') this.hooks.onKamera?.('vorne', this.modus);
+    if (buehne) this.hooks.onKamera?.('vorne', this.modus);
   }
 
   /** Bequem-Hooks für main: Erstellung beim Spielstart / Spiegeltisch. */
@@ -129,6 +133,8 @@ export class CharakterPanel {
     if (!this.open) return;
     this.open = false;
     this.element.classList.add('hidden');
+    this.element.classList.remove('charakter-buehne-panel');
+    document.body.classList.remove('charakter-buehne-aktiv');
     if (this.modus !== 'charakter') this.hooks.onKamera?.('normal', this.modus);
     this.hooks.onSchliessen?.(this.modus);
   }
@@ -343,7 +349,8 @@ export class CharakterPanel {
     rangeZeile.appendChild(r);
     left.appendChild(rangeZeile);
 
-    // ---- Rechts: Waffe (nur Schmiede) ----
+    // ---- Rechts: Waffe (nur Schmiede; auf der Bühne ausgeblendet) ----
+    if (modus === 'charakter') {
     abschnitt(right, `${info.waffeName} +${a.waffe.stufe}${waffeOffen ? '' : ' 🔒'}`);
     if (!waffeOffen) {
       const sperre = document.createElement('div');
@@ -390,6 +397,7 @@ export class CharakterPanel {
       right.appendChild(b);
     }
 
+    }
     // ---- Fußzeile je Modus ----
     const fuss = document.createElement('div');
     fuss.className = 'charakter-fuss';

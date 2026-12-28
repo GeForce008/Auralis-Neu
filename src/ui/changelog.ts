@@ -1,0 +1,75 @@
+// Auralis Neu – Changelog im Hauptmenü (v1.7.0, Ronnys Wunsch).
+// Kurzfassung für Spieler; ausführlich steht alles in CHANGELOG.md
+// im Repo. Bei jedem Release hier oben einen Eintrag ergänzen.
+
+export interface ChangelogEintrag {
+  version: string;
+  datum: string;
+  titel: string;
+  punkte: string[];
+}
+
+export const CHANGELOG: ChangelogEintrag[] = [
+  {
+    version: '1.7.0', datum: '28.12.2026',
+    titel: 'Ruhe in der Stadt, Charakter-Bühne, PBR-Modelle',
+    punkte: [
+      '🔇 Nur noch Questgeber und die Hauptstory sprechen – alle anderen NPCs schweigen (Dialoge bleiben lesbar). Kein Gruß-Geplapper mehr.',
+      '🧍 Charakter bearbeiten neu: freie Fläche, alles ausgeblendet, Charakter links groß, Menü rechts. Danach geht es exakt an den alten Ort zurück.',
+      '📜 Dieser Changelog im Hauptmenü.',
+      '🛢 Echte PBR-Modelle (CC0, Poly Haven): Fass, Holzkiste, Tisch und Felsen mit Foto-Texturen (Farbe, Normalen, Rauheit) an Markt, Hafen, Taverne und im Wald.',
+    ],
+  },
+  {
+    version: '1.6.1', datum: '28.12.2026',
+    titel: '5 Charakter-Slots, Hofhund, Wasser, Sonne',
+    punkte: [
+      '👥 5 Charakter-Slots pro Konto im Hauptmenü: wählen, neu erstellen, löschen.',
+      '🐶 Hofhund ist jetzt ein Hund, Tiere halten Abstand.',
+      '🏊 Wasser-Sprung-Bug weg, Sonne glitcht nicht mehr durch Wände.',
+    ],
+  },
+  {
+    version: '1.6.0', datum: '28.12.2026',
+    titel: 'Großes Paket: Welt lebt',
+    punkte: [
+      '🎪 8 dynamische Welt-Ereignisse, Gasthaus + Gildenhaus mit Buffs und Beispielgilden.',
+      '🗡 Speer und Armbrust, Häuservielfalt, Nacht-Licht ohne Aufploppen.',
+      '🧭 Modernes HUD, Hilfe mit F2, Berufe, kein Ladescreen – die Welt baut sich sichtbar auf.',
+      '🎙 Sprachausgabe mit eigener Stimme je Charakter (F3), Story-Cutscenes mit Kamera.',
+    ],
+  },
+  {
+    version: '1.5.0', datum: '28.12.2026',
+    titel: 'Story-Tiefe',
+    punkte: [
+      '📖 Hauptstory „Die Aschekrone“ mit Cutscene-Dialogen, 7 Entscheidungen mit Folgen und Lore-Codex (J).',
+      '💬 NPCs erinnern sich an deine Entscheidungen, 36 Quests insgesamt.',
+    ],
+  },
+  {
+    version: '1.4.0', datum: '28.12.2026',
+    titel: 'Fadenkreuz, Ego-Ansicht, Animationen',
+    punkte: [
+      '🏹 Richtiges Fadenkreuz, Bogen spannen mit Rechtsklick, echter Pfeil mit Schwerkraft.',
+      '👁 Ego-Ansicht mit Taste V, Waffe in der Hand.',
+      '🏊 Schwimmen, Teleport-, Kampf- und Loot-Animationen überall.',
+    ],
+  },
+  {
+    version: '1.3.0', datum: '28.12.2026',
+    titel: 'Figuren, Anpassen, Motivation',
+    punkte: [
+      '🧍 Figuren besser modelliert, Charakter anpassen mit C, Waffe beim Schmied verbessern und verzaubern.',
+      '🎁 Mehr und besserer Loot mit Lichtstrahl und Pity-Garantie.',
+    ],
+  },
+  {
+    version: '1.2.0', datum: '28.12.2026',
+    titel: 'Grafik-Überarbeitung',
+    punkte: [
+      '🎨 Weg vom Kindergame-Look: erdige Farben, dunklere Nacht, tiefes Wasser, Anthrazit-Messing-UI.',
+      '🌉 Brücke komplett neu und begehbar, zusätzliche Werkzeugleiste im Editor.',
+    ],
+  },
+];
