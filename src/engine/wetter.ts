@@ -1,4 +1,10 @@
 // Auralis Neu – Tag/Nacht + Wetter (nur Darstellung, nur Spiel).
+// v1.2.0 Grafik-Überarbeitung: entsättigte, erdige Palette statt
+// Bonbon-Himmel – stahlblau-grauer Tag, warmes aber gedämpftes
+// Dämmerungslicht, dunklere Nacht. Mehr Richtungslicht, weniger
+// Hemisphären-Fülllicht = echte Schatten/Kontrast statt Flachlicht.
+// Nebel beginnt früher (Atmosphäre, kaschiert Chunk-Pop-in), endet
+// aber weiter als die Sichtweite – kein Sichtweiten-Klau.
 // v1.1.0: Regen deutlich dichter/breiter (2200 Tropfen à Doppelstrich,
 // 1 Draw Call), Wolken mehr/dichter (85 Instanzen, 1 Draw Call),
 // Wetter-Stimmung stärker (mehr Grau, Sonne stärker gedämpft, Nebel-
@@ -48,16 +54,16 @@ interface TagesPhase {
 
 // Stützstellen des Tageslaufs; dazwischen wird weich interpoliert.
 const PHASEN: TagesPhase[] = [
-  { stunde: 0,    himmel: 0x0b1226, nebel: 0x101a30, sonne: 0x9db8e8, sonnenStaerke: 0.95, hemiStaerke: 0.9, hemiHimmel: 0x5a74a8, hemiBoden: 0x36422e },
-  { stunde: 5,    himmel: 0x101a33, nebel: 0x16223c, sonne: 0x9db8e8, sonnenStaerke: 0.9, hemiStaerke: 0.88, hemiHimmel: 0x6078ac, hemiBoden: 0x38442f },
-  { stunde: 6.5,  himmel: 0xe8a06a, nebel: 0xd9a37e, sonne: 0xffb066, sonnenStaerke: 1.15, hemiStaerke: 0.62, hemiHimmel: 0xf2c49b, hemiBoden: 0x4a4232 },
-  { stunde: 8,    himmel: 0x8fc0e4, nebel: 0xa9c8de, sonne: 0xffe3b8, sonnenStaerke: 2.15, hemiStaerke: 0.9,  hemiHimmel: 0xcfe6ff, hemiBoden: 0x5c6b4a },
-  { stunde: 12.5, himmel: 0x87b5d9, nebel: 0x9dbfd9, sonne: 0xfff1d6, sonnenStaerke: 2.4,  hemiStaerke: 0.95, hemiHimmel: 0xcfe6ff, hemiBoden: 0x5c6b4a },
-  { stunde: 16.5, himmel: 0x84aed4, nebel: 0x9db4cc, sonne: 0xffedb8, sonnenStaerke: 2.25, hemiStaerke: 0.92, hemiHimmel: 0xc8dcf2, hemiBoden: 0x586644 },
-  { stunde: 18.7, himmel: 0xe08a52, nebel: 0xc98d66, sonne: 0xff9a4d, sonnenStaerke: 1.25, hemiStaerke: 0.66, hemiHimmel: 0xefb98a, hemiBoden: 0x4c3e2e },
-  { stunde: 19.8, himmel: 0x3d3a63, nebel: 0x44406b, sonne: 0xb08fd0, sonnenStaerke: 0.5,  hemiStaerke: 0.46, hemiHimmel: 0x5a5a8e, hemiBoden: 0x2c2c26 },
-  { stunde: 21,   himmel: 0x0d1529, nebel: 0x121e36, sonne: 0x9db8e8, sonnenStaerke: 0.95, hemiStaerke: 0.9, hemiHimmel: 0x5c76aa, hemiBoden: 0x36422e },
-  { stunde: 24,   himmel: 0x0b1226, nebel: 0x101a30, sonne: 0x9db8e8, sonnenStaerke: 0.95, hemiStaerke: 0.9, hemiHimmel: 0x5a74a8, hemiBoden: 0x36422e },
+  { stunde: 0,    himmel: 0x090f1e, nebel: 0x0e1626, sonne: 0x8fa8cc, sonnenStaerke: 0.68, hemiStaerke: 0.55,  hemiHimmel: 0x46587a, hemiBoden: 0x272e22 },
+  { stunde: 5,    himmel: 0x0d1526, nebel: 0x121c2e, sonne: 0x8fa8cc, sonnenStaerke: 0.64, hemiStaerke: 0.55,  hemiHimmel: 0x4a5c7e, hemiBoden: 0x293026 },
+  { stunde: 6.5,  himmel: 0xc98a5e, nebel: 0xbfa088, sonne: 0xf2a05e, sonnenStaerke: 1.35, hemiStaerke: 0.55, hemiHimmel: 0xd9b48e, hemiBoden: 0x3e382c },
+  { stunde: 8,    himmel: 0x82a4c0, nebel: 0xa9b8bc, sonne: 0xffe0b0, sonnenStaerke: 2.45, hemiStaerke: 0.82, hemiHimmel: 0xb9c9d4, hemiBoden: 0x4a5238 },
+  { stunde: 12.5, himmel: 0x7d9cb8, nebel: 0xa8b6ba, sonne: 0xfff0d2, sonnenStaerke: 2.6,  hemiStaerke: 0.85, hemiHimmel: 0xb9c9d4, hemiBoden: 0x4a5238 },
+  { stunde: 16.5, himmel: 0x7c99b4, nebel: 0xa4b2b4, sonne: 0xffe6b4, sonnenStaerke: 2.45, hemiStaerke: 0.82, hemiHimmel: 0xb2c2ce, hemiBoden: 0x485036 },
+  { stunde: 18.7, himmel: 0xc47c4e, nebel: 0xb08a6a, sonne: 0xf28c46, sonnenStaerke: 1.45, hemiStaerke: 0.58, hemiHimmel: 0xd9a87e, hemiBoden: 0x40342a },
+  { stunde: 19.8, himmel: 0x33304e, nebel: 0x3a3752, sonne: 0x9c82b8, sonnenStaerke: 0.42, hemiStaerke: 0.42, hemiHimmel: 0x4a4a72, hemiBoden: 0x22221e },
+  { stunde: 21,   himmel: 0x0a1120, nebel: 0x0f1828, sonne: 0x8fa8cc, sonnenStaerke: 0.68, hemiStaerke: 0.55,  hemiHimmel: 0x485a7c, hemiBoden: 0x272e22 },
+  { stunde: 24,   himmel: 0x090f1e, nebel: 0x0e1626, sonne: 0x8fa8cc, sonnenStaerke: 0.68, hemiStaerke: 0.55,  hemiHimmel: 0x46587a, hemiBoden: 0x272e22 },
 ];
 
 const REGEN_TROPFEN = 2200; // je Tropfen 2 parallele Striche (breiter)
@@ -190,9 +196,9 @@ export class WetterSystem {
 
   private cA = new THREE.Color();
   private cB = new THREE.Color();
-  private cGrau = new THREE.Color(0x8a949e);
+  private cGrau = new THREE.Color(0x7e888e);
   private cTmp = new THREE.Color();
-  private cTiefblau = new THREE.Color(0x2a5a9e);
+  private cTiefblau = new THREE.Color(0x33506e);
   private cNachtblau = new THREE.Color(0x050a1c);
   private cWolkenNacht = new THREE.Color(0x1c2742);
   private vSonnenDir = new THREE.Vector3();
@@ -214,10 +220,10 @@ export class WetterSystem {
     // Horizontfarbe ist exakt die Nebelfarbe -> kein sichtbarer Übergang
     // zwischen Weltende und Himmel.
     this.kuppelUniforms = {
-      oben: { value: new THREE.Color(0x3d74b8) },
-      mitte: { value: new THREE.Color(0x87b5d9) },
-      horizont: { value: new THREE.Color(0x9dbfd9) },
-      boden: { value: new THREE.Color(0x6d7f8c) },
+      oben: { value: new THREE.Color(0x3d5a76) },
+      mitte: { value: new THREE.Color(0x7d9cb8) },
+      horizont: { value: new THREE.Color(0xa8b6ba) },
+      boden: { value: new THREE.Color(0x5c6a66) },
       sonnenRichtung: { value: new THREE.Vector3(0, 1, 0) },
       sonnenFarbe: { value: new THREE.Color(0xffedb8) },
       sonnenGlow: { value: 0.5 },
@@ -251,11 +257,11 @@ export class WetterSystem {
           // Dunstband am Horizont: leicht aufgehellte Schicht über dem
           // Nebel, damit Fernes weich in den Himmel übergeht.
           float dunst = exp(-abs(h - 0.012) * 20.0);
-          farbe += horizont * dunst * 0.22;
+          farbe += horizont * dunst * 0.13;
           // Vorwärts-Streuung: Glut um die Sonne, am stärksten am Horizont.
           float zurSonne = max(dot(dir, sonnenRichtung), 0.0);
-          float glut = pow(zurSonne, 6.0) * 0.18 + pow(zurSonne, 10.0) * 0.34
-                     + pow(zurSonne, 90.0) * 0.55;
+          float glut = pow(zurSonne, 6.0) * 0.12 + pow(zurSonne, 10.0) * 0.24
+                     + pow(zurSonne, 90.0) * 0.42;
           farbe += sonnenFarbe * glut * sonnenGlow;
           // Dithering gegen Farb-Banding im Verlauf (1/255-Rauschen).
           float rauschen = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453);
@@ -280,7 +286,7 @@ export class WetterSystem {
     scene.add(this.sonnenScheibe);
 
     this.sonnenGlowMat = new THREE.SpriteMaterial({
-      map: glowTextur(), color: 0xffe9bb, transparent: true, opacity: 0.9,
+      map: glowTextur(), color: 0xf2ddae, transparent: true, opacity: 0.8,
       fog: false, depthWrite: false, blending: THREE.AdditiveBlending,
     });
     this.sonnenGlow = new THREE.Sprite(this.sonnenGlowMat);
@@ -303,7 +309,7 @@ export class WetterSystem {
       });
     }
     this.wolkenMat = new THREE.MeshBasicMaterial({
-      map: wolkenTextur(), transparent: true, opacity: 0.6,
+      map: wolkenTextur(), transparent: true, opacity: 0.5,
       depthWrite: false, fog: false, // FrontSide: DoubleSide kostet 2 Draw Calls
     });
     this.wolkenMesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), this.wolkenMat, WOLKEN);
@@ -530,19 +536,19 @@ export class WetterSystem {
     const clamp = THREE.MathUtils.clamp;
 
     // Wetter-Einfluss: Grauanteil, Sonnen-Dämpfung, Nebelweite.
-    let grau = 0, sonnenFaktor = 1, nebelNah = 215, nebelFern = 625;
-    if (this.wetter === 'bewoelkt') { grau = 0.6; sonnenFaktor = 0.4; nebelNah = 165; nebelFern = 475; }
-    else if (this.wetter === 'regen') { grau = 0.72; sonnenFaktor = 0.26; nebelNah = 105; nebelFern = 400; }
+    let grau = 0, sonnenFaktor = 1, nebelNah = 150, nebelFern = 520;
+    if (this.wetter === 'bewoelkt') { grau = 0.62; sonnenFaktor = 0.38; nebelNah = 120; nebelFern = 420; }
+    else if (this.wetter === 'regen') { grau = 0.74; sonnenFaktor = 0.24; nebelNah = 85; nebelFern = 340; }
     else if (this.wetter === 'nebel') { grau = 0.55; sonnenFaktor = 0.3; nebelNah = 14; nebelFern = 92; }
 
     // Himmel + Nebel (vorhandene Objekte mutieren, nichts neu anlegen)
     if (!(this.scene.background instanceof THREE.Color)) {
-      this.scene.background = new THREE.Color(0x87b5d9);
+      this.scene.background = new THREE.Color(0x7d9cb8);
     }
     const himmel = this.scene.background as THREE.Color;
     this.misch(a.himmel, b.himmel, t, himmel).lerp(this.cGrau, grau * (this.tag ? 1 : 0.35));
     if (!(this.scene.fog instanceof THREE.Fog)) {
-      this.scene.fog = new THREE.Fog(0x9dbfd9, nebelNah, nebelFern);
+      this.scene.fog = new THREE.Fog(0xa8b6ba, nebelNah, nebelFern);
     }
     const fog = this.scene.fog as THREE.Fog;
     this.misch(a.nebel, b.nebel, t, fog.color).lerp(this.cGrau, grau * (this.tag ? 1 : 0.35));
@@ -604,13 +610,13 @@ export class WetterSystem {
       // Tiefe Sonne = größerer, weicherer Hof.
       const hof = lerp(470, 330, clamp(hoehe, 0, 1));
       this.sonnenGlow.scale.set(hof, hof, 1);
-      this.sonnenGlowMat.opacity = sonnenAlpha * lerp(0.95, 0.62, clamp(hoehe, 0, 1));
+      this.sonnenGlowMat.opacity = sonnenAlpha * lerp(0.82, 0.5, clamp(hoehe, 0, 1));
     }
 
     // --- Wolken (1 Draw Call): driften, färben sich mit Tageszeit ---
     this.wolkenZeit += dt;
     const wolkenAnzahl = this.wetter === 'klar' ? 48 : this.wetter === 'nebel' ? 30 : WOLKEN;
-    const wolkenAlphaBasis = this.wetter === 'klar' ? 0.62 : this.wetter === 'bewoelkt' ? 0.92
+    const wolkenAlphaBasis = this.wetter === 'klar' ? 0.5 : this.wetter === 'bewoelkt' ? 0.88
       : this.wetter === 'regen' ? 0.96 : 0.38;
     // Nachts fast aus (dunkle Silhouetten), Sterne bleiben sichtbar.
     const wolkenAlpha = wolkenAlphaBasis * (1 - nacht * 0.82);
@@ -619,8 +625,8 @@ export class WetterSystem {
       this.wolkenMesh.count = wolkenAnzahl;
       // Farbe: tags weiß, Dämmerung warm (Sonnenfarbe), Regen grau,
       // Nacht dunkles Blaugrau.
-      this.cTmp.setHex(0xffffff)
-        .lerp(this.sun.color, clamp(1 - Math.abs(hoehe) * 1.6, 0, 1) * 0.7)
+      this.cTmp.setHex(0xe8ecec)
+        .lerp(this.sun.color, clamp(1 - Math.abs(hoehe) * 1.6, 0, 1) * 0.55)
         .lerp(this.cGrau, grau * 0.9)
         .multiplyScalar(1 - grau * 0.55)
         .lerp(this.cWolkenNacht, nacht * 0.92);

@@ -2,6 +2,49 @@
 
 Alle nennenswerten Änderungen, neueste zuerst. Format: Version – Datum – Stufe. Jeder Eintrag sagt ehrlich, was drin ist und was noch offen ist. Einzelne Bugfixes stehen zusätzlich in [HOTFIXES.md](HOTFIXES.md).
 
+## v1.2.0 – Grafik-Überarbeitung: erwachsen statt Kindergame (2026-12-28)
+- **Neue Farbpalette (entsättigt/erdig):** Knallgrün/Bonbon ist raus.
+  Alle 11 eigenen 1024-Texturen neu eingefärbt (Gras Oliv, Putz Greige,
+  Stroh grau-braun, Sand gedämpft, Ziegel/Dach verwittert) und als
+  Diff-KTX2 neu kodiert; Normal-/Roughness-Maps unverändert (Höhen
+  gleich). Dazu gedeckte Farb-Tints im Katalog: Dächer Ton/Schiefer/
+  Stroh, Holz dunkler, Laub tiefes Oliv/Tannengrün, Blumen Wiesenfarben,
+  Marktstände verwittertes Leinen statt Zirkus-Streifen, Portal
+  gedecktes Violett statt Neon.
+- **Shader-Farbgrading** (`src/engine/grading.ts`): Alle Standard-
+  Materialien (Spiel, Figuren, Editor) werden im Shader entsättigt,
+  Grün Richtung Olive gezogen, mit S-Kurve (Kontrast) und Split-Tone
+  (kühle Schatten, warme Lichter). Kein Post-Processing, kein CSS-Filter
+  im Standard-Stil, keine Extra-Draw-Calls, keine Unschärfe, keine
+  Auto-Qualität – Schärfe bleibt voll. Laternen/Lava/Fenster (Emissive/
+  Glas) bleiben ungegraded und dürfen warm leuchten.
+- **Licht/Himmel/Nebel/Wasser:** Stahlblau-grauer Taghimmel statt
+  Bonbon-Blau, gedämpfte Dämmerung, dunklere Nacht mit warmen
+  Laternen-Pools, mehr Sonne + weniger Fülllicht (echte Schattenseiten),
+  Nebel beginnt früher (Atmosphäre, kaschiert Chunk-Pop-in) und endet
+  weiter als die Sichtweite. Wasser tiefes Blaugrün statt Pool-Türkis,
+  Schaum/Kaustik ruhiger. Laternen glühen tagsüber kaum noch.
+- **Bäume/Flora:** Laub-Cluster jetzt weich schattiert (verschmolzene
+  Vertices, glatte Normalen) statt facettierter Low-Poly-Kugeln –
+  gleiche Dreieckszahl. Grasbüschel Oliv, Pilze/Beeren/Blumen gedeckt.
+- **Charaktere/NPCs erwachsener:** Kleinerer, länglicher Kopf mit Hals,
+  längere Beine/Arme, schmalerer Rumpf, längerer Umhang; Hüte/Haare/
+  Bart/Maske/Kapuze/Schürze/Kette/Rüstung an die neuen Proportionen
+  angepasst. Kleidung/Haut/Haar entsättigt (kein Bonbon-Violett/Rot mehr).
+- **UI dunkel-edel:** Anthrazit + gedecktes Messing statt Zitronengold,
+  Serif-Titel mit Metallverlauf, kleinere Radien, ruhigere HP/XP-Balken,
+  dezente Vignette auch im Standard-Stil. Editor zeigt denselben Look
+  (Licht/Himmel/Grading angeglichen), Werkzeugleiste unverändert.
+- **Unverändert:** Spielstand/Cloud, Welt-Daten, Kollision, Brücke und
+  Werkzeugleiste aus v1.1.6, Draw-Call-Architektur (keine neuen
+  Draw Calls), Texturauflösung 1024, keine Auto-Qualität.
+- **Ehrlich offen:** Echte FPS auf Ronnys RTX 3060 und sein Look-Urteil
+  stehen aus (hier nur SwiftShader-Screenshots Stadt/Wald/Hafen/Nacht/
+  Dämmerung, vorher v1.1.6 gegen nachher v1.2.0). Die Draw-Call-Zahl
+  schwankt je nach aktiven Zellen/NPCs (gemessen 74–228, vorher wie
+  nachher gleicher Bereich) – das <150-Ziel ist in der Stadt mit vielen
+  NPCs schon vor v1.2.0 nicht immer eingehalten gewesen.
+
 ## v1.1.6 – Brücke komplett neu + Werkzeugleiste (2026-12-28)
 - **Brücke komplett neu (Holz + Stein, Salzach + alle):** Durchgehendes
   Deck im flachen Bogen (Holz: Querbohlen mit Farbwechsel, Längsträger,

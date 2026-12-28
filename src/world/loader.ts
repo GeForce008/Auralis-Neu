@@ -8,6 +8,7 @@
 import * as THREE from 'three';
 import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 import { computeSplat, patchGroundMaterial, patchPathMaterial, type SplatMaps } from './ground';
+import { GRADING_GLSL } from '../engine/grading';
 import type { GameMap } from './mapformat';
 import type { Terrain } from './terrain';
 
@@ -266,6 +267,11 @@ export class ResourceLoader {
     }
     const detailAn = this.texturPaket === 'realismus' && mat.map !== null;
     if (detailAn) this.detailTexturErzeugen();
+    // v1.2.0: Farbgrading (entsättigt/erdig/Kontrast) läuft auf jedem
+    // Standard-Material mit – auch plain/flora ohne Textur. Emissive
+    // und Glas kommen gar nicht erst hierher (Laternen/Lava/Fenster
+    // dürfen warm leuchten). Kein Extra-Draw-Call, keine Unschärfe.
+    const gradingAn = key !== 'emissive' && key !== 'glas';
     // Bestehende Patches (Flora-Wind, Terrain-Splat, Weg-Rand) bleiben:
     // Original einmal merken und immer zuerst ausführen.
     if (!this.basisShader.has(mat)) {
@@ -277,8 +283,8 @@ export class ResourceLoader {
     const vorher = mat.customProgramCacheKey();
     mat.onBeforeCompile = (shader, renderer) => {
       basis(shader, renderer);
-      if (!detailAn) return;
-      shader.uniforms.uDetailMap = this.detailUniform;
+      if (!detailAn && !gradingAn) return;
+      if (detailAn) shader.uniforms.uDetailMap = this.detailUniform;
       // Anker color_fragment statt map_fragment (v1.1.0): Der
       // Terrain-Splat-Patch (ground.ts) ersetzt map_fragment
       // komplett, dort griff das Detail vorher ins Leere und der
@@ -286,21 +292,28 @@ export class ResourceLoader {
       // Standard-Material nach der Farb-Textur, vMapUv ist da.
       // Zwei Skalen (grob 7×, fein 29× versetzt) brechen das
       // Kachelmuster; B-Kanal variiert zusätzlich die Rauheit.
-      shader.fragmentShader = 'uniform sampler2D uDetailMap;\n' + shader.fragmentShader
-        .replace(
-          '#include <color_fragment>',
-          `#include <color_fragment>
+      // Detail-Block nur mit Textur (vMapUv gibt es sonst nicht),
+      // Grading immer. Reihenfolge: Detail/AO zuerst, dann Grading.
+      const detailBlock = detailAn ? `
            vec4 detailTex = texture2D(uDetailMap, vMapUv * 7.0);
            vec4 detailFein = texture2D(uDetailMap, vMapUv * 29.0 + vec2(0.37, 0.71));
-           float detailKorn = 0.74 + detailTex.r * 0.34 + detailFein.r * 0.24;
-           float detailAo = 0.66 + detailTex.g * 0.34;
-           diffuseColor.rgb *= detailKorn * detailAo;`)
+           float detailKorn = 0.76 + detailTex.r * 0.34 + detailFein.r * 0.22;
+           float detailAo = 0.68 + detailTex.g * 0.32;
+           diffuseColor.rgb *= detailKorn * detailAo;` : '';
+      const roughBlock = detailAn ? `
+           roughnessFactor = clamp(roughnessFactor * (0.82 + detailTex.b * 0.36), 0.05, 1.0);` : '';
+      shader.fragmentShader = (detailAn ? 'uniform sampler2D uDetailMap;\n' : '')
+        + shader.fragmentShader
+        .replace(
+          '#include <color_fragment>',
+          `#include <color_fragment>${detailBlock}${gradingAn ? GRADING_GLSL : ''}`)
         .replace(
           '#include <roughnessmap_fragment>',
-          `#include <roughnessmap_fragment>
-           roughnessFactor = clamp(roughnessFactor * (0.82 + detailTex.b * 0.36), 0.05, 1.0);`);
+          `#include <roughnessmap_fragment>${roughBlock}`);
     };
-    mat.customProgramCacheKey = () => basisKey + (detailAn ? '+realismus-detail-v2' : '');
+    mat.customProgramCacheKey = () => basisKey
+      + (detailAn ? '+realismus-detail-v3' : '')
+      + (gradingAn ? '+grading-v120' : '');
     if (mat.customProgramCacheKey() !== vorher) mat.needsUpdate = true;
   }
 
@@ -330,8 +343,8 @@ export class ResourceLoader {
       const mat = new THREE.MeshStandardMaterial({
         map: diff, normalMap: nor, roughnessMap: rough,
         normalScale: new THREE.Vector2(this.normalSkala(1.3), this.normalSkala(1.3)),
-        roughness: 1, metalness: 0.02, vertexColors: true,
-        envMapIntensity: 0.7,
+        roughness: 1, metalness: 0, vertexColors: true,
+        envMapIntensity: 0.42,
       });
       this.materialVeredeln(set, mat);
       this.materials.set(set, mat);
@@ -344,7 +357,8 @@ export class ResourceLoader {
     // Spezial-Materialien (ohne Textur, Vertex-Farben)
     if (!this.materials.has('plain')) {
       const plain = new THREE.MeshStandardMaterial({
-        roughness: 0.92, metalness: 0, vertexColors: true,
+        roughness: 0.96, metalness: 0, vertexColors: true,
+        envMapIntensity: 0.35,
       });
       this.materialVeredeln('plain', plain);
       this.materials.set('plain', plain);
@@ -353,8 +367,8 @@ export class ResourceLoader {
       // Gras/Schilf/Farn: wie plain, aber Wind-Biegung im Vertex-Shader.
       // Stärke über UV.y (Halmbasis 0, Spitze 1), Phase über Weltposition.
       const flora = new THREE.MeshStandardMaterial({
-        roughness: 0.9, metalness: 0, vertexColors: true, side: THREE.DoubleSide,
-        envMapIntensity: 0.3,
+        roughness: 0.96, metalness: 0, vertexColors: true, side: THREE.DoubleSide,
+        envMapIntensity: 0.22,
       });
       const time = this.timeUniform;
       flora.onBeforeCompile = (shader) => {
@@ -395,11 +409,11 @@ export class ResourceLoader {
       // tönten einzelne Scheiben (Buntglas Kapelle). Kein Schattenwurf
       // (chunks.ts), depthWrite aus gegen Sortier-Artefakte.
       const glas = new THREE.MeshStandardMaterial({
-        color: 0xffffff, transparent: true, opacity: 0.24,
-        roughness: 0.08, metalness: 0.15, vertexColors: true,
+        color: 0xdfe8ea, transparent: true, opacity: 0.3,
+        roughness: 0.14, metalness: 0.05, vertexColors: true,
         emissive: 0xffb84d, emissiveIntensity: 0,
         side: THREE.DoubleSide, depthWrite: false,
-        envMapIntensity: 0.9,
+        envMapIntensity: 0.7,
       });
       this.netzShaderPatch(glas);       // v1.1.1: Netzfäden ≠ Fensterglas
       this.materials.set('glas', glas);
@@ -626,9 +640,9 @@ export class ResourceLoader {
         THREE.UniformsLib.fog,
         {
           uTime: { value: 0 },
-          uDeep: { value: new THREE.Color(0x1d4e63) },
-          uShallow: { value: new THREE.Color(0x3d8aa8) },
-          uSky: { value: new THREE.Color(0xbfe0f2) },
+          uDeep: { value: new THREE.Color(0x163c4c) },
+          uShallow: { value: new THREE.Color(0x2e6a80) },
+          uSky: { value: new THREE.Color(0x9fb8c4) },
           uGlanz: { value: new THREE.Color(0xfff3d0) },
           // Wasser-Qualität: 0 = stehend, 1 = ruhige Wellen, 2 = voll
           uStufe: { value: this.wasserQualitaet === 'hoch' ? 2 : this.wasserQualitaet === 'niedrig' ? 1 : 0 },
@@ -692,11 +706,11 @@ export class ResourceLoader {
           vec3 viewDir = normalize(cameraPosition - vWorld);
           float fresnel = pow(1.0 - max(viewDir.y, 0.0), 2.4);
           vec3 col = mix(uDeep, uShallow, 0.42 + w * 0.38);
-          col = mix(col, uSky, fresnel * 0.52);
+          col = mix(col, uSky, fresnel * 0.44);
           // Sonnen-Glitzern: warm getönt, bei flachem Blickwinkel stärker.
           col += uGlanz * (sparkle * (0.14 + fresnel * 0.34)
                          + sparkleFein * (0.08 + fresnel * 0.2)) * uGlanzFaktor;
-          col += vec3(0.35, 0.5, 0.52) * kaustik * 0.16 * uGlanzFaktor;
+          col += vec3(0.28, 0.42, 0.44) * kaustik * 0.12 * uGlanzFaktor;
           float foam = smoothstep(0.84, 1.0, wave(flow * 11.0 + 9.1, zeit)) * voll;
           col += foam * 0.1;
           // Ufer (v0.6.0): aEdge -0.62..0.62 quer zum Fluss. Flachwasser
@@ -704,12 +718,12 @@ export class ResourceLoader {
           // keine harte Wasserlinie mehr.
           float ae = abs(vEdge);
           float shallow = smoothstep(0.18, 0.55, ae);
-          col = mix(col, vec3(0.45, 0.72, 0.72), shallow * 0.45);
+          col = mix(col, vec3(0.3, 0.48, 0.48), shallow * 0.42);
           float foamBand = smoothstep(0.34, 0.5, ae) * (1.0 - smoothstep(0.5, 0.62, ae));
           float foamPulse = 0.5 + 0.5 * sin(zeit * 1.9 + vUv.y * 22.0 + wave(flow * 6.0, zeit) * 3.0);
-          col = mix(col, vec3(0.96), foamBand * foamPulse * 0.65 * step(0.5, uStufe));
+          col = mix(col, vec3(0.8, 0.84, 0.82), foamBand * foamPulse * 0.55 * step(0.5, uStufe));
           float edge = 1.0 - smoothstep(0.42, 0.62, ae);
-          gl_FragColor = vec4(col, 0.88 * edge);
+          gl_FragColor = vec4(col, 0.9 * edge);
           #include <fog_fragment>
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
@@ -725,19 +739,19 @@ export class ResourceLoader {
   setNightFactor(f: number): void {
     const m = this.materials.get('emissive') as THREE.MeshStandardMaterial | undefined;
     // Emissive-Boost der Shader-Pakete (Fantasy) statt echtem Bloom.
-    if (m) m.emissiveIntensity = (1.15 + THREE.MathUtils.clamp(f, 0, 1) * 2.1) * this.emissiveBoost;
+    if (m) m.emissiveIntensity = (0.55 + THREE.MathUtils.clamp(f, 0, 1) * 2.7) * this.emissiveBoost;
     const g = this.materials.get('glas') as THREE.MeshStandardMaterial | undefined;
     if (g) {
       const n = THREE.MathUtils.clamp(f, 0, 1);
       // Tags klares Glas, nachts warmes Leuchten (Innenraum bleibt ahnbar)
       g.emissiveIntensity = n * 1.5 * this.emissiveBoost;
-      g.opacity = 0.24 + n * 0.48;
+      g.opacity = 0.3 + n * 0.44;
     }
     const w = this.materials.get('wasser') as THREE.ShaderMaterial | undefined;
     if (w) {
       const n = THREE.MathUtils.clamp(f, 0, 1);
-      w.uniforms.uSky.value.setHex(0xbfe0f2).lerp(new THREE.Color(0x1c2c4a), n * 0.85);
-      w.uniforms.uDeep.value.setHex(0x1d4e63).lerp(new THREE.Color(0x0d2233), n * 0.8);
+      w.uniforms.uSky.value.setHex(0x9fb8c4).lerp(new THREE.Color(0x16243c), n * 0.85);
+      w.uniforms.uDeep.value.setHex(0x163c4c).lerp(new THREE.Color(0x0a1c28), n * 0.8);
       // Nachts nur noch Mond-Glitzern statt Sonnen-Glanz.
       w.uniforms.uGlanz.value.setHex(0xfff3d0).lerp(new THREE.Color(0x5a74a8), n * 0.85);
     }

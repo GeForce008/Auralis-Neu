@@ -128,8 +128,8 @@ function computeSplatRechnen(map: GameMap, terrain: Terrain): SplatMaps {
         // Makro-Flecken: trockene/erdige Stellen im Gras, Moos-Senken
         const fleck = noiseM(x, z, 46, seed + 31);
         const fleck2 = noiseM(x, z, 13, seed + 57);
-        dirt += smooth01((fleck - 0.58) / 0.3) * 0.38 * (0.5 + fleck2 * 0.7);
-        moss += smooth01((0.42 - fleck) / 0.3) * 0.3;
+        dirt += smooth01((fleck - 0.52) / 0.3) * 0.46 * (0.5 + fleck2 * 0.7);
+        moss += smooth01((0.42 - fleck) / 0.3) * 0.37;
 
         // Regionen: Umfeld bestimmt den Boden. Der Rand-Noise ist für
         // alle Regionen derselbe Wert – einmal rechnen statt 7× je Texel
@@ -335,18 +335,18 @@ export function patchGroundMaterial(
           float antiTile = gNoise(gWp / 21.0 + 9.3);
           vec3 groundCol = gDetail(map, gWp, 3.4, 1.9, antiTile) * (wBase / norm);
           // Nur Layer mit Gewicht samplen (die meisten Pixel: 1-2 Layer)
-          if (wA.r > 0.004) groundCol += gDetail(map, gWp, 2.9, 0.7, antiTile) * vec3(0.52, 0.7, 0.4) * (wA.r / norm); // Moos/Waldboden: Gras dunkel getönt (moss-Set ist Mauerstein!)
+          if (wA.r > 0.004) groundCol += gDetail(map, gWp, 2.9, 0.7, antiTile) * vec3(0.4, 0.53, 0.33) * (wA.r / norm); // Moos/Waldboden: Gras dunkel getönt (moss-Set ist Mauerstein!)
           if (wA.g > 0.004) groundCol += gDetail(uTexDirt, gWp, 3.1, 2.1, antiTile) * (wA.g / norm);
           if (wA.b > 0.004) groundCol += gDetail(uTexSand, gWp, 3.8, 1.3, antiTile) * (wA.b / norm);
           if (wA.a > 0.004) groundCol += gDetail(uTexDirt, gWp, 4.6, 2.8, antiTile) * vec3(0.85, 0.85, 0.88) * (wA.a / norm); // Fels: Erde grau getönt (stone-Set ist Mauerwerk!)
           if (wCobble > 0.004) groundCol += gDetail(uTexCobble, gWp, 3.6, 0.4, antiTile) * (wCobble / norm);
           // Makro-Tönung + leichte Farbdrift, damit große Flächen leben
-          float macro = 0.82 + sB.b * 0.36;
+          float macro = 0.8 + sB.b * 0.36;
           groundCol *= macro;
           groundCol = mix(groundCol, groundCol * vec3(1.06, 1.0, 0.86),
             gNoise(gWp / 130.0 + 5.1) * 0.55);
           gWet = sB.g;
-          groundCol *= 1.0 - gWet * 0.42;
+          groundCol *= 1.0 - gWet * 0.5;
           diffuseColor.rgb *= groundCol;
         #endif
       `)

@@ -13,6 +13,10 @@
 // seine prozeduralen Shader erkennt. So bleiben Draw Calls, Schatten-
 // Ausschluss (chunks.ts) und Editor-Vorschau exakt wie bisher – kein
 // zusätzliches Material, keine neue Texturdatei.
+// v1.2.0 Grafik-Überarbeitung: Farb-Tints gedeckt/verwittert statt
+// Bonbon (Dächer Ton/Schiefer/Stroh grau-braun, Putz Greige, Holz
+// dunkler, Laub tiefes Oliv/Tannengrün, Marktstände Leinen statt
+// Zirkus-Streifen). Geometrie, Kollision und Draw Calls unverändert.
 // Frontseite jedes Gebäudes ist lokal +Z (Tür/Fenster dort), Boden ist y=0.
 //
 // Begehbare Gebäude (v0.7.0): Wände sind Segmente mit echten Tür- und
@@ -25,6 +29,7 @@
 
 import * as THREE from 'three';
 import { HOLZBRUECKE, STEINBRUECKE, brueckenDeckSlope, brueckenDeckY } from './bruecke';
+import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 
 export const TEXTURE_SETS = [
   'grass', 'dirt', 'cobble', 'stone', 'brick', 'plaster', 'planks', 'roof',
@@ -192,7 +197,11 @@ function hash3(x: number, y: number, z: number, seed: number): number {
  */
 function laubCluster(r: number, dunkel: number, hell: number, seed: number,
                      sx = 1, sy = 0.82, sz = 1): THREE.BufferGeometry {
-  const g = new THREE.IcosahedronGeometry(r, 1);
+  // v1.2.0: Verschmolzene Vertices = weiche, organische
+  // Krone statt facettierter Low-Poly-Kugel (Kinder-Look). Die
+  // Verformung hängt nur an der Position, doppelte Vertices bekommen
+  // denselben Hash – Verschmelzen ist deshalb nahtlos.
+  const g = mergeVertices(new THREE.IcosahedronGeometry(r, 1));
   const pos = g.attributes.position as THREE.BufferAttribute;
   const v = new THREE.Vector3();
   for (let i = 0; i < pos.count; i++) {
@@ -272,8 +281,8 @@ function krone(p: TreeParts, cx: number, cy: number, cz: number, r: number,
 
 // ---------- Wiederkehrende Bauteile ----------
 
-const HOLZ_DUNKEL = 0x6b4a2f;
-const HOLZ = 0x9a7148;
+const HOLZ_DUNKEL = 0x5a3f28;
+const HOLZ = 0x84643f;
 
 /**
  * Fenster mit echtem Glas (v0.7.0): Holzrahmen als vier Leisten, durchsichtige
@@ -296,7 +305,7 @@ function fenster(p: Parts, x: number, y: number, z: number, ry = 0, w = 0.7, h =
   }
   // Scheibe in Wandmitte + Sprossen
   const [gx, gy, gz] = at(0, -0.02, y);
-  p.box(w, h, 0.035, 'glas', 0xd7e6ee, gx, gy, gz, { ry });
+  p.box(w, h, 0.035, 'glas', 0xb9c8cc, gx, gy, gz, { ry });
   p.box(0.055, h, 0.07, 'planks', HOLZ_DUNKEL, gx, gy, gz, { ry });
   p.box(w, 0.055, 0.07, 'planks', HOLZ_DUNKEL, gx, gy, gz, { ry });
   // Fensterbank
@@ -435,8 +444,8 @@ function blumenkasten(p: Parts, x: number, y: number, z: number, ry = 0): void {
   const dx = Math.sin(ry), dz = Math.cos(ry);
   const px = Math.cos(ry), pz = -Math.sin(ry);
   p.box(0.95, 0.24, 0.3, 'planks', 0x7d5c3d, x + dx * 0.16, y, z + dz * 0.16, { ry });
-  stein(p, 0.34, 'plain', 0x4d7c3a, x + dx * 0.16, y + 0.16, z + dz * 0.16, 1.5, 0.55, 0.75, ry, 31);
-  const farben = [0xc2546a, 0xe0d6c2, 0xd98a4a];
+  stein(p, 0.34, 'plain', 0x406334, x + dx * 0.16, y + 0.16, z + dz * 0.16, 1.5, 0.55, 0.75, ry, 31);
+  const farben = [0xa84e5c, 0xe0d6c2, 0xd98a4a];
   for (let i = -1; i <= 1; i++)
     p.box(0.13, 0.13, 0.13, 'plain', farben[i + 1],
           x + dx * 0.2 + px * i * 0.3, y + 0.3, z + dz * 0.2 + pz * i * 0.3, { ry: ry + i * 0.5 });
@@ -482,7 +491,7 @@ function kristall(p: Parts, x: number, y: number, z: number, h: number, r: numbe
 /** Dachgaube auf einer ±X-Dachfläche (sx = Seite), Fenster zeigt nach ±X. */
 function gaube(p: Parts, sx: number, y: number, z: number, dachHex: number): void {
   const ry = sx * Math.PI / 2;
-  p.box(1.15, 1.25, 1.5, 'plaster', 0xe9dcc0, sx * 3.55, y, z);
+  p.box(1.15, 1.25, 1.5, 'plaster', 0xd3c3a4, sx * 3.55, y, z);
   p.prism(1.65, 0.75, 1.9, 'roof', dachHex, sx * 3.55, y + 0.62, z, { ry: Math.PI / 2 });
   fenster(p, sx * 4.14, y + 0.05, z, ry, 0.55, 0.75);
 }
@@ -490,7 +499,7 @@ function gaube(p: Parts, sx: number, y: number, z: number, dachHex: number): voi
 /** Moos-/Efeufleck flach an einer Wand (Front = Richtung ry). */
 function moosFleck(p: Parts, x: number, y: number, z: number, r: number,
                    ry = 0, seed = 41): void {
-  stein(p, r, 'moss', 0x5c7c42, x, y, z, 1.25, 1.35, 0.32, ry, seed);
+  stein(p, r, 'moss', 0x4e6638, x, y, z, 1.25, 1.35, 0.32, ry, seed);
 }
 
 /** Laterne an Wand/ Pfosten: Käfig + warmes Licht + Kappe. */
@@ -732,7 +741,7 @@ function regal(p: Parts, x: number, z: number, ry = 0, w = 1.7): void {
     const [lx, lz] = rotXZ(x, z, ry, s * (w / 2 - 0.05), 0);
     p.box(0.09, 1.95, 0.42, 'planks', HOLZ_DUNKEL, lx, 1.02, lz, { ry, innen: true });
   }
-  const buchFarben = [0x8e3b34, 0x3f5e78, 0x5c7247, 0xc2a057, 0x6e4a63, 0xa8684a];
+  const buchFarben = [0x8e3b34, 0x3a5064, 0x5c7247, 0xa08a56, 0x6e4a63, 0xa8684a];
   for (let ebene = 0; ebene < 4; ebene++) {
     const y = 0.18 + ebene * 0.52;
     p.box(w, 0.07, 0.42, 'planks', 0x7d5c3d, x, y, z, { ry, innen: true });
@@ -797,7 +806,7 @@ function truhe(p: Parts, x: number, z: number, ry = 0): void {
 }
 
 function kisteInnen(p: Parts, x: number, z: number, ry = 0, s = 0.72): void {
-  p.box(s, s, s, 'planks', 0xb08c5e, x, 0.1 + s / 2, z, { ry, innen: true });
+  p.box(s, s, s, 'planks', 0x9a7a52, x, 0.1 + s / 2, z, { ry, innen: true });
   p.box(s + 0.06, 0.09, s + 0.06, 'planks', HOLZ_DUNKEL, x, 0.1 + s, z, { ry, innen: true });
   p.colliders.push({ x, z, w: s, d: s, ry });
 }
@@ -817,7 +826,7 @@ function kerze(p: Parts, x: number, y: number, z: number): void {
 function teppich(p: Parts, x: number, z: number, ry = 0, w = 2.6, d = 1.8,
                  hex = 0x8e3b34): void {
   p.box(w, 0.035, d, 'plain', hex, x, 0.12, z, { ry, innen: true });
-  p.box(w - 0.35, 0.04, d - 0.35, 'plain', 0xc2a057, x, 0.125, z, { ry, innen: true });
+  p.box(w - 0.35, 0.04, d - 0.35, 'plain', 0xa08a56, x, 0.125, z, { ry, innen: true });
 }
 
 /** Leiter, lehnt in ry-Richtung an der Wand (Fuß bei x,z). */
@@ -1091,8 +1100,8 @@ function segelFlaeche(p: Parts): void {
     const y = 2.18 + v * 2.92 + 0.10 * Math.sin(Math.PI * u) * (1 - v) * (1 - v);
     return [x, y, z];
   };
-  const creme = new THREE.Color(0xeee3c8);
-  const rot = new THREE.Color(0xa63a3a);
+  const creme = new THREE.Color(0xd6c8ac);
+  const rot = new THREE.Color(0x7e3a34);
   const farbe = (u: number, v: number): THREE.Color => {
     const bahn = Math.min(BAHNEN - 1, Math.floor(v * BAHNEN));
     // Jede Tuchbahn minimal anders getönt, Nahtlinie dunkler.
@@ -1195,7 +1204,7 @@ export const CATALOG: Record<string, CatalogEntry> = {
     build() {
       const p = new Parts();
       schale(p, {
-        w: 7, d: 6, wandTop: 3.6, mat: 'plaster', hex: 0xf2e6cf,
+        w: 7, d: 6, wandTop: 3.6, mat: 'plaster', hex: 0xd8c8ac,
         tuer: { at: -1.6, w: 1.25, h: 2.25 },
         fensterVorn: [{ at: 0.1, y: 2.2 }, { at: 1.7, y: 2.2 }],
         fensterHinten: [{ at: -1.8, y: 2.2 }, { at: 1.8, y: 2.2 }],
@@ -1204,7 +1213,7 @@ export const CATALOG: Record<string, CatalogEntry> = {
         boden: { mat: 'planks', hex: 0x9a7a54 },
       });
       fachwerkBalken(p, 7, 3.1, 6, -1.6, 1.45);
-      p.prism(8.2, 2.6, 7.2, 'roof', 0xb5563c, 0, 3.6, 0);              // Dach
+      p.prism(8.2, 2.6, 7.2, 'roof', 0x8a4a38, 0, 3.6, 0);              // Dach
       p.box(0.3, 0.24, 7.3, 'planks', HOLZ_DUNKEL, 0, 6.24, 0);         // Firstbalken
       tuerOffen(p, -1.6, 3.0, 0, 1.25, 2.25);
       fenster(p, 1.7, 2.2, 3.02); fenster(p, 0.1, 2.2, 3.02);
@@ -1243,9 +1252,9 @@ export const CATALOG: Record<string, CatalogEntry> = {
         boden: { mat: 'planks', hex: 0x8a6c48 },
       });
       p.box(8.3, 0.28, 7.3, 'planks', HOLZ_DUNKEL, 0, 3.82, 0);         // Gesims (= EG-Decke)
-      p.box(7.8, 2.9, 6.8, 'plaster', 0xe9dcc0, 0, 5.4, 0);             // OG Putz
+      p.box(7.8, 2.9, 6.8, 'plaster', 0xd3c3a4, 0, 5.4, 0);             // OG Putz
       fachwerkBalken(p, 7.8, 2.9, 6.8);
-      p.prism(9.2, 3.1, 8.2, 'roof', 0x5d6e7e, 0, 6.85, 0);             // Schieferdach
+      p.prism(9.2, 3.1, 8.2, 'roof', 0x3a444e, 0, 6.85, 0);             // Schieferdach
       p.box(0.3, 0.24, 8.3, 'planks', HOLZ_DUNKEL, 0, 9.98, 0);
       tuerOffen(p, 0, 3.5, 0, 1.4, 2.5);
       p.box(2.4, 0.16, 1.1, 'planks', HOLZ, 0, 2.85, 3.9, { rx: 0.32 }); // Vordach
@@ -1293,7 +1302,7 @@ export const CATALOG: Record<string, CatalogEntry> = {
         sockel: { h: 0.6, mat: 'stone', hex: 0x7e7a72 },
         boden: { mat: 'plain', hex: 0x8d8880 },
       });
-      p.prism(10.2, 3.6, 16.2, 'roof', 0x4e5a68, 0, 7.1, 0);
+      p.prism(10.2, 3.6, 16.2, 'roof', 0x3d4754, 0, 7.1, 0);
       // Turm vorn (+Z) als Vorhalle: Portal offen, Durchgang ins Schiff
       schale(p, {
         w: 4.6, d: 4.6, cz: 8.6, wandTop: 12, mat: 'stone', hex: 0xa8a195, t: 0.45,
@@ -1304,7 +1313,7 @@ export const CATALOG: Record<string, CatalogEntry> = {
         boden: { mat: 'plain', hex: 0x8d8880 },
       });
       p.box(5.2, 0.5, 5.2, 'stone', 0x8f8a82, 0, 12.2, 8.6);
-      p.cone(3.6, 5.2, 'roof', 0x44586e, 0, 15.05, 8.6, 4, { ry: Math.PI / 4 });
+      p.cone(3.6, 5.2, 'roof', 0x38434f, 0, 15.05, 8.6, 4, { ry: Math.PI / 4 });
       p.sph(0.32, 'plain', 0xc9a227, 0, 17.9, 8.6);
       p.box(0.12, 1.1, 0.12, 'plain', 0xc9a227, 0, 18.5, 8.6);          // Kreuz
       p.box(0.7, 0.12, 0.12, 'plain', 0xc9a227, 0, 18.62, 8.6);
@@ -1356,7 +1365,7 @@ export const CATALOG: Record<string, CatalogEntry> = {
         const a = (i / 10) * Math.PI * 2;
         p.box(0.85, 0.85, 0.4, 'stone', 0x99938a, Math.sin(a) * 2.95, 11.0, Math.cos(a) * 2.95, { ry: a });
       }
-      p.cone(3.3, 3.4, 'roof', 0x9c4a34, 0, 12.9, 0, 14);
+      p.cone(3.3, 3.4, 'roof', 0x7a4232, 0, 12.9, 0, 14);
       p.sph(0.22, 'plain', 0xc9a227, 0, 14.75, 0);
       p.box(0.08, 1.5, 0.08, 'planks', HOLZ_DUNKEL, 0, 15.3, 0);        // Fahnenmast
       p.box(1.15, 0.62, 0.05, 'plain', 0x8e2f35, 0.6, 15.75, 0);        // Fahne
@@ -1403,14 +1412,14 @@ export const CATALOG: Record<string, CatalogEntry> = {
       for (const sx of [-1, 1]) {
         p.box(2.4, 7.6, 2.6, 'stone', 0xa39d92, sx * 3.4, 3.8, 0);      // Pfeiler
         p.box(2.9, 0.5, 3.1, 'stone', 0x8f8a82, sx * 3.4, 7.85, 0);
-        p.cone(2.2, 2.2, 'roof', 0x9c4a34, sx * 3.4, 9.2, 0, 4, { ry: Math.PI / 4 });
+        p.cone(2.2, 2.2, 'roof', 0x7a4232, sx * 3.4, 9.2, 0, 4, { ry: Math.PI / 4 });
         fenster(p, sx * 3.4, 5.6, 1.32, 0, 0.5, 0.9);
         // Offene Torflügel nach innen geklappt
         p.box(2.1, 3.6, 0.16, 'planks', 0x5d3f27, sx * 2.15, 1.8, -1.5, { ry: sx * 1.15 });
         p.box(2.1, 0.3, 0.2, 'plain', 0x2e2a26, sx * 2.15, 2.9, -1.5, { ry: sx * 1.15 });
       }
       p.box(9.4, 1.9, 2.7, 'stone', 0xa8a195, 0, 6.9, 0);               // Torbogen-Balken
-      p.prism(10.4, 1.7, 3.6, 'roof', 0x9c4a34, 0, 7.85, 0, { ry: Math.PI / 2 });
+      p.prism(10.4, 1.7, 3.6, 'roof', 0x7a4232, 0, 7.85, 0, { ry: Math.PI / 2 });
       p.box(1.5, 1.1, 0.14, 'plain', 0x8e2f35, 0, 6.9, 1.42);           // Wappenschild
       p.box(1.1, 0.75, 0.16, 'plain', 0xc9a227, 0, 6.9, 1.43);
       for (let i = 0; i < 7; i++)                                       // Fallgitter-Zähne oben
@@ -1435,7 +1444,7 @@ export const CATALOG: Record<string, CatalogEntry> = {
       p.limb(0.28, 3.55, 0.1, 0.45, 5.0, -0.9, 0.13, 0.06, 'planks', 0x654a33);
       p.limb(1.5, 4.4, 0.55, 2.1, 5.2, 0.9, 0.07, 0.035, 'planks', 0x5d4630);
       p.limb(-1.35, 4.6, -0.4, -1.9, 5.4, -0.7, 0.07, 0.035, 'planks', 0x5d4630);
-      krone(p, 0.25, 5.6, 0.05, 2.05, 0x2f5226, 0x6d9a44, 11);
+      krone(p, 0.25, 5.6, 0.05, 2.05, 0x2f5226, 0x5c7f3e, 11);
       return p.list;
     },
   },
@@ -1450,11 +1459,11 @@ export const CATALOG: Record<string, CatalogEntry> = {
       p.limb(0.34, 5.7, 0.14, -1.7, 6.6, -0.5, 0.1, 0.05, 'planks', 0x57402e);
       p.limb(0.48, 6.2, 0.19, 0.7, 7.6, -1.3, 0.09, 0.04, 'planks', 0x57402e);
       // Schirmkrone aus flachen Clustern (kein Kegel)
-      p.laub(2.3, 0x24402c, 0x4a7a4a, 21, 0.55, 7.6, 0.2, 1.15, 0.42, 1.05);
-      p.laub(1.55, 0x24402c, 0x527f4e, 34, 2.15, 6.9, 0.85, 1.1, 0.45, 1);
-      p.laub(1.45, 0x203a28, 0x47734a, 47, -1.75, 7.3, -0.6, 1.1, 0.45, 1);
-      p.laub(1.3, 0x24402c, 0x4a7a4a, 59, 0.75, 8.15, -1.25, 1.05, 0.45, 1);
-      p.laub(1.15, 0x2a4a30, 0x5c8a52, 71, 0.45, 8.6, 0.35, 1, 0.5, 0.95);
+      p.laub(2.3, 0x24402c, 0x3f6840, 21, 0.55, 7.6, 0.2, 1.15, 0.42, 1.05);
+      p.laub(1.55, 0x24402c, 0x466e44, 34, 2.15, 6.9, 0.85, 1.1, 0.45, 1);
+      p.laub(1.45, 0x203a28, 0x3c623e, 47, -1.75, 7.3, -0.6, 1.1, 0.45, 1);
+      p.laub(1.3, 0x24402c, 0x3f6840, 59, 0.75, 8.15, -1.25, 1.05, 0.45, 1);
+      p.laub(1.15, 0x2a4a30, 0x4e7448, 71, 0.45, 8.6, 0.35, 1, 0.5, 0.95);
       return p.list;
     },
   },
@@ -1491,11 +1500,11 @@ export const CATALOG: Record<string, CatalogEntry> = {
     build() {
       const p = new Parts();
       p.cyl(2.0, 2.15, 0.95, 'stone', 0xa39d92, 0, 0.48, 0, 14);
-      p.cyl(1.78, 1.78, 0.1, 'plain', 0x2e6f8e, 0, 0.98, 0, 14);        // Wasser (über dem Rand sichtbar)
+      p.cyl(1.78, 1.78, 0.1, 'plain', 0x2a5568, 0, 0.98, 0, 14);        // Wasser (über dem Rand sichtbar)
       p.cyl(2.14, 2.05, 0.2, 'stone', 0x8f8a82, 0, 0.92, 0, 14);        // Rand
       for (const sx of [-1, 1]) p.box(0.22, 2.5, 0.22, 'planks', HOLZ_DUNKEL, sx * 1.55, 1.9, 0);
       p.cyl(0.11, 0.11, 3.3, 'planks', HOLZ, 0, 2.95, 0, 8, { rz: Math.PI / 2 }); // Welle
-      p.prism(4.3, 1.15, 2.7, 'roof', 0x9c4a34, 0, 3.25, 0, { ry: Math.PI / 2 });
+      p.prism(4.3, 1.15, 2.7, 'roof', 0x7a4232, 0, 3.25, 0, { ry: Math.PI / 2 });
       p.box(0.05, 0.85, 0.05, 'plain', 0x3a342c, 0, 2.5, 0);            // Seil
       p.cyl(0.26, 0.2, 0.42, 'planks', HOLZ, 0, 1.95, 0, 10);           // Eimer
       return p.list;
@@ -1505,7 +1514,7 @@ export const CATALOG: Record<string, CatalogEntry> = {
     name: 'Holzkiste', category: 'Deko', footprint: 0.72, height: 1.05,
     build() {
       const p = new Parts();
-      p.box(1.05, 1.05, 1.05, 'planks', 0xb08c5e, 0, 0.53, 0);
+      p.box(1.05, 1.05, 1.05, 'planks', 0x9a7a52, 0, 0.53, 0);
       for (const y of [0.1, 0.95]) {
         p.box(1.13, 0.16, 1.13, 'planks', HOLZ_DUNKEL, 0, y, 0);
       }
@@ -1550,19 +1559,19 @@ export const CATALOG: Record<string, CatalogEntry> = {
     build() {
       const p = new Parts();
       p.box(3.6, 1.05, 1.5, 'planks', HOLZ, 0, 0.53, 0.35);             // Theke
-      p.box(3.8, 0.12, 1.7, 'planks', 0xb08c5e, 0, 1.12, 0.35);
+      p.box(3.8, 0.12, 1.7, 'planks', 0x9a7a52, 0, 1.12, 0.35);
       for (const sx of [-1, 1]) for (const sz of [-1, 1])
         p.box(0.16, 2.9, 0.16, 'planks', HOLZ_DUNKEL, sx * 1.85, 1.45, sz * 1.05);
       // Gestreifte Markise (rot/weiß), leicht geneigt
       for (let i = 0; i < 6; i++)
-        p.box(0.72, 0.07, 2.9, 'plain', i % 2 ? 0xf0e7d6 : 0xa63a3a,
+        p.box(0.72, 0.07, 2.9, 'plain', i % 2 ? 0xd9cbb2 : 0x7e3a34,
               -1.8 + i * 0.72, 3.05, 0, { rx: 0.18 });
-      p.box(4.3, 0.34, 0.06, 'plain', 0xa63a3a, 0, 2.72, 1.42);         // Volant
+      p.box(4.3, 0.34, 0.06, 'plain', 0x7e3a34, 0, 2.72, 1.42);         // Volant
       // Waren: Kisten + bunte Kugeln (Obst)
-      p.box(0.8, 0.4, 0.8, 'planks', 0xb08c5e, -1.2, 1.38, 0.35);
-      p.box(0.8, 0.4, 0.8, 'planks', 0xb08c5e, 0.1, 1.38, 0.35);
-      p.box(0.8, 0.4, 0.8, 'planks', 0xb08c5e, 1.35, 1.38, 0.35);
-      const obst = [0xd64541, 0xe8a33d, 0x7fae4c];
+      p.box(0.8, 0.4, 0.8, 'planks', 0x9a7a52, -1.2, 1.38, 0.35);
+      p.box(0.8, 0.4, 0.8, 'planks', 0x9a7a52, 0.1, 1.38, 0.35);
+      p.box(0.8, 0.4, 0.8, 'planks', 0x9a7a52, 1.35, 1.38, 0.35);
+      const obst = [0xb04a3c, 0xc98a3e, 0x6d8a44];
       for (let k = 0; k < 3; k++)
         for (let i = 0; i < 5; i++)
           p.sph(0.14, 'plain', obst[k], -1.45 + k * 1.28 + (i % 3) * 0.26,
@@ -1633,7 +1642,7 @@ export const CATALOG: Record<string, CatalogEntry> = {
       });
       for (const sx of [-1, 1]) for (const sz of [-1, 1])
         p.box(0.24, 2.6, 0.24, 'planks', HOLZ_DUNKEL, sx * 2.4, 1.65, sz * 2.0);
-      p.prism(5.9, 1.8, 5.0, 'thatch', 0xc9a95e, 0, 2.9, 0);            // Strohdach
+      p.prism(5.9, 1.8, 5.0, 'thatch', 0xa68d58, 0, 2.9, 0);            // Strohdach
       p.box(0.26, 0.2, 5.1, 'thatch', 0xa9873f, 0, 4.72, 0);
       tuerOffen(p, -1.1, 2.0, 0, 1.1, 2.05);
       fenster(p, 1.25, 1.85, 2.02, 0, 0.6, 0.75);
@@ -1674,7 +1683,7 @@ export const CATALOG: Record<string, CatalogEntry> = {
         if (Math.abs(i * 1.35) < 1.9) continue;
         p.box(0.26, 3.9, 0.18, 'planks', HOLZ_DUNKEL, i * 1.35, 2.35, 3.45);
       }
-      p.prism(10.1, 3.0, 8.0, 'thatch', 0xbd9a52, 0, 4.25, 0);
+      p.prism(10.1, 3.0, 8.0, 'thatch', 0x9c814f, 0, 4.25, 0);
       p.box(0.3, 0.24, 8.1, 'thatch', 0x9c7c3c, 0, 7.28, 0);
       tuerDoppelOffen(p, 0, 3.4, 0, 3.4, 3.3, 0x6e4530);                // Scheunentor offen
       fenster(p, 0, 5.15, 4.02, 0, 0.75, 0.9);                          // Heuboden-Luke
@@ -1690,7 +1699,7 @@ export const CATALOG: Record<string, CatalogEntry> = {
         p.box(0.18, 2.75, 0.18, 'planks', HOLZ_DUNKEL, x, 1.38, -1.5, { innen: true });
       leiter(p, 2.6, -1.15, Math.PI, 2.8);
       for (const [x, z, ry] of [[-3.3, -2.2, 0.3], [-2.2, -2.5, 1.2], [3.5, 2.2, 0.7]] as const) {
-        p.cyl(0.72, 0.72, 1.15, 'plain', 0xc9a95e, x, 0.82, z, 12,
+        p.cyl(0.72, 0.72, 1.15, 'plain', 0xa68d58, x, 0.82, z, 12,
               { rz: Math.PI / 2, ry, innen: true });
         p.colliders.push({ x, z, r: 0.8 });
       }
@@ -1703,7 +1712,7 @@ export const CATALOG: Record<string, CatalogEntry> = {
       p.box(2.7, 0.12, 0.08, 'planks', HOLZ, -2.72, 1.05, 0.6, { innen: true });
       p.box(2.7, 0.12, 0.08, 'planks', HOLZ, -2.72, 0.55, 0.6, { innen: true });
       p.colliders.push({ x: -2.72, z: 0.6, w: 2.7, d: 0.18 });
-      p.box(2.4, 0.22, 2.2, 'plain', 0xc2a057, -2.9, 0.2, -0.75, { innen: true }); // Stroh
+      p.box(2.4, 0.22, 2.2, 'plain', 0xa08a56, -2.9, 0.2, -0.75, { innen: true }); // Stroh
       // Laterne am Mittelbalken
       p.box(0.3, 0.4, 0.3, 'plain', 0xffd9a0, 0, 2.6, 0.6, { innen: true });
       p.box(0.05, 1.3, 0.05, 'plain', 0x2b2e33, 0, 3.45, 0.6, { innen: true });
@@ -1718,9 +1727,9 @@ export const CATALOG: Record<string, CatalogEntry> = {
       const p = new Parts();
       // Sockel-Ring + unterer Turmring mit Türlücke, darüber konischer Schaft
       ringWand(p, 3.02, 0, 0.7, 'stone', 0x8f8a82, 1.5, 0.7, 16);
-      ringWand(p, 2.8, 0.7, 3.4, 'plaster', 0xe6d9bd, 1.25, 2.3, 16);
+      ringWand(p, 2.8, 0.7, 3.4, 'plaster', 0xcdbb9c, 1.25, 2.3, 16);
       bodenScheibe(p, 2.62, 'planks', 0x8a6c48);
-      p.cyl(2.15, 2.62, 5.2, 'plaster', 0xe6d9bd, 0, 6.0, 0, 14);       // Schaft oben
+      p.cyl(2.15, 2.62, 5.2, 'plaster', 0xcdbb9c, 0, 6.0, 0, 14);       // Schaft oben
       p.cyl(2.5, 2.3, 0.45, 'planks', HOLZ_DUNKEL, 0, 8.75, 0, 14);     // Galerie
       p.cone(2.85, 3.3, 'thatch', 0xb28c46, 0, 10.6, 0, 14);            // Strohkegel
       p.sph(0.24, 'plain', 0xc9a227, 0, 12.45, 0);
@@ -1734,7 +1743,7 @@ export const CATALOG: Record<string, CatalogEntry> = {
         const a = Math.PI / 4 + i * Math.PI / 2;
         const dx = Math.cos(a), dy = Math.sin(a);
         p.box(0.18, 5.6, 0.14, 'planks', HOLZ_DUNKEL, dx * 2.7, 10.2 + dy * 2.7, 2.85, { rz: a - Math.PI / 2 });
-        p.box(1.25, 4.3, 0.07, 'plain', 0xeee3c8, dx * 3.35 - dy * 0.62, 10.2 + dy * 3.35 + dx * 0.62, 2.8, { rz: a - Math.PI / 2 });
+        p.box(1.25, 4.3, 0.07, 'plain', 0xd6c8ac, dx * 3.35 - dy * 0.62, 10.2 + dy * 3.35 + dx * 0.62, 2.8, { rz: a - Math.PI / 2 });
         for (let k = 0; k < 4; k++)
           p.box(1.3, 0.1, 0.1, 'planks', HOLZ, dx * (1.8 + k * 1.05) - dy * 0.62, 10.2 + dy * (1.8 + k * 1.05) + dx * 0.62, 2.86, { rz: a - Math.PI / 2 });
       }
@@ -1759,7 +1768,7 @@ export const CATALOG: Record<string, CatalogEntry> = {
       p.cyl(1.16, 1.08, 0.16, 'stone', 0x8f8a82, 0, 0.88, 0, 12);
       for (const sx of [-1, 1]) p.box(0.18, 2.15, 0.18, 'planks', HOLZ_DUNKEL, sx * 1.0, 1.45, 0);
       p.cyl(0.09, 0.09, 2.2, 'planks', HOLZ, 0, 2.35, 0, 8, { rz: Math.PI / 2 });
-      p.prism(2.9, 0.85, 1.9, 'thatch', 0xc2a057, 0, 2.55, 0, { ry: Math.PI / 2 });
+      p.prism(2.9, 0.85, 1.9, 'thatch', 0xa08a56, 0, 2.55, 0, { ry: Math.PI / 2 });
       p.box(0.04, 0.7, 0.04, 'plain', 0x3a342c, 0, 1.95, 0);
       p.cyl(0.2, 0.16, 0.34, 'planks', HOLZ, 0, 1.45, 0, 10);
       p.cyl(0.3, 0.34, 0.55, 'planks', 0x8a6844, 1.35, 0.28, 0.75, 10); // Eimer daneben
@@ -1779,7 +1788,7 @@ export const CATALOG: Record<string, CatalogEntry> = {
       p.limb(0.38, 4.4, 0.14, -0.5, 6.4, 1.8, 0.22, 0.1, 'planks', 0x57402e);
       p.limb(2.3, 5.9, 0.8, 3.2, 7.0, 1.2, 0.12, 0.05, 'planks', 0x54402e);
       p.limb(-2.1, 6.2, -0.7, -3.0, 7.3, -1.1, 0.11, 0.05, 'planks', 0x54402e);
-      krone(p, 0.35, 8.0, 0.1, 3.0, 0x2c4d24, 0x679544, 101);
+      krone(p, 0.35, 8.0, 0.1, 3.0, 0x2c4d24, 0x56763a, 101);
       p.laub(0.8, 0x3d5c2e, 0x71924c, 131, 0.78, 2.4, 0.6, 0.6, 1.2, 0.6); // Moos
       return p.list;
     },
@@ -1799,10 +1808,10 @@ export const CATALOG: Record<string, CatalogEntry> = {
       p.limb(0.3, 5.2, 0.11, 1.35, 6.5, 0.55, 0.08, 0.035, 'plain', 0xdfdccf);
       p.limb(0.26, 5.45, 0.1, -1.1, 6.8, -0.4, 0.07, 0.035, 'plain', 0xdfdccf);
       // Hängende, helle Krone
-      p.laub(1.7, 0x4a7038, 0x93bc62, 201, 0.3, 7.3, 0.1, 0.92, 1.12, 0.9);
-      p.laub(1.15, 0x527a3e, 0x9cc46a, 214, 1.45, 6.6, 0.6, 0.9, 1.05, 0.9);
-      p.laub(1.05, 0x446a34, 0x8ab45c, 227, -1.15, 6.9, -0.45, 0.9, 1.05, 0.9);
-      p.laub(0.95, 0x527a3e, 0xa4ca72, 239, 0.35, 8.6, -0.15, 0.85, 1, 0.85);
+      p.laub(1.7, 0x4a7038, 0x7a9a54, 201, 0.3, 7.3, 0.1, 0.92, 1.12, 0.9);
+      p.laub(1.15, 0x527a3e, 0x82a05a, 214, 1.45, 6.6, 0.6, 0.9, 1.05, 0.9);
+      p.laub(1.05, 0x446a34, 0x749452, 227, -1.15, 6.9, -0.45, 0.9, 1.05, 0.9);
+      p.laub(0.95, 0x527a3e, 0x8aa862, 239, 0.35, 8.6, -0.15, 0.85, 1, 0.85);
       return p.list;
     },
   },
@@ -1820,13 +1829,13 @@ export const CATALOG: Record<string, CatalogEntry> = {
       etagen.forEach(([y, r], i) => {
         const dx = (hash3(i, 3, 5, 301) - 0.5) * 0.35;
         const dz = (hash3(i, 8, 2, 301) - 0.5) * 0.35;
-        p.laub(r, 0x1e3d2a, 0x3f6e46, 301 + i * 17, dx, y, dz, 1.12, 0.34, 1.05);
-        p.laub(r * 0.62, 0x22452e, 0x47784c, 401 + i * 19,
+        p.laub(r, 0x1e3d2a, 0x365e3e, 301 + i * 17, dx, y, dz, 1.12, 0.34, 1.05);
+        p.laub(r * 0.62, 0x22452e, 0x3e6842, 401 + i * 19,
           dx + r * 0.55, y - 0.22, dz + r * 0.3, 1.05, 0.36, 1);
-        p.laub(r * 0.55, 0x1c3826, 0x3a6540, 501 + i * 23,
+        p.laub(r * 0.55, 0x1c3826, 0x33583a, 501 + i * 23,
           dx - r * 0.6, y - 0.18, dz - r * 0.28, 1.05, 0.36, 1);
       });
-      p.laub(0.5, 0x2a5236, 0x528454, 601, 0.12, 10.15, 0.06, 0.8, 1.15, 0.8);
+      p.laub(0.5, 0x2a5236, 0x46704a, 601, 0.12, 10.15, 0.06, 0.8, 1.15, 0.8);
       for (let i = 0; i < 6; i++) {
         const a = i * 1.13;
         p.sph(0.12, 'plain', 0x6e4f33, Math.sin(a) * 1.5, 2.9 + (i % 3) * 1.1, Math.cos(a) * 1.5, 0.8, 1.5, 0.8);
@@ -1839,13 +1848,13 @@ export const CATALOG: Record<string, CatalogEntry> = {
     verbindbar: 1.7, // als Hecke aneinander rastbar, Kronen überlappen
     build() {
       const p = new TreeParts();
-      p.laub(0.95, 0x2c4d26, 0x5f8c42, 701, 0, 0.82, 0, 1.18, 0.78, 1.08);
-      p.laub(0.66, 0x33572b, 0x6b9a4a, 714, 0.78, 0.62, 0.38, 1.05, 0.8, 1);
-      p.laub(0.6, 0x27451f, 0x57823c, 727, -0.74, 0.68, -0.32, 1.05, 0.8, 1);
-      p.laub(0.52, 0x3a6130, 0x77a652, 739, 0.12, 1.28, -0.28, 1, 0.8, 0.95);
+      p.laub(0.95, 0x2c4d26, 0x4f7038, 701, 0, 0.82, 0, 1.18, 0.78, 1.08);
+      p.laub(0.66, 0x33572b, 0x587a40, 714, 0.78, 0.62, 0.38, 1.05, 0.8, 1);
+      p.laub(0.6, 0x27451f, 0x4a6c34, 727, -0.74, 0.68, -0.32, 1.05, 0.8, 1);
+      p.laub(0.52, 0x3a6130, 0x5f7f42, 739, 0.12, 1.28, -0.28, 1, 0.8, 0.95);
       for (let i = 0; i < 9; i++) {
         const a = i * 0.83;
-        p.sph(0.07, 'plain', 0xa83a48, Math.sin(a) * 0.98, 0.78 + (i % 3) * 0.3, Math.cos(a) * 0.92);
+        p.sph(0.07, 'plain', 0x8e3540, Math.sin(a) * 0.98, 0.78 + (i % 3) * 0.3, Math.cos(a) * 0.92);
       }
       return p.list;
     },
@@ -1859,8 +1868,8 @@ export const CATALOG: Record<string, CatalogEntry> = {
         const a = (i / 10) * Math.PI * 2;
         p.sph(0.24, 'moss', 0x9aa08e, Math.sin(a) * 1.45, 0.16, Math.cos(a) * 1.45, 1.15, 0.7, 0.9);
       }
-      p.sph(0.95, 'plain', 0x4d7c3a, 0, 0.42, 0, 1.25, 0.45, 1.25);     // Grünpolster
-      const farben = [0xd6456a, 0xe8b13d, 0xe8e2f2, 0xb45fd6, 0xd64541];
+      p.sph(0.95, 'plain', 0x406334, 0, 0.42, 0, 1.25, 0.45, 1.25);     // Grünpolster
+      const farben = [0xb45f68, 0xcfa14e, 0xd8d2c4, 0x8e62a8, 0xb04a3c];
       for (let i = 0; i < 16; i++) {
         const a = i * 2.4, r = 0.35 + (i % 4) * 0.28;
         const x = Math.sin(a) * r, z = Math.cos(a) * r;
@@ -1874,11 +1883,11 @@ export const CATALOG: Record<string, CatalogEntry> = {
     name: 'Pilzgruppe', category: 'Natur', footprint: 0.45, height: 0.85,
     build() {
       const p = new Parts();
-      p.cyl(0.85, 1.0, 0.16, 'moss', 0x7d9455, 0, 0.08, 0, 12);         // Moospolster
+      p.cyl(0.85, 1.0, 0.16, 'moss', 0x677a48, 0, 0.08, 0, 12);         // Moospolster
       const stellen: [number, number, number][] = [[0, 0, 1], [0.55, 0.3, 0.72], [-0.5, 0.35, 0.6], [0.25, -0.5, 0.5], [-0.35, -0.4, 0.42]];
       for (const [x, z, s] of stellen) {
         p.cyl(0.11 * s, 0.15 * s, 0.5 * s, 'plain', 0xe6dcc4, x, 0.32 * s, z, 8);
-        p.sph(0.34 * s, 'plain', 0xb03a30, x, 0.62 * s, z, 1, 0.55, 1); // Kappe
+        p.sph(0.34 * s, 'plain', 0x8e352c, x, 0.62 * s, z, 1, 0.55, 1); // Kappe
         p.sph(0.06 * s, 'plain', 0xf2ead6, x + 0.13 * s, 0.76 * s, z + 0.08 * s);
         p.sph(0.045 * s, 'plain', 0xf2ead6, x - 0.16 * s, 0.72 * s, z - 0.05 * s);
       }
@@ -1891,13 +1900,13 @@ export const CATALOG: Record<string, CatalogEntry> = {
       const p = new Parts();
       p.cyl(0.58, 0.74, 0.85, 'planks', 0x6e5138, 0, 0.43, 0, 11);
       p.cyl(0.57, 0.57, 0.07, 'planks', 0xc9a877, 0, 0.88, 0, 11);      // Schnittfläche
-      p.cyl(0.38, 0.38, 0.08, 'planks', 0xb08c5e, 0, 0.89, 0, 11);      // Jahresring
+      p.cyl(0.38, 0.38, 0.08, 'planks', 0x9a7a52, 0, 0.89, 0, 11);      // Jahresring
       p.cyl(0.18, 0.18, 0.09, 'planks', 0xc9a877, 0, 0.9, 0, 11);
       for (let i = 0; i < 4; i++) {
         const a = i * 1.7 + 0.5;
         p.box(1.05, 0.3, 0.38, 'planks', 0x6e5138, Math.sin(a) * 0.72, 0.15, Math.cos(a) * 0.72, { ry: a, rz: 0.15 });
       }
-      p.sph(0.42, 'moss', 0x6d8a4a, 0.5, 0.42, 0.42, 0.7, 0.85, 0.7);
+      p.sph(0.42, 'moss', 0x5a7240, 0.5, 0.42, 0.42, 0.7, 0.85, 0.7);
       p.cyl(0.05, 0.07, 0.24, 'plain', 0xe6dcc4, -0.48, 0.3, 0.5, 7);   // Pilz am Stumpf
       p.sph(0.16, 'plain', 0x9c6a44, -0.48, 0.46, 0.5, 1, 0.55, 1);
       return p.list;
@@ -1935,8 +1944,8 @@ export const CATALOG: Record<string, CatalogEntry> = {
       p.box(1.0, 0.7, 0.95, 'moss', 0x8d9682, -3.6, 4.55, 0, { rz: 0.1 });
       for (let i = 0; i < 6; i++)                                       // Schutt
         p.sph(0.34 + (i % 3) * 0.13, 'moss', 0x8d9682, -3.4 + i * 1.35, 0.22, 0.95 + (i % 2) * 0.55, 1.2, 0.65, 0.95);
-      p.sph(0.75, 'plain', 0x517f3f, -2.2, 3.9, 0.3, 1.25, 0.55, 0.8);  // Bewuchs oben
-      p.sph(0.55, 'plain', 0x446e35, 2.9, 2.45, -0.25, 1.1, 0.5, 0.75);
+      p.sph(0.75, 'plain', 0x44683a, -2.2, 3.9, 0.3, 1.25, 0.55, 0.8);  // Bewuchs oben
+      p.sph(0.55, 'plain', 0x3a5c30, 2.9, 2.45, -0.25, 1.1, 0.5, 0.75);
       // Kollision auf den Mauersegmenten (Fensterloch bleibt zu: Brüstung)
       p.colliders.push(
         { x: -2.9, z: 0, w: 2.6, d: 0.9 }, { x: -0.85, z: 0, w: 1.7, d: 0.9 },
@@ -1959,7 +1968,7 @@ export const CATALOG: Record<string, CatalogEntry> = {
       p.box(0.85, 0.55, 0.8, 'moss', 0x99a18e, 0.12, 3.95, -0.05, { ry: 0.3, rz: 0.07 }); // Bruchkante
       p.cyl(0.56, 0.56, 1.5, 'moss', 0x9aa48e, 1.65, 0.56, 0.7, 12, { rz: Math.PI / 2, ry: 0.5 }); // gefallene Trommel
       p.box(1.25, 0.4, 1.25, 'moss', 0x8d9682, -1.5, 0.2, 0.9, { ry: 0.45 }); // Kapitell am Boden
-      p.sph(0.5, 'plain', 0x517f3f, -0.55, 0.35, -0.55, 1.2, 0.6, 1);
+      p.sph(0.5, 'plain', 0x44683a, -0.55, 0.35, -0.55, 1.2, 0.6, 1);
       return p.list;
     },
   },
@@ -1980,7 +1989,7 @@ export const CATALOG: Record<string, CatalogEntry> = {
       }
       p.box(0.8, 0.6, 0.9, 'moss', 0x848e7a, 3.6, 0.3, 1.15, { ry: 0.7 }); // Schutt
       p.sph(0.42, 'moss', 0x8d9682, -3.5, 0.24, 0.95, 1.2, 0.65, 0.95);
-      p.sph(0.65, 'plain', 0x517f3f, 2.35, 4.25, 0.25, 1.15, 0.5, 0.8);
+      p.sph(0.65, 'plain', 0x44683a, 2.35, 4.25, 0.25, 1.15, 0.5, 0.8);
       for (const sx of [-1, 1])
         p.colliders.push({ x: sx * 2.35, z: 0, w: 1.65, d: 1.4 });
       return ende(p, 'ruine-bogen');
@@ -1995,9 +2004,9 @@ export const CATALOG: Record<string, CatalogEntry> = {
       p.cyl(0.46, 0.46, 0.2, 'moss', 0x9aa48e, 0, 1.3, -0.17, 12, { rx: Math.PI / 2 - 0.05 }); // Rundkopf
       p.box(0.1, 0.55, 0.06, 'moss', 0x767f6e, 0, 0.92, 0.0);          // Kreuz-Relief
       p.box(0.36, 0.1, 0.06, 'moss', 0x767f6e, 0, 1.0, 0.0);
-      p.sph(0.55, 'plain', 0x446e35, 0, 0.2, 0.42, 1.35, 0.42, 0.8);   // Grabhügel-Grün
-      p.sph(0.09, 'plain', 0xe8e2f2, -0.3, 0.38, 0.5);
-      p.sph(0.08, 'plain', 0xd6456a, 0.28, 0.36, 0.55);
+      p.sph(0.55, 'plain', 0x3a5c30, 0, 0.2, 0.42, 1.35, 0.42, 0.8);   // Grabhügel-Grün
+      p.sph(0.09, 'plain', 0xd8d2c4, -0.3, 0.38, 0.5);
+      p.sph(0.08, 'plain', 0xb45f68, 0.28, 0.36, 0.55);
       return p.list;
     },
   },
@@ -2006,7 +2015,7 @@ export const CATALOG: Record<string, CatalogEntry> = {
     build() {
       const p = new Parts();
       // Fußabdruck 0: Deck ist begehbar (Längsachse Z, Front +Z = Wasserende).
-      p.box(2.5, 0.22, 9.0, 'planks', 0x9a7148, 0, 1.12, 0);            // Deck
+      p.box(2.5, 0.22, 9.0, 'planks', 0x84643f, 0, 1.12, 0);            // Deck
       for (let i = 0; i < 7; i++)
         p.box(2.56, 0.07, 0.5, 'planks', HOLZ_DUNKEL, 0, 1.25, -3.9 + i * 1.3);
       for (const sx of [-1, 1]) for (const z of [-4.1, -1.4, 1.4, 4.1])
@@ -2016,7 +2025,7 @@ export const CATALOG: Record<string, CatalogEntry> = {
         p.cyl(0.15, 0.18, 0.55, 'plain', 0x2b2e33, sx * 1.0, 1.5, -3.9, 8);
       }
       p.cyl(0.3, 0.26, 0.7, 'planks', 0x8a6844, -0.75, 1.58, -2.6, 10); // Fass auf dem Steg
-      p.box(0.8, 0.55, 0.8, 'planks', 0xb08c5e, 0.7, 1.5, 1.9);         // Kiste
+      p.box(0.8, 0.55, 0.8, 'planks', 0x9a7a52, 0.7, 1.5, 1.9);         // Kiste
       p.box(0.09, 1.15, 0.09, 'planks', HOLZ_DUNKEL, 1.08, 1.8, 4.25);  // Laternenpfahl
       p.box(0.34, 0.42, 0.34, 'emissive', 0xffd9a0, 1.08, 2.52, 4.25);
       p.cone(0.34, 0.3, 'plain', 0x2b2e33, 1.08, 2.86, 4.25, 4, { ry: Math.PI / 4 });
@@ -2060,7 +2069,7 @@ export const CATALOG: Record<string, CatalogEntry> = {
       p.box(0.1, 5.6, 0.1, 'plain', 0x3a342c, 0, 7.35, 1.55, { rx: -0.62 });   // Abspannseil
       p.cyl(0.55, 0.55, 0.5, 'planks', HOLZ, 0, 1.75, -1.05, 12, { rz: Math.PI / 2 }); // Winde
       p.box(0.05, 4.6, 0.05, 'plain', 0x3a342c, 0, 6.6, 4.55);          // Lastseil
-      p.box(1.15, 1.15, 1.15, 'planks', 0xb08c5e, 0, 3.75, 4.55, { ry: 0.25 }); // hängende Kiste
+      p.box(1.15, 1.15, 1.15, 'planks', 0x9a7a52, 0, 3.75, 4.55, { ry: 0.25 }); // hängende Kiste
       p.box(1.23, 0.18, 1.23, 'planks', HOLZ_DUNKEL, 0, 4.28, 4.55, { ry: 0.25 });
       p.sph(0.14, 'plain', 0x2b2e33, 0, 4.5, 4.55);                     // Haken
       p.box(1.5, 1.6, 1.5, 'stone', 0x87827a, 0, 1.9, -1.85);           // Gegengewicht
@@ -2093,12 +2102,12 @@ export const CATALOG: Record<string, CatalogEntry> = {
       const p = new Parts();
       // Felssockel + unteres weißes Band als Ring mit Türlücke
       ringWand(p, 2.95, 0, 0.65, 'moss', 0x8d9682, 1.5, 0.65, 14);
-      ringWand(p, 2.05, 0.65, 3.7, 'plaster', 0xf0ead8, 1.2, 2.2, 14);
+      ringWand(p, 2.05, 0.65, 3.7, 'plaster', 0xd8cdb4, 1.2, 2.2, 14);
       bodenScheibe(p, 1.9, 'planks', 0x8a6c48);
-      p.cyl(1.72, 1.9, 1.0, 'plaster', 0xf0ead8, 0, 4.2, 0, 14);        // Band weiß oben
-      p.cyl(1.5, 1.72, 3.0, 'plaster', 0xb03a30, 0, 6.2, 0, 14);
-      p.cyl(1.32, 1.5, 3.0, 'plaster', 0xf0ead8, 0, 9.2, 0, 14);
-      p.cyl(1.18, 1.32, 2.2, 'plaster', 0xb03a30, 0, 11.8, 0, 14);
+      p.cyl(1.72, 1.9, 1.0, 'plaster', 0xd8cdb4, 0, 4.2, 0, 14);        // Band weiß oben
+      p.cyl(1.5, 1.72, 3.0, 'plaster', 0x8e352c, 0, 6.2, 0, 14);
+      p.cyl(1.32, 1.5, 3.0, 'plaster', 0xd8cdb4, 0, 9.2, 0, 14);
+      p.cyl(1.18, 1.32, 2.2, 'plaster', 0x8e352c, 0, 11.8, 0, 14);
       p.cyl(1.85, 1.65, 0.42, 'stone', 0x6e6a62, 0, 13.1, 0, 14);       // Galerie
       for (let i = 0; i < 10; i++) {
         const a = (i / 10) * Math.PI * 2;
@@ -2114,7 +2123,7 @@ export const CATALOG: Record<string, CatalogEntry> = {
       fenster(p, -1.28, 11.8, -0.3, -Math.PI / 1.7, 0.5, 0.8);
       // Wärterstube: Bett, Tisch, Regal, Leiter
       p.cyl(1.88, 1.88, 0.14, 'planks', 0x7d5c3d, 0, 3.6, 0, 14, { innen: true });
-      bett(p, -0.85, -0.75, 0.35, 0x3f5e78);
+      bett(p, -0.85, -0.75, 0.35, 0x3a5064);
       tisch(p, 0.95, -0.55, -0.4, 1.1, 0.75);
       kerze(p, 0.95, 0.81, -0.55);
       regal(p, 0.15, -1.55, 0, 1.15);
@@ -2122,8 +2131,8 @@ export const CATALOG: Record<string, CatalogEntry> = {
       leiter(p, -1.5, 0.45, -Math.PI / 2, 3.5);
       // v0.9.0 Aufwertung: Wärter-Anbau, Öl-Fässer, Kisten, Zaun, Steinweg,
       // Flaggenmast (Wimpel dynamisch in leben.ts), Möwen-Nistplatz.
-      p.box(3.6, 2.5, 3.0, 'plaster', 0xe6d9bd, -4.35, 1.25, -1.1);        // Anbau
-      p.prism(4.1, 1.35, 3.5, 'roof', 0x8e3b3b, -4.35, 2.5, -1.1, { ry: Math.PI / 2 });
+      p.box(3.6, 2.5, 3.0, 'plaster', 0xcdbb9c, -4.35, 1.25, -1.1);        // Anbau
+      p.prism(4.1, 1.35, 3.5, 'roof', 0x6e3830, -4.35, 2.5, -1.1, { ry: Math.PI / 2 });
       p.box(0.95, 1.85, 0.12, 'planks', 0x5d4030, -4.35, 0.95, 0.46);       // Anbau-Tür
       fenster(p, -5.6, 1.55, 0.46, 0, 0.6, 0.8);
       p.box(0.55, 1.15, 0.55, 'brick', 0xa87f6d, -5.5, 3.6, -1.9);          // Anbau-Schornstein
@@ -2133,7 +2142,7 @@ export const CATALOG: Record<string, CatalogEntry> = {
         p.cyl(0.46, 0.46, 0.09, 'plain', 0x33302c, x, 0.82, z, 11);
         p.colliders.push({ x, z, r: 0.48 });
       }
-      p.box(1.0, 1.0, 1.0, 'planks', 0xb08c5e, 3.2, 0.5, -1.5, { ry: 0.35 });
+      p.box(1.0, 1.0, 1.0, 'planks', 0x9a7a52, 3.2, 0.5, -1.5, { ry: 0.35 });
       p.box(0.8, 0.8, 0.8, 'planks', 0xa37f55, 3.05, 1.4, -1.45, { ry: -0.15 });
       p.colliders.push({ x: 3.2, z: -1.5, w: 1.0, d: 1.0, ry: 0.35 });
       for (let i = 0; i < 6; i++) {                                         // Steinweg zur Tür
@@ -2169,7 +2178,7 @@ export const CATALOG: Record<string, CatalogEntry> = {
       }
       p.box(1.5, 0.9, 1.1, 'stone', 0x9b978f, -2.45, 1.15, 0.55, { ry: 0.4, rz: 0.12 }); // Betonblock
       p.box(1.3, 0.8, 1.0, 'stone', 0x8f8a82, 2.35, 1.05, -0.5, { ry: -0.3, rz: -0.1 });
-      p.sph(0.55, 'plain', 0x517f3f, 0.4, 1.72, 0.35, 1.3, 0.45, 0.9);  // Grasbüschel oben
+      p.sph(0.55, 'plain', 0x44683a, 0.4, 1.72, 0.35, 1.3, 0.45, 0.9);  // Grasbüschel oben
       return p.list;
     },
   },
@@ -2187,7 +2196,7 @@ export const CATALOG: Record<string, CatalogEntry> = {
       for (const sx of [-1, 1]) for (const sz of [-1, 1])               // Abspannseile
         p.box(0.035, 2.0, 0.035, 'plain', 0x8a7a5c, sx * 1.95, 0.62, sz * 1.55, { rz: sx * 0.72 });
       p.cyl(0.3, 0.3, 1.5, 'plain', 0x7a4a4a, 1.55, 0.3, 1.5, 9, { rz: Math.PI / 2, ry: 0.4 }); // Schlafsack-Rolle
-      p.box(0.75, 0.55, 0.5, 'planks', 0xb08c5e, -1.6, 0.28, 1.45, { ry: 0.3 }); // Vorratskiste
+      p.box(0.75, 0.55, 0.5, 'planks', 0x9a7a52, -1.6, 0.28, 1.45, { ry: 0.3 }); // Vorratskiste
       return p.list;
     },
   },
@@ -2226,8 +2235,8 @@ export const CATALOG: Record<string, CatalogEntry> = {
       const schilder: [number, number][] = [[2.55, 0.5], [2.1, -2.2], [1.68, 2.7]];
       for (const [y, ry] of schilder) {
         const dx = Math.sin(ry), dz = Math.cos(ry);
-        p.box(1.55, 0.3, 0.08, 'planks', 0xb08c5e, dx * 0.72, y, dz * 0.72, { ry });
-        p.cone(0.21, 0.42, 'planks', 0xb08c5e, dx * 1.62, y, dz * 1.62, 4, { ry, rz: -Math.PI / 2 });
+        p.box(1.55, 0.3, 0.08, 'planks', 0x9a7a52, dx * 0.72, y, dz * 0.72, { ry });
+        p.cone(0.21, 0.42, 'planks', 0x9a7a52, dx * 1.62, y, dz * 1.62, 4, { ry, rz: -Math.PI / 2 });
         p.box(1.1, 0.09, 0.1, 'plain', 0x4a3826, dx * 0.72, y, dz * 0.72, { ry }); // Schriftzeile
       }
       p.box(0.36, 0.44, 0.36, 'emissive', 0xffd9a0, 0.42, 2.32, 0.3);   // Laterne am Pfosten
@@ -2251,8 +2260,8 @@ export const CATALOG: Record<string, CatalogEntry> = {
         p.box(0.1, 0.85, 0.1, 'planks', HOLZ_DUNKEL, sx * 0.7, 0.45, 1.15, { rx: -0.18 }); // Stützbein
       }
       p.box(1.7, 0.62, 0.12, 'planks', HOLZ, 0, 1.28, -1.32);           // Rückwand
-      p.sph(0.85, 'thatch', 0xc9a95e, 0, 1.42, -0.35, 0.95, 0.62, 1.45); // Heuladung
-      p.box(0.8, 0.55, 0.8, 'planks', 0xb08c5e, -0.35, 1.28, 0.95, { ry: 0.2 });
+      p.sph(0.85, 'thatch', 0xa68d58, 0, 1.42, -0.35, 0.95, 0.62, 1.45); // Heuladung
+      p.box(0.8, 0.55, 0.8, 'planks', 0x9a7a52, -0.35, 1.28, 0.95, { ry: 0.2 });
       return p.list;
     },
   },
@@ -2263,7 +2272,7 @@ export const CATALOG: Record<string, CatalogEntry> = {
       p.cyl(0.75, 0.75, 1.25, 'thatch', 0xd0af62, 0, 0.75, 0, 14, { rz: Math.PI / 2 });
       for (const x of [-0.42, 0, 0.42])                                 // Bindungen
         p.cyl(0.77, 0.77, 0.09, 'thatch', 0xa9873f, x, 0.75, 0, 14, { rz: Math.PI / 2 });
-      p.cyl(0.5, 0.5, 0.06, 'thatch', 0xbd9a52, 0.64, 0.75, 0, 14, { rz: Math.PI / 2 }); // Stirnring
+      p.cyl(0.5, 0.5, 0.06, 'thatch', 0x9c814f, 0.64, 0.75, 0, 14, { rz: Math.PI / 2 }); // Stirnring
       p.cyl(0.26, 0.26, 0.07, 'thatch', 0xd8bc76, 0.65, 0.75, 0, 12, { rz: Math.PI / 2 });
       return p.list;
     },
@@ -2303,7 +2312,7 @@ export const CATALOG: Record<string, CatalogEntry> = {
     name: 'Grasbüschel', category: 'Natur', footprint: 0, height: 0.85,
     build() {
       const p = new Parts();
-      const farben = [0x4d7c38, 0x5c8c40, 0x6d9c48, 0x446e32, 0x7fa854];
+      const farben = [0x435e30, 0x4f6c36, 0x5c7a3e, 0x3a542c, 0x677f42];
       for (let i = 0; i < 11; i++) {
         const a = i * 2.4, r = 0.12 + (i % 4) * 0.13;
         const x = Math.sin(a) * r, z = Math.cos(a) * r;
@@ -2324,13 +2333,13 @@ export const CATALOG: Record<string, CatalogEntry> = {
         const a = i * 2.1, r = 0.1 + (i % 3) * 0.16;
         const x = Math.sin(a) * r, z = Math.cos(a) * r;
         const h = 1.35 + (i % 4) * 0.2;
-        p.cyl(0.022, 0.034, h, 'flora', i % 2 ? 0x5c7c3e : 0x6d8c46, x, h / 2, z, 5,
+        p.cyl(0.022, 0.034, h, 'flora', i % 2 ? 0x4e6634 : 0x5a723c, x, h / 2, z, 5,
           { rx: Math.cos(a) * 0.1, rz: -Math.sin(a) * 0.1 });
         if (i % 2 === 0)
-          p.cyl(0.055, 0.07, 0.42, 'plain', 0x6b4a2f, x + Math.sin(a) * 0.08, h + 0.12, z + Math.cos(a) * 0.08, 7);
+          p.cyl(0.055, 0.07, 0.42, 'plain', 0x5a3f28, x + Math.sin(a) * 0.08, h + 0.12, z + Math.cos(a) * 0.08, 7);
         const blatt = new THREE.ConeGeometry(0.05, h * 0.8, 4);
         blatt.scale(1, 1, 0.35);
-        p.add(blatt, 'flora', 0x74984e, x + 0.14, h * 0.4, z, { rz: -0.42 });
+        p.add(blatt, 'flora', 0x5f7a42, x + 0.14, h * 0.4, z, { rz: -0.42 });
       }
       return p.list;
     },
@@ -2343,11 +2352,11 @@ export const CATALOG: Record<string, CatalogEntry> = {
         const a = (i / 9) * Math.PI * 2 + 0.3;
         const g = new THREE.ConeGeometry(0.16, 1.05, 5);
         g.scale(1, 1, 0.3);
-        p.add(g, 'flora', i % 2 ? 0x3a6530 : 0x477a3a,
+        p.add(g, 'flora', i % 2 ? 0x32542c : 0x3e6634,
           Math.sin(a) * 0.34, 0.42, Math.cos(a) * 0.34,
           { rx: Math.cos(a) * 0.85, rz: -Math.sin(a) * 0.85 });
       }
-      p.sph(0.3, 'moss', 0x5c7c42, 0, 0.18, 0, 1.15, 0.55, 1.15);
+      p.sph(0.3, 'moss', 0x4e6638, 0, 0.18, 0, 1.15, 0.55, 1.15);
       return p.list;
     },
   },
@@ -2359,17 +2368,17 @@ export const CATALOG: Record<string, CatalogEntry> = {
         const a = i * 2.4, r = 0.15 + (i % 4) * 0.2;
         const g = new THREE.ConeGeometry(0.06, 0.62, 5);
         g.scale(1, 1, 0.42);
-        p.add(g, 'flora', i % 2 ? 0x5c8c40 : 0x6d9c48,
+        p.add(g, 'flora', i % 2 ? 0x4f6c36 : 0x5c7a3e,
           Math.sin(a) * r, 0.31, Math.cos(a) * r,
           { rx: Math.cos(a) * 0.3, rz: -Math.sin(a) * 0.3 });
       }
-      const farben = [0xd8d3e8, 0xe8c84d, 0xc86a8a, 0xe8e2f2, 0xd88a4d];
+      const farben = [0xcfc8d0, 0xd8b45c, 0xb45f78, 0xd8d2c4, 0xc47a4a];
       for (let i = 0; i < 8; i++) {
         const a = i * 1.9 + 0.6, r = 0.2 + (i % 3) * 0.26;
         const x = Math.sin(a) * r, z = Math.cos(a) * r;
-        p.cyl(0.018, 0.024, 0.5, 'flora', 0x4d7c38, x, 0.25, z, 4);
+        p.cyl(0.018, 0.024, 0.5, 'flora', 0x435e30, x, 0.25, z, 4);
         p.sph(0.085, 'plain', farben[i % farben.length], x, 0.55, z, 1, 0.72, 1);
-        p.sph(0.04, 'plain', 0xe8b13d, x, 0.6, z);
+        p.sph(0.04, 'plain', 0xcfa14e, x, 0.6, z);
       }
       return p.list;
     },
@@ -2386,7 +2395,7 @@ export const CATALOG: Record<string, CatalogEntry> = {
       const deckY = (z: number) => brueckenDeckY(spec, z);
       const neigung = (z: number) => -Math.atan(brueckenDeckSlope(spec, z));
       // Deck: Querbohlen, eng an eng, Farbwechsel wie echtes Holz
-      const bohlen = [0x9a7148, 0x8f6842, 0xa67c50, 0x86603c];
+      const bohlen = [0x84643f, 0x7d5a38, 0x8f6c46, 0x755234];
       for (let i = 0; i <= 24; i++) {
         const z = -spec.deckHalfZ + (i / 24) * spec.deckHalfZ * 2;
         p.box(3.5, 0.16, 0.5, 'planks', bohlen[i % bohlen.length],
@@ -2424,7 +2433,7 @@ export const CATALOG: Record<string, CatalogEntry> = {
           p.box(0.1, 0.12, 1.62, 'planks', HOLZ_DUNKEL,
             sx * 1.62, deckY(z) + 0.55, z, { rx: neigung(z) });
           // Diagonale im Feld (abwechselnd steigend/fallend)
-          p.box(0.08, 0.1, 1.78, 'planks', 0x6b4a2f,
+          p.box(0.08, 0.1, 1.78, 'planks', 0x5a3f28,
             sx * 1.62, deckY(z) + 0.55, z,
             { rx: (i % 2 ? 1 : -1) * 0.52 + neigung(z) });
         }
@@ -2448,12 +2457,12 @@ export const CATALOG: Record<string, CatalogEntry> = {
           p.colliders.push({ x: sx * 1.72, z: jz, r: 0.26, y0: -2, y1: top - 0.1 });
         }
         p.box(3.95, 0.26, 0.32, 'planks', HOLZ_DUNKEL, 0, top + 0.05, jz);
-        p.limb(-1.25, -0.5, jz, 1.25, top - 0.15, jz, 0.09, 0.09, 'planks', 0x6b4a2f);
-        p.limb(1.25, -0.5, jz, -1.25, top - 0.15, jz, 0.09, 0.09, 'planks', 0x6b4a2f);
+        p.limb(-1.25, -0.5, jz, 1.25, top - 0.15, jz, 0.09, 0.09, 'planks', 0x5a3f28);
+        p.limb(1.25, -0.5, jz, -1.25, top - 0.15, jz, 0.09, 0.09, 'planks', 0x5a3f28);
       }
       for (const sx of [-1, 1]) for (const sz of [-1, 1])
         p.limb(sx * 1.25, -0.4, sz * 2.4, sx * 1.25, deckY(sz * 5.0) - 0.75, sz * 5.0,
-          0.08, 0.08, 'planks', 0x6b4a2f);
+          0.08, 0.08, 'planks', 0x5a3f28);
       // Widerlager + Flügelmauern + Rampen (Uferanschluss)
       for (const sz of [-1, 1]) {
         p.box(4.4, 1.9, 1.6, 'stone', 0x8f8a82, 0, 0.35, sz * 6.6);
@@ -2500,7 +2509,7 @@ export const CATALOG: Record<string, CatalogEntry> = {
         p.box(0.24, 0.3, 0.55, 'planks', HOLZ_DUNKEL, i * 1.05, 3.68, -3.95);
       }
       p.box(9.5, 0.32, 8.1, 'planks', HOLZ_DUNKEL, 0, 3.9, 0);         // Schwelle OG (= EG-Decke)
-      p.box(9.5, 2.75, 8.1, 'plaster', 0xf2e6cf, 0, 5.42, 0);          // OG
+      p.box(9.5, 2.75, 8.1, 'plaster', 0xd8c8ac, 0, 5.42, 0);          // OG
       // Fachwerk: Ständer, Riegel, Streben (vorn/hinten/Seiten)
       for (const sz of [-1, 1]) {
         for (let i = -2; i <= 2; i++) {
@@ -2524,9 +2533,9 @@ export const CATALOG: Record<string, CatalogEntry> = {
         p.box(0.16, 3.0, 0.24, 'planks', HOLZ_DUNKEL, sx * 4.54, 2.05, zz);
         p.box(0.16, 2.75, 0.24, 'planks', HOLZ_DUNKEL, sx * 4.79, 5.42, zz);
       }
-      p.prism(11.0, 3.5, 9.5, 'roof', 0xa84e38, 0, 6.8, 0);             // Dach
+      p.prism(11.0, 3.5, 9.5, 'roof', 0x7d4434, 0, 6.8, 0);             // Dach
       p.box(0.32, 0.26, 9.6, 'planks', HOLZ_DUNKEL, 0, 10.34, 0);       // First
-      gaube(p, 1, 7.85, -1.9, 0xa84e38); gaube(p, -1, 7.85, 1.9, 0xa84e38);
+      gaube(p, 1, 7.85, -1.9, 0x7d4434); gaube(p, -1, 7.85, 1.9, 0x7d4434);
       schornstein(p, 1.9, 9.5, -2.4);
       tuerOffen(p, -2.2, 3.8, 0, 1.35, 2.45);
       // Vordach auf Pfosten + Stufe + Laterne
@@ -2534,7 +2543,7 @@ export const CATALOG: Record<string, CatalogEntry> = {
         p.box(0.18, 2.7, 0.18, 'planks', HOLZ_DUNKEL, -2.2 + sx * 1.15, 1.35, 5.05);
         p.colliders.push({ x: -2.2 + sx * 1.15, z: 5.05, r: 0.16 });
       }
-      p.box(3.0, 0.14, 1.7, 'roof', 0x9c4a34, -2.2, 2.92, 4.55, { rx: 0.3 });
+      p.box(3.0, 0.14, 1.7, 'roof', 0x7a4232, -2.2, 2.92, 4.55, { rx: 0.3 });
       p.box(2.0, 0.18, 1.0, 'stone', 0xa39d94, -2.2, 0.09, 4.45);
       wandLaterne(p, -0.85, 2.45, 4.05);
       fensterLaeden(p, 1.15, 2.15, 3.84); fensterLaeden(p, 3.45, 2.15, 3.84);
@@ -2550,7 +2559,7 @@ export const CATALOG: Record<string, CatalogEntry> = {
       holzStapel(p, 5.15, 2.6, Math.PI / 2);
       p.cyl(0.4, 0.44, 0.95, 'planks', 0x8a6844, 3.9, 0.48, 4.5, 10);   // Fass
       p.laub(0.85, 0x2f5226, 0x63904a, 811, -4.6, 0.72, 4.35, 1.25, 0.72, 0.95); // Hecke
-      p.laub(0.7, 0x33572b, 0x6b9a4a, 823, 4.75, 0.6, 4.2, 1.15, 0.7, 0.9);
+      p.laub(0.7, 0x33572b, 0x587a40, 823, 4.75, 0.6, 4.2, 1.15, 0.7, 0.9);
       // Innenraum EG: große Gaststube mit langer Tafel und Kamin
       deckenbalken(p, 0, 0, 9, 7.6, 3.38);
       kamin(p, 4.02, -1.8, -Math.PI / 2);
@@ -2590,9 +2599,9 @@ export const CATALOG: Record<string, CatalogEntry> = {
         for (let i = 0; i < 5; i++)
           p.box(0.62, 0.72, 0.62, 'stone', i % 2 ? 0xc2bba8 : 0xa39d8e,
                 sx * 3.98, 1.05 + i * 0.98, sz * 3.38);
-      p.prism(9.3, 2.9, 8.1, 'roof', 0x4e5a68, 0, 5.72, 0);             // Schieferdach
+      p.prism(9.3, 2.9, 8.1, 'roof', 0x3d4754, 0, 5.72, 0);             // Schieferdach
       p.box(0.3, 0.24, 8.2, 'stone', 0x6e6a62, 0, 8.66, 0);
-      gaube(p, 1, 6.55, 0, 0x4e5a68);
+      gaube(p, 1, 6.55, 0, 0x3d4754);
       schornstein(p, -2.0, 8.0, -1.6);
       // Rundbogen-Portal: Steinbogen über der offenen Tür
       p.add(new THREE.TorusGeometry(0.82, 0.19, 8, 16, Math.PI), 'stone', 0x99938a,
@@ -2626,7 +2635,7 @@ export const CATALOG: Record<string, CatalogEntry> = {
       stuhl(p, -0.45, 0.35, Math.PI); stuhl(p, 0.65, 0.35, Math.PI);
       stuhl(p, 0.1, -1.4, 0);
       kerze(p, 0.1, 0.81, -0.55);
-      bett(p, -2.95, -1.95, 0, 0x3f5e78);
+      bett(p, -2.95, -1.95, 0, 0x3a5064);
       regal(p, -3.62, 1.05, Math.PI / 2, 1.8);
       truhe(p, 3.45, 2.35, 0.1);
       fassInnen(p, 3.5, -0.4);
@@ -2676,9 +2685,9 @@ export const CATALOG: Record<string, CatalogEntry> = {
         kursSeite(y, hex, -2.94, y > 1.45 && y < 2.65 ? [[-0.1, 0.9]] : []);
       }
       p.prism(5.8, 1.55, 4.8, 'planks', 0x8a6844, 0, 3.35, 0);          // Giebel
-      p.prism(7.1, 1.95, 6.2, 'thatch', 0xbfa15c, 0, 3.5, 0);           // Strohdach
+      p.prism(7.1, 1.95, 6.2, 'thatch', 0xa08a56, 0, 3.5, 0);           // Strohdach
       p.box(0.28, 0.22, 6.3, 'thatch', 0x9c7c3c, 0, 5.48, 0);
-      stein(p, 0.75, 'moss', 0x6d8a4a, 2.45, 4.28, 1.4, 1.25, 0.3, 1.05, 0.4, 53); // Moos im Stroh
+      stein(p, 0.75, 'moss', 0x5a7240, 2.45, 4.28, 1.4, 1.25, 0.3, 1.05, 0.4, 53); // Moos im Stroh
       schornstein(p, 1.7, 4.85, -1.1);
       // Veranda vorn
       p.box(5.6, 0.18, 1.7, 'planks', HOLZ, 0, 0.05, 3.35);
@@ -2774,11 +2783,11 @@ export const CATALOG: Record<string, CatalogEntry> = {
       schutt(p, 1.8, 1.2, 9, 2.1, 61);
       schutt(p, 0.6, 4.6, 8, 2.6, 67);
       for (let i = 0; i < 5; i++)
-        p.box(0.55, 0.09, 0.42, 'roof', 0xa84e38, -1.8 + i * 0.95, 0.12, 4.9 - (i % 2) * 0.7,
+        p.box(0.55, 0.09, 0.42, 'roof', 0x7d4434, -1.8 + i * 0.95, 0.12, 4.9 - (i % 2) * 0.7,
               { ry: i * 0.7, rz: (i % 3 - 1) * 0.16 });
       moosFleck(p, -3.3, 1.1, 3.24, 0.8, 0, 71);
       p.cyl(0.95, 1.05, 0.06, 'plain', 0x33424c, 2.6, 0.06, 5.3, 12);   // Pfütze
-      p.laub(0.6, 0x33572b, 0x5f8c42, 841, 3.95, 0.5, 2.9, 1.1, 0.7, 1);
+      p.laub(0.6, 0x33572b, 0x4f7038, 841, 3.95, 0.5, 2.9, 1.1, 0.7, 1);
       // Innenraum: umgestürzter Tisch, kaputtes Bett, Truhe, Schutt
       p.box(1.7, 0.09, 0.95, 'planks', 0x7a6a52, -0.6, 0.42, -0.6, { ry: 0.4, rz: 0.22, innen: true });
       p.box(0.09, 0.75, 0.09, 'planks', HOLZ_DUNKEL, -1.25, 0.45, -0.95, { rz: 0.5, innen: true });
@@ -2805,7 +2814,7 @@ export const CATALOG: Record<string, CatalogEntry> = {
       // Durchhängendes Dach, leicht gekippt, Moos + fehlende Ziegel
       p.prism(8.1, 2.5, 7.1, 'roof', 0x8a5a44, 0, 3.5, 0, { rz: 0.028 });
       p.box(0.3, 0.22, 7.2, 'planks', 0x4c3a28, 0.08, 6.02, 0, { rz: 0.028 });
-      stein(p, 0.95, 'moss', 0x5c7c42, 2.75, 4.62, 1.6, 1.3, 0.3, 1.1, 0.5, 73);
+      stein(p, 0.95, 'moss', 0x4e6638, 2.75, 4.62, 1.6, 1.3, 0.3, 1.1, 0.5, 73);
       stein(p, 0.8, 'moss', 0x527a3e, -2.75, 4.5, -1.2, 1.25, 0.3, 1.05, 1.9, 79);
       p.box(1.5, 0.1, 1.9, 'plain', 0x3a342c, 2.75, 4.72, -1.7, { rz: -0.57 }); // Loch
       schornstein(p, 2.1, 5.35, -1.3);
@@ -2825,8 +2834,8 @@ export const CATALOG: Record<string, CatalogEntry> = {
       p.limb(3.3, 0.1, 3.1, 2.75, 3.3, 3.05, 0.07, 0.03, 'planks', 0x4c5a38);
       p.limb(3.35, 0.1, 2.9, 3.55, 2.6, 1.9, 0.06, 0.03, 'planks', 0x44542f);
       p.laub(1.0, 0x2c4d26, 0x5c8a44, 851, -3.7, 0.8, 3.2, 1.3, 0.8, 1);
-      p.laub(0.8, 0x33572b, 0x679544, 859, 0.6, 0.62, 3.75, 1.35, 0.72, 0.9);
-      p.laub(0.65, 0x27451f, 0x57823c, 863, -1.75, 0.5, 4.05, 1.2, 0.65, 0.85);
+      p.laub(0.8, 0x33572b, 0x56763a, 859, 0.6, 0.62, 3.75, 1.35, 0.72, 0.9);
+      p.laub(0.65, 0x27451f, 0x4a6c34, 863, -1.75, 0.5, 4.05, 1.2, 0.65, 0.85);
       // Kaputter Zaun + umgefallenes Schild davor
       for (let i = 0; i < 4; i++)
         p.box(0.15, 1.05 - (i === 2 ? 0.45 : 0), 0.15, 'planks', 0x77664e,
@@ -2991,7 +3000,7 @@ export const CATALOG: Record<string, CatalogEntry> = {
         sockel: { h: 0.5, mat: 'moss', hex: 0x848e7a },
         boden: { mat: 'plain', hex: 0x8d8880 },
       });
-      p.prism(6.5, 2.7, 8.5, 'roof', 0x46525e, 0, 4.4, 0);
+      p.prism(6.5, 2.7, 8.5, 'roof', 0x3a444e, 0, 4.4, 0);
       // Glockentürmchen vorn auf dem First
       p.box(1.5, 1.9, 1.5, 'stone', 0x9a958a, 0, 7.35, 2.9);
       fensterDunkel(p, 0, 7.55, 3.68, 0, 0.55, 1.0, 0x55504a);
@@ -3014,7 +3023,7 @@ export const CATALOG: Record<string, CatalogEntry> = {
       // Gräber + Eisenzaun-Stücke + Weg
       for (const [x, z, rz] of [[-3.9, 2.2, 0.07], [-4.2, 0.2, -0.05], [3.95, 1.4, 0.1], [4.15, -1.2, 0]] as const) {
         p.box(0.78, 1.1, 0.17, 'moss', 0x99a18e, x, 0.58, z, { ry: x > 0 ? -0.35 : 0.35, rz });
-        p.box(0.95, 0.22, 1.5, 'moss', 0x7d9455, x, 0.11, z + 0.55, { ry: x > 0 ? -0.35 : 0.35 });
+        p.box(0.95, 0.22, 1.5, 'moss', 0x677a48, x, 0.11, z + 0.55, { ry: x > 0 ? -0.35 : 0.35 });
       }
       for (let i = 0; i < 5; i++)
         p.box(0.06, 1.05, 0.06, 'plain', 0x2b2e33, -2.6 + i * 0.5, 0.53, 5.6);
@@ -3166,7 +3175,7 @@ export const CATALOG: Record<string, CatalogEntry> = {
       for (const [x, z, ry] of [[-1.75, 1.15, 0.5], [1.8, 1.3, -0.45], [0.1, 2.35, 0.05]] as const)
         p.cyl(0.26, 0.29, 2.1, 'planks', 0x6e5138, x, 0.3, z, 9, { rz: Math.PI / 2, ry });
       // Vorräte, Trockengestell, Laternenpfahl, Holzvorrat
-      p.box(0.85, 0.62, 0.85, 'planks', 0xb08c5e, -3.55, 0.38, 1.35, { ry: 0.3 });
+      p.box(0.85, 0.62, 0.85, 'planks', 0x9a7a52, -3.55, 0.38, 1.35, { ry: 0.3 });
       p.box(0.7, 0.5, 0.7, 'planks', 0xa37f55, -3.45, 0.95, 1.3, { ry: -0.15 });
       p.cyl(0.4, 0.44, 0.92, 'planks', 0x8a6844, 3.65, 0.53, 1.15, 11);
       stein(p, 0.5, 'plain', 0xb8a888, 3.15, 0.36, 2.15, 0.95, 0.78, 0.95, 0.4, 271); // Sack
@@ -3188,7 +3197,7 @@ export const CATALOG: Record<string, CatalogEntry> = {
       const p = new Parts();
       // L-Theke + Rückregal
       p.box(5.6, 1.05, 1.5, 'planks', HOLZ, 0, 0.53, 1.15);
-      p.box(5.85, 0.13, 1.75, 'planks', 0xb08c5e, 0, 1.12, 1.15);
+      p.box(5.85, 0.13, 1.75, 'planks', 0x9a7a52, 0, 1.12, 1.15);
       p.box(1.5, 1.05, 3.4, 'planks', HOLZ, -2.55, 0.53, -0.35);
       p.box(5.4, 0.12, 0.85, 'planks', HOLZ, 0, 1.55, -1.75);          // Regal hinten
       p.box(5.4, 0.12, 0.85, 'planks', HOLZ, 0, 2.25, -1.75);
@@ -3197,22 +3206,22 @@ export const CATALOG: Record<string, CatalogEntry> = {
         p.box(0.19, 3.35, 0.19, 'planks', HOLZ_DUNKEL, x, 1.68, z);
       // Gestreiftes Zeltdach (zwei Flächen, First entlang X)
       for (const sz of [-1, 1]) {
-        p.box(6.9, 0.09, 2.75, 'plain', 0xeee3c8, 0, 3.72, sz * 1.13, { rx: sz * 0.42 });
+        p.box(6.9, 0.09, 2.75, 'plain', 0xd6c8ac, 0, 3.72, sz * 1.13, { rx: sz * 0.42 });
         for (let i = 0; i < 5; i++)
-          p.box(0.72, 0.11, 2.75, 'plain', 0x9c4a3c, -2.75 + i * 1.38, 3.74, sz * 1.13, { rx: sz * 0.42 });
+          p.box(0.72, 0.11, 2.75, 'plain', 0x7c4236, -2.75 + i * 1.38, 3.74, sz * 1.13, { rx: sz * 0.42 });
       }
       p.box(7.0, 0.16, 0.24, 'planks', HOLZ_DUNKEL, 0, 4.28, 0);
-      p.box(6.9, 0.42, 0.06, 'plain', 0x9c4a3c, 0, 3.05, 2.32);        // Volant vorn
+      p.box(6.9, 0.42, 0.06, 'plain', 0x7c4236, 0, 3.05, 2.32);        // Volant vorn
       // Waren auf der Theke: Kisten mit Obst/Gemüse/Brot
-      const ware: [number, number][] = [[0xc2544a, -2.15], [0xd98a3d, -0.75], [0x7fae4c, 0.65], [0xc9a95e, 2.05]];
+      const ware: [number, number][] = [[0xa84e44, -2.15], [0xbc7c3e, -0.75], [0x6d8a44, 0.65], [0xa68d58, 2.05]];
       for (const [hex, x] of ware) {
-        p.box(1.15, 0.42, 0.95, 'planks', 0xb08c5e, x, 1.4, 1.15);
+        p.box(1.15, 0.42, 0.95, 'planks', 0x9a7a52, x, 1.4, 1.15);
         for (let i = 0; i < 6; i++)
           stein(p, 0.17, 'plain', hex, x - 0.36 + (i % 3) * 0.36, 1.68 + Math.floor(i / 3) * 0.16,
                 0.95 + (i % 2) * 0.38, 1, 0.85, 1, i * 0.8, 277 + i);
       }
       for (let i = 0; i < 5; i++)                                       // Töpfe/Krüge im Regal
-        p.cyl(0.17, 0.23, 0.5, 'plain', [0xa8684a, 0x8a9a8e, 0xb08c5e, 0x7a8a9c, 0xa8684a][i],
+        p.cyl(0.17, 0.23, 0.5, 'plain', [0xa8684a, 0x8a9a8e, 0x9a7a52, 0x7a8a9c, 0xa8684a][i],
               -2.1 + i * 1.05, 1.86, -1.75, 9);
       for (let i = 0; i < 4; i++)                                       // Stoffballen oben
         p.cyl(0.19, 0.19, 1.15, 'plain', [0x7a5a6e, 0x5c6e7a, 0x8a7a4c, 0x6e4a3e][i],
@@ -3224,7 +3233,7 @@ export const CATALOG: Record<string, CatalogEntry> = {
         p.box(0.04, 0.42, 0.04, 'plain', 0x3c4046, 2.85 + sx * 0.52, 2.02, 0.55);
         p.cyl(0.27, 0.16, 0.1, 'plain', 0xc9a227, 2.85 + sx * 0.52, 1.8, 0.55, 10);
       }
-      p.box(1.7, 0.55, 0.08, 'planks', 0xb08c5e, -1.5, 2.78, 2.0, { rx: 0.08 }); // Schild
+      p.box(1.7, 0.55, 0.08, 'planks', 0x9a7a52, -1.5, 2.78, 2.0, { rx: 0.08 }); // Schild
       p.box(1.3, 0.13, 0.1, 'plain', 0x4a3826, -1.5, 2.78, 2.02, { rx: 0.08 });
       wandLaterne(p, -2.95, 2.85, 2.12); wandLaterne(p, 2.95, 2.85, 2.12);
       p.cyl(0.44, 0.48, 1.0, 'planks', 0x8a6844, 3.55, 0.5, 1.5, 11);
@@ -3243,7 +3252,7 @@ export const CATALOG: Record<string, CatalogEntry> = {
       p.cyl(3.35, 3.6, 0.35, 'cobble', 0x9b978f, 0, 0.18, 0, 18);      // Pflasterring
       p.cyl(2.85, 3.05, 1.05, 'stone', 0xa8a195, 0, 0.72, 0, 16);      // Beckenwand
       p.cyl(3.08, 2.92, 0.26, 'stone', 0x8f8a82, 0, 1.32, 0, 16);      // Beckenrand
-      p.cyl(2.62, 2.62, 0.1, 'plain', 0x2e6f8e, 0, 1.28, 0, 16);       // Wasser
+      p.cyl(2.62, 2.62, 0.1, 'plain', 0x2a5568, 0, 1.28, 0, 16);       // Wasser
       for (let i = 0; i < 8; i++) {                                     // Randpfeilerchen
         const a = (i / 8) * Math.PI * 2 + 0.39;
         p.box(0.34, 0.62, 0.34, 'stone', 0x99938a, Math.sin(a) * 2.98, 1.55, Math.cos(a) * 2.98, { ry: a });
@@ -3343,14 +3352,14 @@ export const CATALOG: Record<string, CatalogEntry> = {
       p.limb(1.12, 0.05, 0.16, 0.92, 1.55, 0.2, 0.045, 0.025, 'planks', 0x44542f);
       p.laub(0.5, 0x2f5226, 0x63904a, 907, 1.05, 1.45, 0.18, 0.95, 0.85, 0.8);
       for (let i = 0; i < 5; i++)
-        p.box(0.13, 0.13, 0.13, 'plain', 0xc2546a, 0.82 + (i % 3) * 0.24, 1.25 + Math.floor(i / 3) * 0.35,
+        p.box(0.13, 0.13, 0.13, 'plain', 0xa84e5c, 0.82 + (i % 3) * 0.24, 1.25 + Math.floor(i / 3) * 0.35,
               0.42, { ry: i * 0.7 });
       p.laub(0.85, 0x2c4d26, 0x5c8a44, 911, -2.9, 0.62, -0.75, 1.7, 0.75, 0.85);
-      p.laub(0.8, 0x33572b, 0x679544, 919, 2.95, 0.58, -0.75, 1.6, 0.72, 0.85);
+      p.laub(0.8, 0x33572b, 0x56763a, 919, 2.95, 0.58, -0.75, 1.6, 0.72, 0.85);
       for (let i = 0; i < 3; i++)
         p.box(1.15, 0.09, 0.8, 'cobble', 0x9b978f, (i % 2) * 0.14 - 0.07, 0.045, 0.75 + i * 0.9);
       p.cyl(0.3, 0.24, 0.55, 'plain', 0xa8684a, -1.65, 0.28, 0.75, 10); // Blumentopf
-      p.laub(0.42, 0x3a6130, 0x77a652, 929, -1.65, 0.72, 0.75, 1, 0.75, 1);
+      p.laub(0.42, 0x3a6130, 0x5f7f42, 929, -1.65, 0.72, 0.75, 1, 0.75, 1);
       // Zaunsegmente + Pfosten + halb offenes Tor; Durchgang daneben frei
       p.colliders.push(
         { x: -2.5, z: 0, w: 3.0, d: 0.22 }, { x: 2.5, z: 0, w: 3.0, d: 0.22 },
@@ -3365,9 +3374,9 @@ export const CATALOG: Record<string, CatalogEntry> = {
       const p = new Parts();
       p.cyl(2.15, 2.45, 0.3, 'dirt', 0x8a7350, 0, 0.15, 0, 14);        // Untergrund
       // Geschichteter Heukegel (drei Lagen, Stroh-Textur)
-      p.cyl(1.55, 2.25, 1.5, 'thatch', 0xc9a95e, 0, 1.0, 0, 14);
+      p.cyl(1.55, 2.25, 1.5, 'thatch', 0xa68d58, 0, 1.0, 0, 14);
       p.cyl(0.95, 1.62, 1.35, 'thatch', 0xd4b46a, 0.06, 2.35, -0.04, 14);
-      p.cone(1.05, 1.7, 'thatch', 0xbd9a52, 0.1, 3.8, -0.06, 14);
+      p.cone(1.05, 1.7, 'thatch', 0x9c814f, 0.1, 3.8, -0.06, 14);
       for (const [r, y] of [[2.02, 1.32], [1.42, 2.62], [0.82, 3.62]] as const)
         p.cyl(r, r + 0.12, 0.22, 'thatch', 0xa9873f, 0.03, y, -0.02, 14); // Schichtkanten
       p.box(0.14, 1.5, 0.14, 'planks', HOLZ_DUNKEL, 0.1, 4.95, -0.06, { rz: 0.05 }); // Mittelpfahl
@@ -3381,7 +3390,7 @@ export const CATALOG: Record<string, CatalogEntry> = {
         p.box(0.04, 0.5, 0.04, 'plain', 0x8a8f96, -2.52 + s * 0.11, 1.95, 1.35, { rz: 0.38 });
       for (let i = 0; i < 6; i++) {
         const a = i * 1.13 + 0.4;
-        stein(p, 0.42, 'thatch', i % 2 ? 0xd4b46a : 0xc9a95e,
+        stein(p, 0.42, 'thatch', i % 2 ? 0xd4b46a : 0xa68d58,
               Math.sin(a) * 2.55, 0.2, Math.cos(a) * 2.55, 1.3, 0.45, 1.05, a, 349 + i);
       }
       p.cyl(0.62, 0.62, 1.0, 'thatch', 0xd0af62, -2.9, 0.62, -0.9, 12, { rz: Math.PI / 2, ry: 0.5 }); // Ballen
@@ -3403,7 +3412,7 @@ export const CATALOG: Record<string, CatalogEntry> = {
         boden: { mat: 'plain', hex: 0x8d8880 },
       });
       p.box(6.9, 0.3, 5.9, 'planks', HOLZ_DUNKEL, -0.6, 4.08, 0);      // Decke EG
-      p.box(6.4, 2.3, 5.4, 'plaster', 0xe6d9bd, -0.6, 5.38, 0);        // OG Putz/Fachwerk
+      p.box(6.4, 2.3, 5.4, 'plaster', 0xcdbb9c, -0.6, 5.38, 0);        // OG Putz/Fachwerk
       for (const x of [-3.6, -0.6, 2.4]) {
         p.box(0.24, 2.3, 0.16, 'planks', HOLZ_DUNKEL, x, 5.38, 2.74);
         p.box(0.24, 2.3, 0.16, 'planks', HOLZ_DUNKEL, x, 5.38, -2.74);
@@ -3447,7 +3456,7 @@ export const CATALOG: Record<string, CatalogEntry> = {
       }
       p.box(0.3, 0.3, 2.9, 'planks', HOLZ_DUNKEL, 4.28, 3.05, 0);
       p.box(2.3, 0.85, 8.6, 'stone', 0x8d9682, 3.7, 0.42, 0);          // Grabenwände (Block)
-      p.box(1.75, 0.16, 8.7, 'plain', 0x2e6f8e, 3.7, 0.9, 0);          // Wasser im Graben
+      p.box(1.75, 0.16, 8.7, 'plain', 0x2a5568, 3.7, 0.9, 0);          // Wasser im Graben
       p.box(2.0, 1.5, 0.22, 'planks', 0x6e5138, 3.7, 1.35, -3.55);     // Schütztafel
       for (const sx of [-1, 1]) p.box(0.2, 2.2, 0.2, 'planks', HOLZ_DUNKEL, 3.7 + sx * 1.0, 1.1, -3.55);
       p.box(1.5, 0.14, 0.5, 'plain', 0x9fc8dc, 3.7, 0.98, 2.85);       // Schaum unter dem Rad
@@ -3597,12 +3606,12 @@ export const CATALOG: Record<string, CatalogEntry> = {
       stein(p, 0.9, 'stone', 0x99938a, 1.95, 5.9, 0.95, 1.3, 0.48, 0.9, 2.0, 439);
       stein(p, 0.75, 'moss', 0x99a18e, -1.35, 7.35, 0.75, 1.25, 0.45, 0.85, 1.1, 443);
       // Gras oben + Büsche auf Gesimsen + kleine Kiefer am Fuß
-      p.laub(1.55, 0x3d6130, 0x77a652, 937, -0.3, 9.35, -0.95, 1.45, 0.38, 0.95);
+      p.laub(1.55, 0x3d6130, 0x5f7f42, 937, -0.3, 9.35, -0.95, 1.45, 0.38, 0.95);
       p.laub(0.62, 0x33572b, 0x63904a, 941, -2.2, 4.45, 1.25, 1.15, 0.6, 0.9);
       p.laub(0.55, 0x2c4d26, 0x5c8a44, 947, 2.0, 6.35, 1.0, 1.1, 0.58, 0.85);
       p.limb(3.15, 0.05, 1.9, 3.3, 1.9, 2.0, 0.17, 0.09, 'planks', 0x54402e);
-      p.laub(1.15, 0x24402c, 0x4a7a4a, 953, 3.35, 2.65, 2.05, 1.15, 0.45, 1.05);
-      p.laub(0.85, 0x2a4a30, 0x527f4e, 967, 3.3, 3.35, 2.0, 1.05, 0.45, 0.95);
+      p.laub(1.15, 0x24402c, 0x3f6840, 953, 3.35, 2.65, 2.05, 1.15, 0.45, 1.05);
+      p.laub(0.85, 0x2a4a30, 0x466e44, 967, 3.3, 3.35, 2.0, 1.05, 0.45, 0.95);
       // Geröllhalde am Fuß
       schutt(p, -1.9, 2.55, 9, 2.0, 449);
       schutt(p, 2.3, 2.35, 8, 1.8, 457);
@@ -3629,10 +3638,10 @@ export const CATALOG: Record<string, CatalogEntry> = {
         felsBlock(p, r, i === 2 ? 'moss' : 'stone', i % 2 ? 0x86827c : 0x7a766e,
                   x, y, (i % 2) * 0.18 - 0.09, 1.05, 0.72, 0.92, i * 0.85, 499 + i * 11);
       });
-      p.laub(1.25, 0x3d6130, 0x77a652, 971, 0.15, 6.35, 0, 1.5, 0.36, 0.9); // Gras auf dem Bogen
+      p.laub(1.25, 0x3d6130, 0x5f7f42, 971, 0.15, 6.35, 0, 1.5, 0.36, 0.9); // Gras auf dem Bogen
       p.laub(0.6, 0x33572b, 0x63904a, 977, -2.5, 5.05, 0.35, 1.1, 0.55, 0.85);
       p.limb(2.75, 4.55, 0.3, 2.95, 5.9, 0.4, 0.11, 0.06, 'planks', 0x54402e); // Zwergkiefer
-      p.laub(0.85, 0x24402c, 0x4a7a4a, 983, 3.0, 6.25, 0.42, 1.15, 0.45, 1);
+      p.laub(0.85, 0x24402c, 0x3f6840, 983, 3.0, 6.25, 0.42, 1.15, 0.45, 1);
       schutt(p, -3.9, 2.0, 6, 1.2, 503);
       schutt(p, 4.0, 1.8, 6, 1.2, 509);
       moosFleck(p, -3.5, 2.7, 0.95, 0.85, -0.5, 521);
@@ -3686,7 +3695,7 @@ export const CATALOG: Record<string, CatalogEntry> = {
     name: 'Riesenpilz', category: 'Natur', footprint: 1.15, height: 4.4,
     build() {
       const p = new TreeParts();
-      p.cyl(1.55, 1.85, 0.28, 'moss', 0x6d8a4a, 0, 0.14, 0, 14);       // Moosring
+      p.cyl(1.55, 1.85, 0.28, 'moss', 0x5a7240, 0, 0.14, 0, 14);       // Moosring
       // Dicker Stiel mit Ring (Velum) und Knolle
       p.cyl(0.62, 0.95, 2.5, 'plain', 0xe6dcc4, 0, 1.45, 0, 12);
       p.cyl(0.95, 1.12, 0.55, 'plain', 0xdccdaa, 0, 0.35, 0, 12);
@@ -3723,7 +3732,7 @@ export const CATALOG: Record<string, CatalogEntry> = {
         const a = i * 0.95 + 0.3;
         const g = new THREE.ConeGeometry(0.09, 0.62, 5);
         g.scale(1, 1, 0.42);
-        p.add(g, 'flora', i % 2 ? 0x5c8c40 : 0x6d9c48,
+        p.add(g, 'flora', i % 2 ? 0x4f6c36 : 0x5c7a3e,
               Math.sin(a) * 1.55, 0.31, Math.cos(a) * 1.55,
               { rx: Math.cos(a) * 0.3, rz: -Math.sin(a) * 0.3 });
       }
@@ -3736,7 +3745,7 @@ export const CATALOG: Record<string, CatalogEntry> = {
     build() {
       const p = new Parts();
       const rumpf = 0x5d4030, rumpfHell = 0x7d5c3d, gold = 0xc9a227;
-      const segel = 0xeee3c8, rot = 0x8e2f35;
+      const segel = 0xd6c8ac, rot = 0x8e2f35;
       // Seil/Tau zwischen zwei Punkten (dünner Zylinder)
       const seil = (a: [number, number, number], b: [number, number, number], r = 0.035) => {
         const va = new THREE.Vector3(...a), vb = new THREE.Vector3(...b);
@@ -3773,7 +3782,7 @@ export const CATALOG: Record<string, CatalogEntry> = {
           }
         }
       }
-      p.box(6.9, 0.24, 25.6, 'planks', 0x9a7148, 0, 4.55, 0);               // Deck
+      p.box(6.9, 0.24, 25.6, 'planks', 0x84643f, 0, 4.55, 0);               // Deck
       for (let i = 0; i < 9; i++)                                           // Decksplanken-Linien
         p.box(0.09, 0.05, 25.2, 'planks', HOLZ_DUNKEL, -3.2 + i * 0.8, 4.69, 0);
       // Kanonenluken + Rohre beidseitig
@@ -3822,7 +3831,7 @@ export const CATALOG: Record<string, CatalogEntry> = {
       // Decksladung, Ladeluken, Spill, Steuerrad, Deckskanonen
       for (const [x, z, s, ry] of [[-2.2, 2.6, 1.15, 0.2], [2.3, 3.4, 1.0, -0.3],
                                    [-2.4, -4.6, 1.05, 0.5], [2.2, -5.4, 0.9, 0.1]] as const) {
-        p.box(s, s, s, 'planks', 0xb08c5e, x, 4.67 + s / 2, z, { ry });
+        p.box(s, s, s, 'planks', 0x9a7a52, x, 4.67 + s / 2, z, { ry });
         p.box(s + 0.08, 0.14, s + 0.08, 'planks', HOLZ_DUNKEL, x, 4.72 + s, z, { ry });
         p.colliders.push({ x, z, w: s, d: s, ry });
       }
@@ -3928,7 +3937,7 @@ export const CATALOG: Record<string, CatalogEntry> = {
       // Taurolle + Kiste am Rand
       p.cyl(0.55, 0.6, 0.3, 'plain', 0x8a7a5c, 1.9, 1.12, 4.6, 12);
       p.cyl(0.3, 0.34, 0.34, 'plain', 0x77664c, 1.9, 1.14, 4.6, 10);
-      p.box(0.95, 0.95, 0.95, 'planks', 0xb08c5e, 2.35, 1.45, -4.5, { ry: 0.3 });
+      p.box(0.95, 0.95, 0.95, 'planks', 0x9a7a52, 2.35, 1.45, -4.5, { ry: 0.3 });
       p.colliders.push({ x: 2.35, z: -4.5, w: 0.95, d: 0.95, ry: 0.3 });
       return ende(p, 'kai');
     },
@@ -3939,7 +3948,7 @@ export const CATALOG: Record<string, CatalogEntry> = {
       const p = new Parts();
       // Rampe entlang +Z: unten y=0,95 (Kai) → oben y=4,62 (Schiffsdeck).
       const len = 13.6, rise = 3.67, ang = Math.atan2(rise, 13);
-      p.box(1.7, 0.18, len, 'planks', 0x9a7148, 0, 2.72, 0, { rx: -ang });
+      p.box(1.7, 0.18, len, 'planks', 0x84643f, 0, 2.72, 0, { rx: -ang });
       for (let i = 0; i < 11; i++) {                                        // Trittleisten
         const u = -6 + i * 1.2;
         p.box(1.74, 0.09, 0.24, 'planks', HOLZ_DUNKEL, 0,
@@ -3987,7 +3996,7 @@ export const CATALOG: Record<string, CatalogEntry> = {
       p.box(1.7, 1.9, 0.14, 'planks', 0x5d4030, 0, 7.15, 5.45);             // Lukentür
       p.box(0.24, 0.24, 3.4, 'planks', HOLZ_DUNKEL, 0, 8.55, 6.2);          // Kranbalken
       p.box(0.05, 3.4, 0.05, 'plain', 0x3a342c, 0, 6.8, 7.7);              // Lastseil
-      p.box(1.05, 1.05, 1.05, 'planks', 0xb08c5e, 0, 4.6, 7.7, { ry: 0.25 }); // hängende Kiste
+      p.box(1.05, 1.05, 1.05, 'planks', 0x9a7a52, 0, 4.6, 7.7, { ry: 0.25 }); // hängende Kiste
       p.sph(0.13, 'plain', 0x2b2e33, 0, 5.28, 7.7);
       tuerDoppelOffen(p, 0, 4.5, 0, 3.6, 3.8, 0x5d4030);
       fenster(p, -4.6, 3.4, 4.52, 0); fenster(p, 4.6, 3.4, 4.52, 0);
@@ -3995,7 +4004,7 @@ export const CATALOG: Record<string, CatalogEntry> = {
       fenster(p, -3.8, 3.4, -4.52, Math.PI); fenster(p, 0, 3.6, -4.52, Math.PI);
       fenster(p, 3.8, 3.4, -4.52, Math.PI);
       fenster(p, 6.52, 3.4, 0, Math.PI / 2); fenster(p, -6.52, 3.4, 0, -Math.PI / 2);
-      p.box(2.6, 0.7, 0.12, 'planks', 0xb08c5e, 3.4, 4.55, 4.62);           // Schild
+      p.box(2.6, 0.7, 0.12, 'planks', 0x9a7a52, 3.4, 4.55, 4.62);           // Schild
       p.box(1.9, 0.16, 0.14, 'plain', 0x4a3826, 3.4, 4.55, 4.64);
       wandLaterne(p, -2.6, 3.3, 4.75); wandLaterne(p, 2.6, 3.3, 4.75);
       p.box(4.4, 0.2, 1.8, 'stone', 0xa39d94, 0, 0.1, 5.3);                 // Laderampe
@@ -4036,7 +4045,7 @@ export const CATALOG: Record<string, CatalogEntry> = {
       for (let i = 0; i < 7; i++)                                           // Randpfosten
         for (const sz of [-1, 1])
           p.box(0.2, 0.95, 0.2, 'planks', HOLZ, -6.6 + i * 2.2, 0.5, sz * 5.0);
-      p.box(13.4, 0.14, 1.15, 'planks', 0x9a7148, 0, 0.62, 0);              // Laufsteg
+      p.box(13.4, 0.14, 1.15, 'planks', 0x84643f, 0, 0.62, 0);              // Laufsteg
       for (let i = 0; i < 9; i++)
         p.box(0.24, 0.07, 1.2, 'planks', HOLZ_DUNKEL, -6 + i * 1.5, 0.72, 0);
       for (const [x, z, s] of [[-5.2, -3.2, 1.15], [0.4, 3.3, 0.9], [5.4, 2.9, 1.3],
@@ -4071,7 +4080,7 @@ export const CATALOG: Record<string, CatalogEntry> = {
       p.cyl(0.04, 0.04, 1.9, 'planks', HOLZ, 1.75, 1.05, 1.9, 6, { rz: 0.55 }); // Schaufel
       p.box(0.34, 0.46, 0.07, 'plain', 0x8a929c, 2.28, 0.32, 1.9, { rz: 0.3 });
       p.box(0.14, 1.7, 0.14, 'planks', HOLZ_DUNKEL, -1.9, 0.85, 2.7);       // Schild
-      p.box(1.15, 0.5, 0.09, 'planks', 0xb08c5e, -1.9, 1.55, 2.7, { ry: 0.4 });
+      p.box(1.15, 0.5, 0.09, 'planks', 0x9a7a52, -1.9, 1.55, 2.7, { ry: 0.4 });
       p.box(0.8, 0.14, 0.11, 'plain', 0x4a3826, -1.9, 1.55, 2.72, { ry: 0.4 });
       return p.list;
     },
@@ -4081,7 +4090,7 @@ export const CATALOG: Record<string, CatalogEntry> = {
     build() {
       const p = new Parts();
       const kiste = (x: number, y: number, z: number, s: number, ry: number) => {
-        p.box(s, s, s, 'planks', 0xb08c5e, x, y, z, { ry });
+        p.box(s, s, s, 'planks', 0x9a7a52, x, y, z, { ry });
         p.box(s + 0.08, 0.15, s + 0.08, 'planks', HOLZ_DUNKEL, x, y + s / 2, z, { ry });
         p.box(s + 0.08, 0.15, s + 0.08, 'planks', HOLZ_DUNKEL, x, y - s / 2 + 0.08, z, { ry });
       };
@@ -4161,7 +4170,7 @@ export const CATALOG: Record<string, CatalogEntry> = {
           p.cone(0.11, 0.24, 'plain', 0x7c9aa8, x, y - 0.92, 0, 6, { rx: Math.PI });
         }
       }
-      p.box(0.95, 0.55, 0.75, 'planks', 0xb08c5e, 2.55, 0.3, 0.5, { ry: 0.3 });
+      p.box(0.95, 0.55, 0.75, 'planks', 0x9a7a52, 2.55, 0.3, 0.5, { ry: 0.3 });
       p.cyl(0.38, 0.32, 0.78, 'planks', 0x8a6844, -2.6, 0.4, 0.55, 10);
       return ende(p, 'fischgestell');
     },
@@ -4170,9 +4179,9 @@ export const CATALOG: Record<string, CatalogEntry> = {
     name: 'Seeboje', category: 'Hafen', footprint: 0.85, height: 2.2,
     build() {
       const p = new Parts();
-      p.cyl(0.75, 0.95, 0.85, 'plain', 0xa63a3a, 0, 0.42, 0, 11);
-      p.cyl(0.78, 0.78, 0.3, 'plain', 0xf0ead8, 0, 0.72, 0, 11);
-      p.cone(0.62, 0.95, 'plain', 0xa63a3a, 0, 1.32, 0, 11);
+      p.cyl(0.75, 0.95, 0.85, 'plain', 0x7e3a34, 0, 0.42, 0, 11);
+      p.cyl(0.78, 0.78, 0.3, 'plain', 0xd8cdb4, 0, 0.72, 0, 11);
+      p.cone(0.62, 0.95, 'plain', 0x7e3a34, 0, 1.32, 0, 11);
       p.box(0.1, 0.85, 0.1, 'plain', 0x2b2e33, 0, 2.05, 0);
       p.sph(0.2, 'emissive', 0xffd9a0, 0, 2.55, 0);
       p.cone(0.3, 0.32, 'plain', 0x2b2e33, 0, 2.85, 0, 4, { ry: Math.PI / 4 });
@@ -4460,7 +4469,7 @@ export const CATALOG: Record<string, CatalogEntry> = {
         sockel: { h: 0.65, mat: 'stone', hex: 0x87827a },
         boden: { mat: 'cobble', hex: 0xa39d94 },
       });
-      p.prism(14.8, 4.6, 10.8, 'roof', 0x44586e, 0, 5.6, 0);           // Schieferdach
+      p.prism(14.8, 4.6, 10.8, 'roof', 0x38434f, 0, 5.6, 0);           // Schieferdach
       p.box(0.36, 0.28, 10.9, 'planks', HOLZ_DUNKEL, 0, 10.28, 0);
       // Säulen-Vorhalle + Giebel + Goldmünzen-Schild
       for (const sx of [-5.4, -2.7, 2.7, 5.4]) {
@@ -4505,7 +4514,7 @@ export const CATALOG: Record<string, CatalogEntry> = {
       }
       p.box(9.2, 3.4, 0.24, 'planks', 0x8a6a4e, 0, 1.7, -2.95);        // Rückwand
       p.colliders.push({ x: 0, z: -2.95, w: 9.2, d: 0.3 });
-      p.prism(10.2, 2.1, 7.6, 'thatch', 0xb09a6a, 0, 3.9, 0);          // Dach
+      p.prism(10.2, 2.1, 7.6, 'thatch', 0x97855e, 0, 3.9, 0);          // Dach
       p.box(0.3, 0.24, 7.7, 'planks', HOLZ_DUNKEL, 0, 6.04, 0);
       // Sägetisch mit Kreissägeblatt + Stamm
       p.box(4.6, 0.85, 1.5, 'planks', 0x7d5c3d, 0, 0.45, 0.2);
@@ -4524,7 +4533,7 @@ export const CATALOG: Record<string, CatalogEntry> = {
       holzStapel(p, 3.5, 2.1, -0.15);
       p.colliders.push({ x: -3.4, z: 2.2, r: 1.0 }, { x: 3.5, z: 2.1, r: 1.0 });
       for (let i = 0; i < 4; i++)                                      // Bretterstapel
-        p.box(3.4, 0.13, 0.85, 'planks', i % 2 ? 0xb08c5e : 0xa87f57,
+        p.box(3.4, 0.13, 0.85, 'planks', i % 2 ? 0x9a7a52 : 0xa87f57,
               3.1, 0.16 + i * 0.17, -1.9, { ry: 0.06 * (i - 1) });
       p.colliders.push({ x: 3.1, z: -1.9, w: 3.4, d: 0.95 });
       stein(p, 0.8, 'plain', 0xd8c49a, -3.2, 0.3, -1.8, 1.3, 0.55, 1.1, 0.4, 521); // Sägemehl
@@ -4536,18 +4545,18 @@ export const CATALOG: Record<string, CatalogEntry> = {
     build() {
       const p = new Parts();
       p.box(3.6, 1.05, 1.5, 'planks', HOLZ, 0, 0.53, 0.35);
-      p.box(3.8, 0.12, 1.7, 'planks', 0xb08c5e, 0, 1.12, 0.35);
+      p.box(3.8, 0.12, 1.7, 'planks', 0x9a7a52, 0, 1.12, 0.35);
       for (const sx of [-1, 1]) for (const sz of [-1, 1])
         p.box(0.16, 2.9, 0.16, 'planks', HOLZ_DUNKEL, sx * 1.85, 1.45, sz * 1.05);
       for (let i = 0; i < 6; i++)                                      // grün/goldene Markise
-        p.box(0.72, 0.07, 2.9, 'plain', i % 2 ? 0xe8d9a8 : 0x3f6e4e,
+        p.box(0.72, 0.07, 2.9, 'plain', i % 2 ? 0xcbb98e : 0x3a5a44,
               -1.8 + i * 0.72, 3.05, 0, { rx: 0.18 });
-      p.box(4.3, 0.34, 0.06, 'plain', 0x3f6e4e, 0, 2.72, 1.42);
-      const stoffe = [0x7a4a8e, 0x3f5e78, 0xc2546a, 0xe0b84a, 0x5c8a4a];
+      p.box(4.3, 0.34, 0.06, 'plain', 0x3a5a44, 0, 2.72, 1.42);
+      const stoffe = [0x5d466e, 0x3a5064, 0xa84e5c, 0xc2a05c, 0x4e703e];
       stoffe.forEach((hex, i) =>                                       // Stoffballen
         p.cyl(0.19, 0.19, 1.25, 'plain', hex, -1.35 + i * 0.68, 1.42, 0.35, 9,
               { rx: Math.PI / 2 }));
-      p.box(0.9, 0.5, 0.7, 'planks', 0xb08c5e, 2.3, 0.25, 0.8, { ry: 0.3 });
+      p.box(0.9, 0.5, 0.7, 'planks', 0x9a7a52, 2.3, 0.25, 0.8, { ry: 0.3 });
       p.colliders.push({ x: 0, z: 0.35, w: 3.6, d: 1.5 });
       for (const sx of [-1, 1]) for (const sz of [-1, 1])
         p.colliders.push({ x: sx * 1.85, z: sz * 1.05, r: 0.14 });
@@ -4563,9 +4572,9 @@ export const CATALOG: Record<string, CatalogEntry> = {
       for (const sx of [-1, 1]) for (const sz of [-1, 1])
         p.box(0.16, 2.9, 0.16, 'planks', HOLZ_DUNKEL, sx * 1.85, 1.45, sz * 1.05);
       for (let i = 0; i < 6; i++)                                      // blau/weiße Markise
-        p.box(0.72, 0.07, 2.9, 'plain', i % 2 ? 0xf0f2ee : 0x3a6e8e,
+        p.box(0.72, 0.07, 2.9, 'plain', i % 2 ? 0xd8d5c8 : 0x37586e,
               -1.8 + i * 0.72, 3.05, 0, { rx: 0.18 });
-      p.box(4.3, 0.34, 0.06, 'plain', 0x3a6e8e, 0, 2.72, 1.42);
+      p.box(4.3, 0.34, 0.06, 'plain', 0x37586e, 0, 2.72, 1.42);
       for (let k = 0; k < 3; k++) {                                    // Fischkisten
         p.box(0.95, 0.32, 0.8, 'planks', 0xa8906c, -1.25 + k * 1.25, 1.34, 0.35);
         for (let i = 0; i < 3; i++)

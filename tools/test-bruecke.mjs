@@ -23,6 +23,8 @@ const ziel = join(dir, 'bundle.mjs');
 execFileSync(join(wurzel, 'node_modules/.bin/esbuild'), [
   join(dir, 'einstieg.ts'), '--bundle', '--format=esm', `--outfile=${ziel}`,
   `--alias:three=${join(wurzel, 'node_modules/three/build/three.module.js')}`,
+  // v1.2.0: catalog.ts importiert mergeVertices aus three/addons
+  `--alias:three/addons=${join(wurzel, 'node_modules/three/examples/jsm')}`,
 ], { stdio: 'inherit' });
 const {
   HOLZBRUECKE, STEINBRUECKE, brueckenDeckY, Terrain, CollisionWorld,

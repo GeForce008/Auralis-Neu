@@ -155,7 +155,7 @@ export function ribbonGeometry(
 export function pathGeometry(path: MapPath, terrain: Terrain): THREE.BufferGeometry {
   return ribbonGeometry(path.points, terrain, {
     width: path.width, lift: 0.07, edgeDrop: 0.16, uvMeters: 2.4,
-    color: path.kind === 'pflaster' ? [1.15, 1.12, 1.05] : path.kind === 'sandweg' ? [1.3, 1.18, 0.92] : [1.65, 1.42, 1.12],
+    color: path.kind === 'pflaster' ? [1.02, 1.0, 0.94] : path.kind === 'sandweg' ? [1.12, 1.02, 0.8] : [1.35, 1.18, 0.94],
   });
 }
 

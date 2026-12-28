@@ -115,17 +115,19 @@ renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap; // PCFSoft gibt es in three 0.188 nicht mehr
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.14;
+renderer.toneMappingExposure = 1.16; // v1.2.0: weniger Auswaschung, mehr Kontrast
 app.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x87b5d9);
-scene.fog = new THREE.Fog(0x9dbfd9, 190, 540);
+scene.background = new THREE.Color(0x7d9cb8);
+scene.fog = new THREE.Fog(0xa8b6ba, 150, 520);
 const camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.1, 1600);
 
-const hemi = new THREE.HemisphereLight(0xcfe6ff, 0x5c6b4a, 0.95);
+// v1.2.0: Fülllicht runter, Sonne rauf – Schattenseiten bleiben
+// schattig (erwachsener Kontrast), statt alles gleich hell zu fluten.
+const hemi = new THREE.HemisphereLight(0xb9c9d4, 0x4a5238, 0.85);
 scene.add(hemi);
-const sun = new THREE.DirectionalLight(0xfff1d6, 2.4);
+const sun = new THREE.DirectionalLight(0xfff0d2, 2.6);
 sun.castShadow = true;
 sun.shadow.mapSize.set(4096, 4096);
 sun.shadow.radius = 4;
@@ -244,7 +246,7 @@ function questEreignis(e: { art: string; text: string; belohnung?: { gold: numbe
 }
 
 const playerFig: Figure = makeFigure({
-  skin: 0xe8b48c, shirt: 0x3f6d8e, pants: 0x4a4038, cloak: 0x7a2e35,
+  skin: 0xdfae86, shirt: 0x37586e, pants: 0x443a32, cloak: 0x66282f,
   hair: 0x3a2a1c, weapon: true,
 });
 scene.add(playerFig.group);
@@ -358,10 +360,12 @@ function einstellungenAnwenden(e: Einstellungen): void {
   // Shader-Paket: Exposure + Farbgrading-Filter + Himmel-Glut.
   // (Vignette/Filmgrain/Glow macht das CSS-Overlay im HUD.)
   const stilWerte = {
-    realistisch: { exposure: 1.14, filter: '', glow: 1 },
-    kino: { exposure: 1.08, filter: 'saturate(0.92) contrast(1.14)', glow: 1.25 },
-    fantasy: { exposure: 1.22, filter: 'saturate(1.38) contrast(1.06)', glow: 1.6 },
-    duester: { exposure: 0.94, filter: 'saturate(0.62) brightness(0.92) contrast(1.08)', glow: 0.55 },
+    // v1.2.0: „Standard“ ist jetzt selbst der erwachsene Look
+    // (Palette/Licht/Shader-Grading), die Pakete variieren nur noch.
+    realistisch: { exposure: 1.16, filter: '', glow: 0.85 },
+    kino: { exposure: 1.08, filter: 'saturate(0.9) contrast(1.15)', glow: 1.05 },
+    fantasy: { exposure: 1.2, filter: 'saturate(1.32) contrast(1.05)', glow: 1.45 },
+    duester: { exposure: 0.95, filter: 'saturate(0.58) brightness(0.9) contrast(1.1)', glow: 0.45 },
   }[e.stilPaket];
   renderer.toneMappingExposure = stilWerte.exposure;
   renderer.domElement.style.filter = stilWerte.filter;
@@ -905,14 +909,14 @@ function spawnPortals(m: GameMap, terr: Terrain): void {
     group.position.set(def.x, y, def.z);
     group.rotation.y = def.ry;
     const ringMat = new THREE.MeshStandardMaterial({
-      color: 0x3a2a5e, emissive: 0x8a5cff, emissiveIntensity: 1.5, roughness: 0.4,
+      color: 0x342a4a, emissive: 0x4a3e66, emissiveIntensity: 0.4, roughness: 0.4,
     });
     const ring = new THREE.Mesh(new THREE.TorusGeometry(1.35, 0.13, 10, 28), ringMat);
     ring.position.y = 1.7;
     group.add(ring);
     const disc = new THREE.Mesh(
       new THREE.CircleGeometry(1.28, 28),
-      new THREE.MeshBasicMaterial({ color: 0x6a4fd0, transparent: true, opacity: 0.4, side: THREE.DoubleSide }),
+      new THREE.MeshBasicMaterial({ color: 0x554a72, transparent: true, opacity: 0.35, side: THREE.DoubleSide }),
     );
     disc.position.y = 1.7;
     group.add(disc);
@@ -1067,7 +1071,7 @@ async function loadMap(id: string, arrivalPortalId?: string): Promise<void> {
       .map((o) => ({ x: o.x, y: terrain!.heightAt(o.x, o.z) + 1.4, z: o.z, farbe: 0xff8c3a })),
     ...map.objects.filter((o) => o.type === 'teleporter')
       .map((o) => ({ x: o.x, y: terrain!.heightAt(o.x, o.z) + 2.4, z: o.z, farbe: 0x9a7bff })),
-    ...map.portals.map((pt) => ({ x: pt.x, y: terrain!.heightAt(pt.x, pt.z) + 1.8, z: pt.z, farbe: 0x8a5cff })),
+    ...map.portals.map((pt) => ({ x: pt.x, y: terrain!.heightAt(pt.x, pt.z) + 1.8, z: pt.z, farbe: 0x7a62a8 })),
   ];
 
   // Umgebung je Map: Keller = dunkel mit Laternenlicht, Wetter aus.

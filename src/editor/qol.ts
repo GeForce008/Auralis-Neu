@@ -282,15 +282,15 @@ interface DayKey {
 
 // Stützstellen über den Tag; dazwischen wird weich überblendet.
 const DAY_KEYS: DayKey[] = [
-  { hour: 0, sun: 0.5, sunColor: [0.55, 0.65, 0.95], hemi: 0.36, skyTop: [0.05, 0.08, 0.18], horizon: [0.14, 0.18, 0.30], exposure: 0.88 },
+  { hour: 0, sun: 0.55, sunColor: [0.56, 0.66, 0.8], hemi: 0.34, skyTop: [0.04, 0.06, 0.12], horizon: [0.08, 0.11, 0.18], exposure: 0.86 },
   { hour: 5, sun: 0.55, sunColor: [0.60, 0.68, 0.95], hemi: 0.38, skyTop: [0.06, 0.10, 0.22], horizon: [0.18, 0.20, 0.34], exposure: 0.9 },
   { hour: 7, sun: 1.15, sunColor: [1.0, 0.62, 0.38], hemi: 0.42, skyTop: [0.20, 0.34, 0.58], horizon: [0.98, 0.62, 0.40], exposure: 0.95 },
-  { hour: 10, sun: 2.35, sunColor: [1.0, 0.94, 0.84], hemi: 0.80, skyTop: [0.29, 0.46, 0.72], horizon: [0.76, 0.82, 0.89], exposure: 1.05 },
-  { hour: 13, sun: 2.5, sunColor: [1.0, 0.96, 0.88], hemi: 0.88, skyTop: [0.27, 0.45, 0.74], horizon: [0.78, 0.84, 0.91], exposure: 1.06 },
-  { hour: 17, sun: 2.0, sunColor: [1.0, 0.85, 0.62], hemi: 0.68, skyTop: [0.28, 0.42, 0.68], horizon: [0.90, 0.76, 0.60], exposure: 1.02 },
+  { hour: 10, sun: 2.55, sunColor: [1.0, 0.94, 0.82], hemi: 0.82, skyTop: [0.24, 0.35, 0.46], horizon: [0.66, 0.71, 0.73], exposure: 1.06 },
+  { hour: 13, sun: 2.6, sunColor: [1.0, 0.94, 0.82], hemi: 0.85, skyTop: [0.24, 0.35, 0.46], horizon: [0.66, 0.71, 0.73], exposure: 1.06 },
+  { hour: 17, sun: 2.3, sunColor: [1.0, 0.85, 0.62], hemi: 0.72, skyTop: [0.25, 0.36, 0.46], horizon: [0.72, 0.66, 0.58], exposure: 0.99 },
   { hour: 19.5, sun: 0.95, sunColor: [1.0, 0.52, 0.30], hemi: 0.38, skyTop: [0.16, 0.24, 0.48], horizon: [0.96, 0.50, 0.32], exposure: 0.94 },
   { hour: 21.5, sun: 0.55, sunColor: [0.58, 0.66, 0.95], hemi: 0.38, skyTop: [0.05, 0.08, 0.19], horizon: [0.15, 0.18, 0.31], exposure: 0.9 },
-  { hour: 24, sun: 0.5, sunColor: [0.55, 0.65, 0.95], hemi: 0.36, skyTop: [0.05, 0.08, 0.18], horizon: [0.14, 0.18, 0.30], exposure: 0.88 },
+  { hour: 24, sun: 0.55, sunColor: [0.56, 0.66, 0.8], hemi: 0.34, skyTop: [0.04, 0.06, 0.12], horizon: [0.08, 0.11, 0.18], exposure: 0.86 },
 ];
 
 function mixRgb(a: [number, number, number], b: [number, number, number], t: number): number {

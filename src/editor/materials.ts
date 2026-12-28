@@ -12,6 +12,7 @@ import * as THREE from 'three';
 import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 import type { TextureSets } from './types';
 import { computeSplat, patchGroundMaterial, patchPathMaterial, type SplatMaps } from '../world/ground';
+import { gradingPatch } from '../engine/grading';
 import type { GameMap } from '../world/mapformat';
 import type { Terrain } from '../world/terrain';
 
@@ -21,10 +22,11 @@ export const KNOWN_TEXTURE_SETS = [
 ] as const;
 
 /** Platzhalter-Farben, bis die Textur geladen ist (oder falls sie fehlt). */
+// v1.2.0: Platzhalter in der neuen, gedeckten Palette.
 const SET_COLORS: Record<string, string> = {
-  grass: '#5d7d3a', dirt: '#6e5136', cobble: '#7a7d82', stone: '#8a8d90',
-  brick: '#9a5a48', plaster: '#d8cbb2', planks: '#8a6844', roof: '#7a4a3a',
-  sand: '#d8c493', moss: '#5d7d46', thatch: '#c2a057',
+  grass: '#4c6234', dirt: '#5e4630', cobble: '#6a6d72', stone: '#7a7d80',
+  brick: '#86503e', plaster: '#c4b498', planks: '#755634', roof: '#6a4034',
+  sand: '#c2a87e', moss: '#4c663c', thatch: '#a08a56',
 };
 
 interface SetUrls { diff?: string; nor?: string; rough?: string }
@@ -79,13 +81,13 @@ export class MaterialFactory {
       });
     } else if (key === 'glas') {
       material = new THREE.MeshStandardMaterial({
-        color: 0xbfe3f2, roughness: 0.12, metalness: 0, transparent: true,
-        opacity: 0.28, side: THREE.DoubleSide, depthWrite: false, vertexColors: true,
+        color: 0xb9c8cc, roughness: 0.14, metalness: 0, transparent: true,
+        opacity: 0.3, side: THREE.DoubleSide, depthWrite: false, vertexColors: true,
       });
     } else if (key === 'wasser') {
       material = new THREE.MeshStandardMaterial({
-        color: 0x2e7aa8, roughness: 0.25, metalness: 0, transparent: true,
-        opacity: 0.82, side: THREE.DoubleSide, depthWrite: false,
+        color: 0x24586e, roughness: 0.25, metalness: 0, transparent: true,
+        opacity: 0.88, side: THREE.DoubleSide, depthWrite: false,
       });
     } else if (key === 'emissive') {
       material = new THREE.MeshStandardMaterial({
@@ -105,6 +107,12 @@ export class MaterialFactory {
       });
     } else {
       material = this.texturedMaterial(key, 1);
+    }
+    // v1.2.0: Editor zeigt denselben erwachsenen Look wie das Spiel.
+    // Emissive/Glas/Wasser bleiben ungegraded (Licht darf leuchten).
+    if (key !== 'emissive' && key !== 'glas' && key !== 'wasser'
+      && !key.startsWith('emissive:')) {
+      gradingPatch(material);
     }
     this.materials.set(key, material);
     return material;
@@ -126,6 +134,7 @@ export class MaterialFactory {
     if (!material) {
       material = this.texturedMaterial(map.terrain.texture, 1);
       material.vertexColors = true;
+      gradingPatch(material);
       this.materials.set(cacheKey, material);
       // Blend-Layer-Texturen laden und in die Uniforms stecken
       const layerUniform: Record<string, string> = {
@@ -175,6 +184,7 @@ export class MaterialFactory {
       material = this.texturedMaterial(setName, 1);
       material.vertexColors = true;
       patchPathMaterial(material);
+      gradingPatch(material);
       this.materials.set(cacheKey, material);
     }
     return material;

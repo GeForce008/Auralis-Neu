@@ -498,17 +498,17 @@ export class Editor implements EditorHost {
     this.renderer.shadowMap.enabled = this.einstellungen.schatten;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.05;
+    this.renderer.toneMappingExposure = 1.09; // v1.2.0 wie im Spiel
     container.appendChild(this.renderer.domElement);
 
     this.camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.1, 3000);
-    this.scene.fog = new THREE.Fog(0xc3d2e4, 260, 900);
+    this.scene.fog = new THREE.Fog(0xa8b6ba, 260, 900);
 
     // Himmel als Farbverlauf.
     this.skyUniforms = {
-      top: { value: new THREE.Color(0x4a76b8) },
-      horizon: { value: new THREE.Color(0xc3d2e4) },
-      bottom: { value: new THREE.Color(0x8a94a2) },
+      top: { value: new THREE.Color(0x3d5a76) },
+      horizon: { value: new THREE.Color(0xa8b6ba) },
+      bottom: { value: new THREE.Color(0x5c6a66) },
     };
     const sky = new THREE.Mesh(
       new THREE.SphereGeometry(1400, 24, 14),
@@ -524,9 +524,9 @@ export class Editor implements EditorHost {
     );
     this.scene.add(sky);
 
-    this.hemi = new THREE.HemisphereLight(0xcfe4ff, 0x5c6650, 0.85);
+    this.hemi = new THREE.HemisphereLight(0xb9c9d4, 0x4a5238, 0.85);
     this.scene.add(this.hemi);
-    this.sun = new THREE.DirectionalLight(0xfff1d6, 2.4);
+    this.sun = new THREE.DirectionalLight(0xfff0d2, 2.6);
     this.sun.castShadow = this.einstellungen.schatten;
     this.sun.shadow.mapSize.set(
       this.einstellungen.schattenQualitaet, this.einstellungen.schattenQualitaet);
@@ -550,10 +550,10 @@ export class Editor implements EditorHost {
   /** Stil-Paket im Editor: Exposure + Farbgrading-Filter wie im Spiel. */
   private stilAnwenden(): void {
     const werte = {
-      realistisch: { exposure: 1.05, filter: '' },
-      kino: { exposure: 1.0, filter: 'saturate(0.92) contrast(1.14)' },
-      fantasy: { exposure: 1.13, filter: 'saturate(1.38) contrast(1.06)' },
-      duester: { exposure: 0.88, filter: 'saturate(0.62) brightness(0.92) contrast(1.08)' },
+      realistisch: { exposure: 1.09, filter: '' },
+      kino: { exposure: 1.02, filter: 'saturate(0.9) contrast(1.15)' },
+      fantasy: { exposure: 1.14, filter: 'saturate(1.32) contrast(1.05)' },
+      duester: { exposure: 0.9, filter: 'saturate(0.58) brightness(0.9) contrast(1.1)' },
     }[this.einstellungen.stil];
     this.renderer.toneMappingExposure = werte.exposure;
     this.renderer.domElement.style.filter = werte.filter;
@@ -2358,7 +2358,7 @@ export class Editor implements EditorHost {
       this.skyUniforms?.top.value.setHex(0x4a76b8);
       this.skyUniforms?.horizon.value.setHex(0xc3d2e4);
       this.skyUniforms?.bottom.value.setHex(0x8a94a2);
-      this.renderer.toneMappingExposure = 1.05;
+      this.renderer.toneMappingExposure = 1.09; // v1.2.0 wie im Spiel
       return;
     }
     const preview = dayPreviewAt(hour);

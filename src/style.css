@@ -487,3 +487,98 @@ html, body { width: 100%; height: 100%; overflow: hidden; background: #0c1016;
 .questlog-eintrag.klickbar:hover { border-color: rgba(255,215,94,.75); }
 .questlog-eintrag.verfolgt { border-color: #ffd75e; background: rgba(201,162,39,.2); }
 .questlog-ziel { font-size: 13.5px; font-weight: 800; color: #ffd75e; margin-top: 5px; }
+
+/* ===== v1.2.0: UI dunkel-edel (erwachsen statt Bonbon-Gold) =====
+   Tiefes Anthrazit/Braun, gedecktes Messing statt Zitronengold,
+   Serif-Titel, kleinere Radien, ruhigere Balken. Nur Darstellung –
+   Layout, Lesbarkeit und Klickflächen bleiben wie bisher. */
+:root {
+  --messing: #b08d4a;
+  --messing-hell: #d9b45c;
+  --pergament: #e8dfca;
+  --panel-bg: rgba(11, 12, 14, .94);
+}
+html, body { background: #08090b; color: var(--pergament); }
+.menu-title, .loading-title, .panel-title, .dialog-name,
+.bench-titel, .einstellungen-titel, .quest-title, .controls-titel {
+  font-family: Georgia, 'Times New Roman', serif;
+}
+.menu-title, .loading-title {
+  background: linear-gradient(180deg, #f2e7c8, #c9a45c 58%, #8a6c2e);
+  -webkit-background-clip: text; background-clip: text;
+  -webkit-text-fill-color: transparent;
+  text-shadow: none;
+  filter: drop-shadow(0 3px 5px rgba(0,0,0,.85));
+}
+@keyframes titelSchein {
+  0%, 100% { filter: drop-shadow(0 3px 5px rgba(0,0,0,.85)) drop-shadow(0 0 14px rgba(176,141,74,.28)); }
+  50% { filter: drop-shadow(0 3px 5px rgba(0,0,0,.85)) drop-shadow(0 0 26px rgba(217,180,92,.45)); }
+}
+.menu-verlauf {
+  background: linear-gradient(120deg, rgba(10,16,24,.6), rgba(24,18,14,.5),
+    rgba(12,22,18,.52), rgba(28,20,10,.55));
+}
+.menu-ornament, .quest-title, .panel-title, .dialog-name,
+.bench-titel, .einstellungen-titel, .controls-titel,
+.kompass-seg.nord .kompass-name, .kompass-zeiger, .quest-ziel,
+.questlog-status, .gold-row, .inv-anzahl, .inv-gold, .load-prozent,
+.login-title, .login-meldung, .schadenszahl, .navi-pfeil-zeichen {
+  color: var(--messing-hell);
+}
+.kompass-seg.nord .kompass-strich, .quest-fill, .load-bar {
+  background: linear-gradient(90deg, #8a6c2e, var(--messing-hell));
+}
+.bar { border-color: rgba(176,141,74,.55); border-radius: 3px;
+  background: rgba(6,7,9,.78); }
+.bar.hp .fill { background: linear-gradient(180deg, #b03a30, #74231e); }
+.bar.xp .fill { background: linear-gradient(180deg, #7a62a8, #4e3e6e); }
+.level-badge {
+  background: linear-gradient(180deg, #3a2f1c, #241c10);
+  color: var(--messing-hell); border-color: var(--messing);
+  border-radius: 5px; font-family: Georgia, 'Times New Roman', serif;
+}
+.gold-pill, .quest-tracker, .toast, .prompt, .minimap {
+  border-color: rgba(176,141,74,.5); border-radius: 4px;
+}
+.quest-tracker { background: rgba(9,10,12,.68); border-left-color: var(--messing); }
+.toast { background: rgba(9,10,12,.82); border-left-color: #6d8a44; }
+.panel, .dialog, .bench-ergebnis, .einstellungen-panel, .bench-lauf {
+  background: var(--panel-bg); border-color: rgba(176,141,74,.55);
+  border-radius: 7px; box-shadow: 0 14px 48px rgba(0,0,0,.78);
+}
+.btn {
+  background: linear-gradient(180deg, #2c2416, #1a1409);
+  color: var(--pergament); border-color: rgba(176,141,74,.75);
+  border-radius: 5px;
+}
+.btn:hover { background: linear-gradient(180deg, #3d3018, #261c0e); }
+.btn-spielen, .bench-kopieren {
+  background: linear-gradient(180deg, #5c4718, #382a0c);
+  border-color: var(--messing-hell);
+}
+.btn-spielen:hover { background: linear-gradient(180deg, #70581e, #45340f); }
+.btn.option.active, .btn.gebiet.hier {
+  border-color: var(--messing-hell); color: #f2e7c8;
+  background: linear-gradient(180deg, #4a3a16, #2e230d);
+}
+.menu-version, .login-box, .esc-optionen, .controls, .karte-info,
+.navi-pfeil-text, .navi-marke span {
+  border-color: rgba(176,141,74,.5); border-radius: 5px;
+}
+.menu-version { color: var(--messing-hell); }
+.inv-karte, .questlog-eintrag { border-radius: 6px; }
+.questlog-eintrag.aktiv { border-left-color: var(--messing-hell); }
+.questlog-eintrag.erledigt { border-left-color: #6d8a44; }
+.questlog-eintrag.erledigt .questlog-status { color: #9ab87a; }
+.perf, .admin-info { color: #a8c498; }
+.toast, .quest-text, .dialog-text { color: #ece3ce; }
+/* Standard-Stil bekommt jetzt eine dezente Vignette (Kino bleibt stärker) */
+.grading-overlay.stil-realistisch {
+  display: block;
+  background: radial-gradient(ellipse at center, transparent 62%, rgba(4,5,8,.34) 100%);
+}
+.grading-overlay.stil-fantasy {
+  background: radial-gradient(ellipse at center, rgba(217,180,92,.08) 0%,
+    transparent 55%, rgba(40,24,52,.3) 100%);
+}
+.schadenszahl { text-shadow: 0 2px 4px #000, 0 0 9px rgba(176,110,40,.55); }

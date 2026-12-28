@@ -110,10 +110,10 @@ function rehGeo(): THREE.BufferGeometry {
   ]);
 }
 function schafGeo(): THREE.BufferGeometry {
-  const wolle = 0xe8e0cc, dunkel = 0x4a4038;
+  const wolle = 0xdcd2ba, dunkel = 0x443a32;
   const parts = [
     sph(0.52, wolle, 0, 0.82, 0, 0.95, 0.9, 1.25),
-    sph(0.4, 0xf2ecda, 0, 1.02, -0.25, 0.9, 0.75, 1),
+    sph(0.4, 0xe6dcc4, 0, 1.02, -0.25, 0.9, 0.75, 1),
     sph(0.34, wolle, 0, 0.95, 0.42, 0.85, 0.8, 0.9),
     sph(0.2, dunkel, 0, 0.98, 0.82, 0.8, 0.9, 1.15),       // Kopf
     box(0.3, 0.09, 0.14, dunkel, 0, 1.08, 0.72),           // Ohren
@@ -166,7 +166,7 @@ function huhnGeo(): THREE.BufferGeometry {
   // Stadt-/Dorf-Huhn (Front +Z, Boden y=0, ~0,55 m hoch): runder Körper,
   // Schwanzfedern hoch, roter Kamm + Kehllappen, Schnabel, dünne Beine.
   // Picken kommt aus dem Graze-Pitch der Herden-Logik.
-  const feder = 0xf2ead8, fluegel = 0xd8c4a0, rot = 0xc23b2e;
+  const feder = 0xe6dcc6, fluegel = 0xc9b28e, rot = 0xa83a30;
   const parts = [
     sph(0.21, feder, 0, 0.34, -0.02, 0.92, 0.95, 1.25),
     sph(0.16, fluegel, -0.17, 0.36, -0.06, 0.45, 0.8, 1.15), // Flügel
@@ -498,9 +498,9 @@ export class LebenSystem {
     });
     this.falterMesh = pool(falterGeo(), falterMat, this.falter.length);
     this.falterMesh.name = 'falter';
-    const falterFarben = [0xe8a33d, 0xd86a9a, 0x8a6ad8, 0xf2ecda, 0x5aa8d8, 0xd64541];
+    const falterFarben = [0xc98a3e, 0xb45f78, 0x7a62a8, 0xe2dac6, 0x4e84a4, 0xa84a3e];
     this.falter.forEach((f, i) => this.falterMesh!.setColorAt(i,
-      this.tmpC.setHex(f.libelle ? 0x3d9ab8 : falterFarben[i % falterFarben.length])));
+      this.tmpC.setHex(f.libelle ? 0x35788e : falterFarben[i % falterFarben.length])));
     if (this.falterMesh.instanceColor) this.falterMesh.instanceColor.needsUpdate = true;
     this.gruppe.add(this.falterMesh);
 
@@ -527,7 +527,7 @@ export class LebenSystem {
   }
 
   private flaggenSammeln(map: GameMap, terrain: Terrain, rand: () => number): void {
-    const farben = [0xa63a3a, 0x2e5f7a, 0xe8dcc0, 0xc9a227, 0x4d7c3a, 0x7a4a8c];
+    const farben = [0x7e3a34, 0x37586e, 0xd9cbb2, 0xa9873f, 0x4a6638, 0x5d466e];
     let fi = 0;
     const dazu = (x: number, y: number, z: number, scale: number) => {
       this.flaggen.push({
@@ -594,9 +594,9 @@ export class LebenSystem {
         THREE.UniformsLib.fog,
         {
           uTime: { value: 0 },
-          uDeep: { value: new THREE.Color(0x123c52) },
-          uShallow: { value: new THREE.Color(0x256d8c) },
-          uSky: { value: new THREE.Color(0xbfe0f2) },
+          uDeep: { value: new THREE.Color(0x123240) },
+          uShallow: { value: new THREE.Color(0x24586e) },
+          uSky: { value: new THREE.Color(0x9fb8c4) },
           uNacht: { value: 0 },
         },
       ]),
