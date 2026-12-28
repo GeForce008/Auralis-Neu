@@ -363,10 +363,12 @@ export class ResourceLoader {
       this.materials.set('wasser', this.makeWaterMaterial());
     }
     if (!this.materials.has('emissive')) {
-      this.materials.set('emissive', new THREE.MeshStandardMaterial({
+      const emissive = new THREE.MeshStandardMaterial({
         color: 0x332211, emissive: 0xffb84d, emissiveIntensity: 1.7,
         roughness: 0.6, metalness: 0, vertexColors: true,
-      }));
+      });
+      this.lavaShaderPatch(emissive);   // v1.1.1: Lava statt Flach-Orange
+      this.materials.set('emissive', emissive);
     }
     if (!this.materials.has('glas')) {
       // Fensterglas (v0.7.0): tags durchsichtig (rein/raus sehen, Licht
@@ -374,13 +376,15 @@ export class ResourceLoader {
       // emissiven Fenster – setNightFactor() fährt das hoch. Vertex-Farben
       // tönten einzelne Scheiben (Buntglas Kapelle). Kein Schattenwurf
       // (chunks.ts), depthWrite aus gegen Sortier-Artefakte.
-      this.materials.set('glas', new THREE.MeshStandardMaterial({
+      const glas = new THREE.MeshStandardMaterial({
         color: 0xffffff, transparent: true, opacity: 0.24,
         roughness: 0.08, metalness: 0.15, vertexColors: true,
         emissive: 0xffb84d, emissiveIntensity: 0,
         side: THREE.DoubleSide, depthWrite: false,
         envMapIntensity: 0.9,
-      }));
+      });
+      this.netzShaderPatch(glas);       // v1.1.1: Netzfäden ≠ Fensterglas
+      this.materials.set('glas', glas);
     }
   }
 
@@ -443,6 +447,127 @@ export class ResourceLoader {
       this.materials.set(key, m);
     }
     return m;
+  }
+
+  /**
+   * Lava-Shader (v1.1.1) als Patch auf 'emissive': Nur Vertices mit dem
+   * Tint-Marker LAVA_TINT (0xff2a00, catalog.ts – tiefrot, Flammen/Glut
+   * sind deutlich gelber) werden prozedurale Lava: dunkle Krustenplatten
+   * (FBM-Noise, weltbasiert = nahtlos über Segmentgrenzen), glühende
+   * Adern dazwischen, helle Blasenflecken, Farbverlauf dunkelrot →
+   * orange → gelb-weiß, langsames Fließen + Pulsieren über uLavaZeit
+   * (= timeUniform, von main pro Frame gesetzt). Alle anderen emissiven
+   * Objekte (Laternen, Feuer, Kristalle) laufen unverändert durch.
+   * Kein Extra-Material/Draw Call, kein Schatten (emissive in chunks.ts
+   * ausgeschlossen), keine Texturdatei. Nacht/Stil wirken über die
+   * Emissive-Intensität gedämpft mit (Lava glüht auch tags).
+   */
+  private lavaShaderPatch(mat: THREE.MeshStandardMaterial): void {
+    const time = this.timeUniform;
+    mat.onBeforeCompile = (shader) => {
+      shader.uniforms.uLavaZeit = time;
+      shader.vertexShader = 'varying vec3 vLavaWelt;\n' + shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+         vLavaWelt = (modelMatrix * vec4(transformed, 1.0)).xyz;`);
+      shader.fragmentShader = `
+        uniform float uLavaZeit;
+        varying vec3 vLavaWelt;
+        vec3 lavaFarbe = vec3(0.0);
+        float lavaMaske = 0.0;
+        float lavaHash(vec2 p) {
+          return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+        }
+        float lavaNoise(vec2 p) {
+          vec2 i = floor(p), f = fract(p);
+          vec2 u = f * f * (3.0 - 2.0 * f);
+          return mix(mix(lavaHash(i), lavaHash(i + vec2(1.0, 0.0)), u.x),
+                     mix(lavaHash(i + vec2(0.0, 1.0)),
+                         lavaHash(i + vec2(1.0, 1.0)), u.x), u.y);
+        }
+        float lavaFbm(vec2 p) {
+          float summe = 0.0, amp = 0.5;
+          for (int i = 0; i < 4; i++) {
+            summe += amp * lavaNoise(p);
+            p = p * 2.03 + vec2(17.3, 9.1);
+            amp *= 0.5;
+          }
+          return summe;
+        }
+      ` + shader.fragmentShader
+        .replace(
+          '#include <color_fragment>',
+          `#include <color_fragment>
+           // Marker LAVA_TINT in linearer Vertex-Farbe: r=1, g≈0,02, b=0.
+           if (vColor.r > 0.85 && vColor.g < 0.08 && vColor.b < 0.03) {
+             lavaMaske = 1.0;
+             vec2 lp = vLavaWelt.xz;
+             float zeit = uLavaZeit;
+             vec2 fluss = vec2(zeit * 0.035, zeit * 0.013);
+             float warp = lavaFbm(lp * 0.42 - fluss * 0.6);
+             vec2 q = lp * 0.55 + fluss + (warp - 0.5) * 1.35;
+             float n = lavaFbm(q);
+             float n2 = lavaFbm(lp * 1.35 - fluss * 1.7 + warp * 0.8);
+             float kruste = smoothstep(0.33, 0.52, n + (n2 - 0.5) * 0.22);
+             float aderRoh = 1.0 - abs(2.0 * lavaFbm(
+               lp * 0.85 + fluss * 0.8 + warp * 0.6) - 1.0);
+             float ader = pow(smoothstep(0.72, 0.97, aderRoh), 2.0);
+             float blase = smoothstep(0.86, 0.99,
+               lavaNoise(lp * 2.6 + vec2(0.0, -zeit * 0.22)));
+             float blasenDome = step(0.03, vColor.g); // Tint 0xff3800
+             float hitze = clamp((1.0 - kruste * (1.0 - blasenDome * 0.7)) * 0.60
+               + ader * 0.58 + blase * 0.30 + blasenDome * 0.38, 0.0, 1.25);
+             vec3 farbe = mix(vec3(0.13, 0.010, 0.003), vec3(0.55, 0.05, 0.005),
+               smoothstep(0.0, 0.42, hitze));
+             farbe = mix(farbe, vec3(1.0, 0.26, 0.02), smoothstep(0.42, 0.78, hitze));
+             farbe = mix(farbe, vec3(1.0, 0.68, 0.10), smoothstep(0.78, 1.02, hitze));
+             farbe = mix(farbe, vec3(1.0, 0.92, 0.58), smoothstep(1.04, 1.24, hitze));
+             vec3 krustenFarbe = mix(vec3(0.018, 0.015, 0.013),
+               vec3(0.055, 0.032, 0.020), n2);
+             farbe = mix(farbe, krustenFarbe, kruste * (1.0 - ader * 0.85));
+             float puls = 0.92 + 0.14 * sin(zeit * 1.35 + n * 14.0 + lp.x * 0.35);
+             lavaFarbe = farbe * puls;
+             diffuseColor.rgb = lavaFarbe * 0.22;
+           }`)
+        .replace(
+          '#include <emissivemap_fragment>',
+          `#include <emissivemap_fragment>
+           if (lavaMaske > 0.5) {
+             // Nacht-/Stil-Boost gedämpft übernehmen (Länge trägt die
+             // aktuelle Emissive-Intensität), Lava bleibt auch tags hell.
+             float boost = 0.9 + 0.12 * clamp(length(totalEmissiveRadiance), 0.0, 3.5);
+             totalEmissiveRadiance = lavaFarbe * 1.12 * boost;
+           }`);
+    };
+    mat.customProgramCacheKey = () => 'auralis-emissive-lava-v1';
+  }
+
+  /**
+   * Netz-Shader (v1.1.1) als Patch auf 'glas': Nur Fäden mit dem
+   * Tint-Marker NETZ_TINT (0xf2ead8, catalog.ts – warmes Weiß, Fenster
+   * sind bläulich) werden seidig-hell und fast deckend, mit nur einem
+   * Hauch Eigenlicht (in der Höhle lesbar, aber keine Leuchttafel und
+   * kein Nacht-Glühen wie Fensterglas). Fenster/Buntglas unverändert.
+   */
+  private netzShaderPatch(mat: THREE.MeshStandardMaterial): void {
+    mat.onBeforeCompile = (shader) => {
+      shader.fragmentShader = 'float netzMaske = 0.0;\n' + shader.fragmentShader
+        .replace(
+          '#include <color_fragment>',
+          `#include <color_fragment>
+           // Marker NETZ_TINT linear: r≈0,89 g≈0,82 b≈0,69 (warm).
+           if (vColor.r > 0.80 && vColor.g > 0.65 && vColor.r > vColor.b + 0.10) {
+             netzMaske = 1.0;
+             diffuseColor = vec4(vec3(0.90, 0.88, 0.81), 0.92);
+           }`)
+        .replace(
+          '#include <emissivemap_fragment>',
+          `#include <emissivemap_fragment>
+           if (netzMaske > 0.5) {
+             totalEmissiveRadiance = vec3(0.085, 0.082, 0.072);
+           }`);
+    };
+    mat.customProgramCacheKey = () => 'auralis-glas-netz-v1';
   }
 
   /** Animierte Wasserfläche: Wellen im Shader, Fresnel-Glanz, Ufer weich

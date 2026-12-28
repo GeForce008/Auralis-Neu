@@ -8,6 +8,11 @@
 // Material-Keys: Name eines Textur-Sets (siehe TEXTURE_SETS) oder die
 // Spezial-Materialien 'plain' (nur Vertex-Farbe), 'emissive' (Laternen/Feuer)
 // und 'glas' (durchsichtiges Fensterglas, nachts warm leuchtend, loader.ts).
+// v1.1.1: Lava (in 'emissive') und Spinnennetz-Fäden (in 'glas') tragen
+// eindeutige Tint-Marker (LAVA_TINT/NETZ_TINT unten), an denen der Loader
+// seine prozeduralen Shader erkennt. So bleiben Draw Calls, Schatten-
+// Ausschluss (chunks.ts) und Editor-Vorschau exakt wie bisher – kein
+// zusätzliches Material, keine neue Texturdatei.
 // Frontseite jedes Gebäudes ist lokal +Z (Tür/Fenster dort), Boden ist y=0.
 //
 // Begehbare Gebäude (v0.7.0): Wände sind Segmente mit echten Tür- und
@@ -862,6 +867,192 @@ function altar(p: Parts, x: number, z: number, ry = 0): void {
     kerze(p, cx2, 1.24, cz2);
   }
   p.colliders.push({ x, z, w: 2.55, d: 1.2, ry });
+}
+
+// ---------- v1.1.1: Spinnennetz & Lava (echte Geometrie statt Flächen) ----------
+
+/** Tint-Marker für den Lava-Shader in loader.ts (tiefrot, sonst nirgends
+ *  in 'emissive' verwendet; Flammen/Glut sind deutlich gelber). Im Editor
+ *  erscheint die Lava damit als rot glühende Fläche – gute Vorschau. */
+const LAVA_TINT = 0xff2a00;
+/** Tint-Marker für den Netz-Shader in loader.ts (warmes Weiß; Fenster-
+ *  glas ist bläulich, Buntglas gesättigt). Editor: helle Fäden in 'glas'. */
+const NETZ_TINT = 0xf2ead8;
+
+/** Dünner Faden/Stab von A nach B (4-seitig, offen – 8 Dreiecke). */
+function faden(p: Parts, ax: number, ay: number, az: number,
+               bx: number, by: number, bz: number,
+               r: number, mat: string, hex: number): void {
+  const a = new THREE.Vector3(ax, ay, az), b = new THREE.Vector3(bx, by, bz);
+  const dir = b.clone().sub(a);
+  const len = dir.length();
+  if (len < 0.001) return;
+  const g = new THREE.CylinderGeometry(r, r, len, 4, 1, true);
+  g.translate(0, len / 2, 0);
+  g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(
+    new THREE.Vector3(0, 1, 0), dir.normalize()));
+  g.translate(ax, ay, az);
+  p.add(g, mat, hex);
+}
+
+/**
+ * Radnetz (v1.1.1): 12 radiale Speichen + 6 konzentrische Fangringe, die
+ * zwischen den Speichen durchhängen (Sag zur Mitte), dazu Rahmenfaden,
+ * Ankerfäden nach außen, eine gerissene Stelle mit baumelndem Faden,
+ * Tautropfen, Beutebündel und Spinne mit 8 zweigliedrigen Beinen.
+ * Kein Rechteck mehr – nur Fäden ('glas' + NETZ_TINT, loader.ts macht
+ * sie seidig-hell statt nachts leuchtend wie Fensterglas).
+ */
+function spinnenNetz(p: Parts): void {
+  const SPEICHEN = 12;
+  const cy = 1.82;                       // Netzmitte (Höhe)
+  const ringF = [0.16, 0.30, 0.45, 0.61, 0.78, 0.94];
+  const winkel: number[] = [], aussen: number[] = [];
+  for (let i = 0; i < SPEICHEN; i++) {
+    winkel.push((i / SPEICHEN) * Math.PI * 2 + (hash3(i, 3, 7, 601) - 0.5) * 0.15);
+    aussen.push(0.9 + hash3(i, 5, 11, 607) * 0.18);
+  }
+  // Punkt auf Speiche i bei Radius-Anteil f (Ellipse, leicht schüsselförmig)
+  const punkt = (i: number, f: number): [number, number, number] => {
+    const a = winkel[i % SPEICHEN], o = aussen[i % SPEICHEN];
+    return [
+      Math.cos(a) * 1.58 * f * o + 0.06 * (1 - f),
+      cy + Math.sin(a) * 1.46 * f * o + 0.05 * (1 - f),
+      -0.1 * (1 - f * f) + (hash3(i, Math.round(f * 20), 13, 613) - 0.5) * 0.05 * f,
+    ];
+  };
+  const hub = punkt(0, 0);
+  for (let i = 0; i < SPEICHEN; i++) {   // Speichen + Ankerfäden
+    const [ex, ey, ez] = punkt(i, 1);
+    faden(p, hub[0], hub[1], hub[2], ex, ey, ez, 0.013, 'glas', NETZ_TINT);
+    if (i % 2 === 0) {
+      const ax = ex * 1.34, ay = Math.max(0.04, cy + (ey - cy) * 1.34);
+      faden(p, ex, ey, ez, ax, ay, ez - 0.12, 0.011, 'glas', NETZ_TINT);
+    }
+  }
+  for (let r = 0; r <= ringF.length; r++) {  // Fangringe + Rahmen (r = außen)
+    const f = r < ringF.length ? ringF[r] : 1;
+    for (let i = 0; i < SPEICHEN; i++) {
+      // Gerissene Stelle: außen rechts fehlen zwei Ringstücke
+      if (i === 1 && r >= 5) continue;
+      const [x0, y0, z0] = punkt(i, f);
+      const [x1, y1, z1] = punkt(i + 1, f);
+      // Durchhang: Zwischenpunkt näher an der Mitte (echter Sag)
+      const am = (winkel[i] + winkel[(i + 1) % SPEICHEN]
+        + (i + 1 === SPEICHEN ? Math.PI * 2 : 0)) / 2;
+      const fm = f * (r === ringF.length ? 0.985 : 0.915);
+      const mx = Math.cos(am) * 1.58 * fm, my = cy + Math.sin(am) * 1.46 * fm;
+      const mz = (z0 + z1) / 2 - 0.015;
+      const rad = r === ringF.length ? 0.013 : 0.0095;
+      faden(p, x0, y0, z0, mx, my, mz, rad, 'glas', NETZ_TINT);
+      faden(p, mx, my, mz, x1, y1, z1, rad, 'glas', NETZ_TINT);
+    }
+  }
+  // Baumelnder Faden an der gerissenen Stelle
+  const [rx, ry, rz] = punkt(1, 0.78);
+  faden(p, rx, ry, rz, rx + 0.14, ry - 0.42, rz + 0.05, 0.008, 'glas', NETZ_TINT);
+  faden(p, rx + 0.14, ry - 0.42, rz + 0.05, rx + 0.05, ry - 0.78, rz + 0.1,
+        0.008, 'glas', NETZ_TINT);
+  p.add(new THREE.OctahedronGeometry(0.055, 0), 'glas', NETZ_TINT,
+        hub[0], hub[1], hub[2]);                                 // Nabe
+  for (let i = 0; i < 12; i++) {                                 // Tautropfen
+    const [x, y, z] = punkt((i * 5) % SPEICHEN, ringF[i % ringF.length]);
+    p.add(new THREE.OctahedronGeometry(0.02 + (i % 3) * 0.007, 0),
+          'glas', NETZ_TINT, x, y - 0.02, z + 0.015);
+  }
+  // Eingesponnenes Beutebündel links unten
+  p.sph(0.14, 'plain', 0xcfc8b8, -0.88, 1.12, 0.04, 0.82, 1.3, 0.82);
+  faden(p, -0.88, 1.3, 0.04, -0.95, 1.62, 0.0, 0.008, 'glas', NETZ_TINT);
+  // Spinne rechts unter der Mitte, Kopf nach unten, 8 Beine ans Netz
+  const sx = 0.56, sy = 1.42, sz = 0.1;
+  p.sph(0.175, 'plain', 0x35302c, sx + 0.05, sy + 0.13, sz, 0.95, 1.05, 1.3);
+  p.sph(0.105, 'plain', 0x2a2622, sx - 0.03, sy - 0.1, sz + 0.02, 1, 0.9, 1.15);
+  p.sph(0.07, 'plain', 0x6e3a2e, sx + 0.05, sy + 0.2, sz + 0.13, 1, 0.8, 0.6);
+  for (const seite of [-1, 1]) for (let i = 0; i < 4; i++) {
+    const ox = sx + seite * 0.1, oy = sy + 0.12 - i * 0.11;
+    const kx = sx + seite * (0.42 + (i === 1 || i === 2 ? 0.14 : 0));
+    const ky = oy + (i < 2 ? 0.34 - i * 0.1 : -0.28 - (i - 2) * 0.14);
+    const fx = kx + seite * 0.3, fy = ky + (i < 2 ? 0.3 : -0.42);
+    faden(p, ox, oy, sz, kx, ky, sz + 0.04, 0.017, 'plain', 0x2a2622);
+    faden(p, kx, ky, sz + 0.04, fx, fy, 0.01, 0.012, 'plain', 0x2a2622);
+  }
+}
+
+/** Lava-Oberfläche See: polar vernetzte Scheibe mit Relief (Blasen/
+ *  Krustenwellen), Rand sinkt ins Krustenbett. Muster macht der Shader. */
+function lavaSeeFlaeche(): THREE.BufferGeometry {
+  const RINGE = 9, SEG = 36, R = 3.18;
+  const pos: number[] = [0, 0.43, 0], uv: number[] = [0.5, 0.5], idx: number[] = [];
+  for (let r = 1; r <= RINGE; r++) {
+    const f = r / RINGE;
+    for (let s = 0; s < SEG; s++) {
+      const a = (s / SEG) * Math.PI * 2;
+      const x = Math.cos(a) * R * f, z = Math.sin(a) * R * f;
+      const welle = (0.035 * Math.sin(a * 3 + f * 5.2)
+        + 0.024 * Math.sin(a * 7 - f * 9.1)) * Math.sin(Math.PI * Math.min(1, f + 0.12));
+      pos.push(x, 0.42 - 0.12 * f * f * f + welle, z);
+      uv.push(x / (2 * R) + 0.5, z / (2 * R) + 0.5);
+    }
+  }
+  for (let s = 0; s < SEG; s++) idx.push(0, 1 + ((s + 1) % SEG), 1 + s);
+  for (let r = 0; r < RINGE - 1; r++) {
+    const i0 = 1 + r * SEG, i1 = i0 + SEG;
+    for (let s = 0; s < SEG; s++) {
+      const s1 = (s + 1) % SEG;
+      idx.push(i0 + s, i1 + s1, i1 + s, i0 + s, i0 + s1, i1 + s1);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3));
+  g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(uv), 2));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return g;
+}
+
+/** Lava-Oberfläche Fluss: Segment 8,62 × 2,5 m, Mitte leicht gewölbt,
+ *  Relief periodisch in X (Naht zum Nachbarsegment ohne Stufe). */
+function lavaFlussFlaeche(): THREE.BufferGeometry {
+  const NX = 44, NZ = 10, L = 8.62, B = 2.5;
+  const pos: number[] = [], uv: number[] = [], idx: number[] = [];
+  for (let ix = 0; ix <= NX; ix++) {
+    const x = -L / 2 + (ix / NX) * L;
+    for (let iz = 0; iz <= NZ; iz++) {
+      const z = -B / 2 + (iz / NZ) * B;
+      const quer = 1 - (z / (B / 2)) ** 2;
+      const welle = 0.03 * Math.sin((2 * Math.PI * 3 * x) / L + z * 2.1)
+        + 0.02 * Math.sin((2 * Math.PI * 7 * x) / L - z * 3.7);
+      pos.push(x, 0.33 + 0.075 * quer + welle * (0.4 + 0.6 * quer), z);
+      uv.push(ix / NX, iz / NZ);
+    }
+  }
+  for (let ix = 0; ix < NX; ix++) for (let iz = 0; iz < NZ; iz++) {
+    const a = ix * (NZ + 1) + iz, b = a + NZ + 1;
+    idx.push(a, a + 1, b, b, a + 1, b + 1);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3));
+  g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(uv), 2));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return g;
+}
+
+/** Dunkle Krustenplatten, die auf der Lava treiben (flache Brocken). */
+function lavaPlatten(p: Parts, platten: [number, number, number, number][]): void {
+  const farben = [0x241f1c, 0x2e2822, 0x1c1815, 0x2a211a];
+  platten.forEach(([x, z, r, y], i) => {
+    stein(p, r, 'plain', farben[i % farben.length], x, y, z,
+          1.25, 0.13, 0.95, i * 1.37, 701 + i * 17);
+  });
+}
+
+/** Glühende Blasen-Dome auf der Lava (Shader färbt sie hell). */
+function lavaBlasen(p: Parts, blasen: [number, number, number, number][]): void {
+  // Tint-Variante 0xff3800: noch im Marker-Bereich, Shader erkennt
+  // daran die Dome und färbt sie heller als die Fläche (loader.ts).
+  for (const [x, z, r, y] of blasen)
+    p.sph(r, 'emissive', 0xff3800, x, y, z, 1, 0.42, 1);
 }
 
 // ---------- Katalog ----------
@@ -3772,19 +3963,24 @@ export const CATALOG: Record<string, CatalogEntry> = {
   'lava-see': {
     name: 'Lava-See', category: 'Natur', footprint: 3.4, height: 0.5,
     build() {
+      // v1.1.1: Relief-Oberfläche + Lava-Shader (loader.ts: Krusten-
+      // platten, helle Adern, Blasen, Fließen/Pulsieren über uTime).
       const p = new Parts();
-      p.cyl(3.5, 3.7, 0.34, 'plain', 0x2a2320, 0, 0.17, 0, 18);        // Krustenrand
-      p.cyl(3.15, 3.15, 0.3, 'emissive', 0xff5a1a, 0, 0.3, 0, 18);     // Lava
-      p.cyl(1.7, 1.7, 0.34, 'emissive', 0xffa02a, 0.5, 0.32, -0.4, 14); // Glutkern
-      for (let i = 0; i < 6; i++) {                                    // Krustenplatten
-        const a = i * 1.13;
-        p.box(1.15, 0.16, 0.85, 'plain', 0x35302c,
-              Math.sin(a) * 2.15, 0.42, Math.cos(a) * 2.15, { ry: a + 0.4 });
-      }
-      for (let i = 0; i < 8; i++) {                                    // Obsidian-Rand
-        const a = (i / 8) * Math.PI * 2 + 0.3;
-        stein(p, 0.55, 'plain', 0x1e2028, Math.sin(a) * 3.65, 0.35,
-              Math.cos(a) * 3.65, 1.15, 0.8, 1, a, 433 + i);
+      p.cyl(3.5, 3.75, 0.36, 'plain', 0x2a2320, 0, 0.16, 0, 18);       // Krustenbett
+      p.add(lavaSeeFlaeche(), 'emissive', LAVA_TINT);                  // Lava
+      lavaPlatten(p, [
+        [-1.7, -0.9, 0.66, 0.42], [1.15, -1.75, 0.55, 0.4], [2.05, 0.75, 0.72, 0.4],
+        [-0.45, 1.85, 0.58, 0.4], [-2.25, 1.05, 0.48, 0.39], [0.35, 0.25, 0.44, 0.45],
+        [1.55, 2.0, 0.42, 0.38], [-1.25, -2.2, 0.46, 0.38],
+      ]);
+      lavaBlasen(p, [
+        [-0.8, 0.65, 0.3, 0.42], [1.7, -0.55, 0.24, 0.41], [0.15, -1.35, 0.2, 0.42],
+        [-2.0, -1.7, 0.18, 0.39], [2.45, 1.55, 0.17, 0.38], [-0.25, 2.45, 0.16, 0.38],
+      ]);
+      for (let i = 0; i < 10; i++) {                                   // Obsidian-Rand
+        const a = (i / 10) * Math.PI * 2 + 0.3;
+        stein(p, 0.42 + (i % 3) * 0.13, 'plain', i % 2 ? 0x1e2028 : 0x262a36,
+              Math.sin(a) * 3.62, 0.3, Math.cos(a) * 3.62, 1.15, 0.8, 1, a, 433 + i);
       }
       p.colliders.push({ x: 0, z: 0, r: 3.45 });
       return ende(p, 'lava-see');
@@ -3794,16 +3990,24 @@ export const CATALOG: Record<string, CatalogEntry> = {
     name: 'Lava-Fluss (Segment)', category: 'Natur', footprint: 2.0, height: 0.6,
     verbindbar: 8.6,
     build() {
+      // v1.1.1: wie Lava-See, Relief + Shader; Muster ist weltbasiert
+      // und fließt über Segmentnähte durch (kein Muster-Neustart).
       const p = new Parts();
       p.box(8.62, 0.3, 3.3, 'plain', 0x2a2320, 0, 0.15, 0);            // Bett
-      p.box(8.62, 0.34, 2.5, 'emissive', 0xff5a1a, 0, 0.26, 0);        // Lava
-      p.box(8.62, 0.38, 1.15, 'emissive', 0xffa02a, 0, 0.28, 0.15);    // Glutstrom
-      for (let i = 0; i < 5; i++)
-        p.box(1.0, 0.15, 0.7, 'plain', 0x35302c,
-              -3.4 + i * 1.7, 0.45, (i % 2 ? 0.75 : -0.8), { ry: i * 0.7 });
-      for (const sz of [-1, 1]) for (let i = 0; i < 4; i++)
-        stein(p, 0.5, 'plain', 0x23252e, -3.2 + i * 2.15, 0.32, sz * 1.85,
-              1.2, 0.75, 1, i + sz, 443 + i);
+      p.add(lavaFlussFlaeche(), 'emissive', LAVA_TINT);                // Lava
+      lavaPlatten(p, [
+        [-3.55, -0.62, 0.62, 0.4], [-1.85, 0.68, 0.55, 0.4], [-0.25, -0.78, 0.7, 0.39],
+        [1.45, 0.6, 0.52, 0.41], [3.05, -0.55, 0.66, 0.4], [0.7, -0.1, 0.42, 0.44],
+        [-2.8, 0.25, 0.4, 0.43],
+      ]);
+      lavaBlasen(p, [
+        [-2.45, -0.35, 0.22, 0.41], [-0.95, 0.3, 0.18, 0.42], [0.95, -0.45, 0.24, 0.41],
+        [2.35, 0.35, 0.17, 0.42], [3.85, -0.15, 0.15, 0.4], [-3.95, 0.45, 0.14, 0.4],
+      ]);
+      for (const sz of [-1, 1]) for (let i = 0; i < 5; i++)            // Uferbrocken
+        stein(p, 0.4 + (i % 3) * 0.1, 'plain', i % 2 ? 0x23252e : 0x2c2620,
+              -3.6 + i * 1.8, 0.28, sz * (1.62 + (i % 2) * 0.22),
+              1.25, 0.72, 1, i + sz, 443 + i);
       p.colliders.push({ x: 0, z: 0, w: 8.62, d: 3.3 });
       return ende(p, 'lava-fluss');
     },
@@ -3932,20 +4136,12 @@ export const CATALOG: Record<string, CatalogEntry> = {
     },
   },
   spinnennetz: {
-    name: 'Spinnennetz', category: 'Deko', footprint: 0, height: 3.4,
+    name: 'Spinnennetz', category: 'Deko', footprint: 0, height: 3.8,
     build() {
+      // v1.1.1: echtes Radnetz aus Fäden (spinnenNetz), keine
+      // leuchtenden Glas-Rechtecke mehr.
       const p = new Parts();
-      for (let i = 0; i < 3; i++)                                      // Netzflächen
-        p.box(3.3 - i * 0.55, 2.9 - i * 0.45, 0.025, 'glas', 0xf2f0e8,
-              0, 1.75, 0, { ry: i * Math.PI / 3 });
-      for (let i = 0; i < 6; i++) {                                    // Speichen
-        const a = (i / 6) * Math.PI;
-        p.box(0.035, 3.1, 0.035, 'plain', 0xe8e4da, 0, 1.75, 0, { rz: a });
-      }
-      p.sph(0.17, 'plain', 0x3a3430, 0.7, 1.55, 0.12, 1, 0.85, 1.25);  // Spinne
-      for (const sx of [-1, 1]) for (let i = 0; i < 3; i++)
-        p.box(0.04, 0.62, 0.04, 'plain', 0x3a3430,
-              0.7 + sx * 0.28, 1.42, 0.12 + (i - 1) * 0.16, { rz: sx * 0.95 });
+      spinnenNetz(p);
       return p.list;
     },
   },

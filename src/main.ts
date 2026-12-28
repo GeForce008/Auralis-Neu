@@ -18,6 +18,7 @@ import {
   makeFigure, animateFigure, makeRat, makeWolf, makeSheep, makeChicken,
   makeDeer, makeRabbit, makeBird,
   makeBoar, makeSpider, makeSkeleton, makeBandit, makeHorse, makeCart,
+  makeKultist, makeGeist, makeElementar, makeBestie,
   animateCart, makeFox, makeCat, makeGoat, type Cart,
   animateCreature, makeNameSprite, HpBar, disposeFigure, npcAussehen,
   type Figure, type Creature, type FigureStyle,
@@ -261,7 +262,7 @@ interface RuntimeNpc {
   target: THREE.Vector3;
   yaw: number;
   hp: number; maxHp: number;
-  alive: boolean; respawnT: number;
+  alive: boolean; respawnT: number; stuckT?: number;
   waitT: number; attackCd: number; speedNow: number;
   hpBar: HpBar;
   cart?: Cart; horse?: Creature; routeIdx?: number; routeDir?: number; routeWait?: number;
@@ -476,6 +477,27 @@ function wetterSetzen(art: WetterArt): void {
 // die Quelle der Wahrheit, Repo-Maps sind Startwert/Offline-Ersatz.
 const WELT_CACHE_PREFIX = 'auralis-neu-welt:';
 const bekannteWeltVersionen = new Map<string, number | null>();
+// v1.1.1: Alte Cloud-/Cache-Maps (vor Goldmarkt/Dörfern veröffentlicht)
+// überschrieben die viel vollere Repo-Welt -> Gebiete wirkten leer.
+// Schutz: Cloud-Map nur übernehmen, wenn sie nicht deutlich ärmer ist
+// als die mitgelieferte Map (Objekte/Regionen). Editor-Edits bleiben
+// möglich, solange nicht ganze Gebiete fehlen.
+const REPO_BASIS = new Map<string, { objekte: number; regionen: number }>();
+for (const [id, text] of Object.entries(MAP_TEXTS)) {
+  try { const m = JSON.parse(text); REPO_BASIS.set(id, { objekte: m.objects?.length ?? 0, regionen: m.regions?.length ?? 0 }); } catch { /* ignore */ }
+}
+function cloudMapPlausibel(id: string, json: string): boolean {
+  const basis = REPO_BASIS.get(id); if (!basis) return true;
+  try {
+    const m = JSON.parse(json);
+    const obj = m.objects?.length ?? 0, reg = m.regions?.length ?? 0;
+    if (obj < basis.objekte - 250 || reg < basis.regionen - 2) {
+      log.warn(`Cloud-Map „${id}“ verworfen: ${obj} Objekte/${reg} Regionen gegen Repo ${basis.objekte}/${basis.regionen} – alte Veröffentlichung, Repo-Welt bleibt (im Editor neu veröffentlichen).`);
+      return false;
+    }
+  } catch { return false; }
+  return true;
+}
 
 function weltCacheLaden(): void {
   for (const id of Object.keys(MAP_TEXTS)) {
@@ -484,7 +506,7 @@ function weltCacheLaden(): void {
       if (!raw) { bekannteWeltVersionen.set(id, null); continue; }
       const parsed = JSON.parse(raw) as { version?: unknown; json?: unknown };
       if (typeof parsed.version === 'number' && typeof parsed.json === 'string'
-        && validateMap(JSON.parse(parsed.json)).ok) {
+        && validateMap(JSON.parse(parsed.json)).ok && cloudMapPlausibel(id, parsed.json)) {
         MAP_TEXTS[id] = parsed.json;
         bekannteWeltVersionen.set(id, parsed.version);
         log.info(`Cloud-Cache: Map „${id}“ Version ${parsed.version} von diesem Gerät`);
@@ -512,6 +534,7 @@ async function cloudMapsAnwenden(neuere: Map<string, GeladeneMap>): Promise<void
   if (!neuere.size) return;
   for (const [id, geladen] of neuere) {
     if (!MAP_TEXTS[id]) continue; // alte Einzel-Maps (v0.3.0) ignorieren
+    if (!cloudMapPlausibel(id, geladen.json)) { neuere.delete(id); continue; }
     MAP_TEXTS[id] = geladen.json;
     weltCacheSpeichern(id, geladen);
   }
@@ -772,17 +795,41 @@ function spawnNpcs(m: GameMap, terr: Terrain): void {
     if (def.kind === 'tier') {
       creature = tierFigur(def.name);
       group.add(creature.group);
-    } else if (def.kind === 'gegner' && (def.name.includes('Skelett') || def.name.includes('Bandit') || def.name.includes('Räuber') || def.name.includes('Kultist') || def.name.includes('Priester'))) {
-      fig = def.name.includes('Skelett') ? makeSkeleton() : makeBandit();
+    } else if (def.kind === 'gegner' && (def.name.includes('Skelett') || def.name.includes('Bandit') || def.name.includes('Räuber') || def.name.includes('Kultist') || def.name.includes('Priester') || /Sethos|Morvain|Malachar|Roderik|Lene/.test(def.name))) {
+      const nm = def.name;
+      fig = /Sethos|Morvain/.test(nm) ? makeSkeleton('boss')
+        : nm.includes('Skelett') && nm.includes('Priester') ? makeSkeleton('priester')
+        : nm.includes('Skelett') ? makeSkeleton()
+        : nm.includes('Malachar') ? makeKultist('boss')
+        : nm.includes('Aschenkultist') ? makeKultist('aschen')
+        : nm.includes('Kultist') || nm.includes('Priester') ? makeKultist()
+        : nm.includes('Roderik') ? makeBandit(npcStyle(def), 'boss')
+        : nm.includes('Hauptmann') ? makeBandit(npcStyle(def), 'hauptmann')
+        : nm.includes('Lene') ? makeBandit(npcStyle(def), 'diebin')
+        : nm.includes('Strand') ? makeBandit(npcStyle(def), 'strand')
+        : nm.includes('Räuber') ? makeBandit(npcStyle(def), 'raeuber')
+        : makeBandit(npcStyle(def));
       group.add(fig.group);
     } else if (def.kind === 'gegner') {
       creature = def.name.includes('Wolf') ? makeWolf(
           def.name.includes('Frost') ? 'weiss'
           : def.name.includes('Schatten') ? 'schwarz'
           : def.name.includes('Eichen') ? 'braun' : 'grau')
-        : def.name.includes('Wildschwein') || def.name.includes('Keiler') ? makeBoar()
+        : def.name.includes('Keiler') ? makeBoar('keiler')
+        : def.name.includes('Wildschwein') ? makeBoar()
         : def.name.includes('Spinne') ? makeSpider()
-        : def.name.includes('Bestie') || def.name.includes('Geist') || def.name.includes('Elementar') ? makeWolf() : makeRat();
+        : def.name.includes('Salzmutter') ? makeGeist('boss')
+        : def.name.includes('Salzgeist') ? makeGeist('salz')
+        : def.name.includes('Eisgeist') ? makeGeist('eis')
+        : def.name.includes('Glutgeist') || def.name.includes('Geist') ? makeGeist('glut')
+        : def.name.includes('Pyroth') ? makeElementar('boss')
+        : def.name.includes('Ymir') ? makeElementar('frostriese')
+        : def.name.includes('Elementar') ? makeElementar()
+        : def.name.includes('Bestie') ? makeBestie()
+        : def.name.includes('Groll') ? makeRat('boss')
+        : def.name.includes('Kanal') ? makeRat('kanal')
+        : def.name.includes('Seuchen') ? makeRat('seuche')
+        : makeRat();
       group.add(creature.group);
     } else {
       fig = makeFigure(npcStyle(def));
@@ -793,8 +840,8 @@ function spawnNpcs(m: GameMap, terr: Terrain): void {
     const mark = quests.npcMarkierung(def.name);
     const label = mark === 'verfuegbar' ? `❗ ${def.name}` : mark === 'abgabe' ? `❓ ${def.name}` : def.name;
     const sprite = makeNameSprite(label, nameColor);
-    sprite.position.y = def.name.includes('Reh') || def.name.includes('Hirsch') ? 2.9
-      : def.kind === 'tier' || def.name.toLowerCase().includes('ratte') ? 1.25 : 2.35;
+    const bbox = new THREE.Box3().setFromObject(group);
+    sprite.position.y = Math.max(1.25, (isFinite(bbox.max.y) ? bbox.max.y : 2) + 0.45);
     group.add(sprite);
     const hpBar = new HpBar();
     hpBar.sprite.position.y = sprite.position.y - 0.42;
@@ -1287,7 +1334,7 @@ function attack(): void {
 
 function killNpc(n: RuntimeNpc): void {
   n.alive = false;
-  n.respawnT = 30;
+  n.respawnT = istDungeon(map?.id) ? 600 : 30; // Dungeon-Gegner: 10 Minuten (Ronny)
   n.group.visible = false;
   const xp = 18 + (n.def.level ?? 1) * 9;
   gainXp(xp);
@@ -1613,10 +1660,7 @@ function logicStep(dt: number): void {
       // Aggro: verfolgen und angreifen
       n.yaw = Math.atan2(player.pos.x - n.pos.x, player.pos.z - n.pos.z);
       if (distToPlayer > 1.55) {
-        moveSpeed = n.def.name.includes('Wolf') ? 4.4 : n.def.name.includes('Spinne') ? 4.0 : n.def.name.includes('Wildschwein') ? 4.2 : 3.4;
-        n.pos.x += Math.sin(n.yaw) * moveSpeed * dt;
-        n.pos.z += Math.cos(n.yaw) * moveSpeed * dt;
-        collision.resolve(n.pos, 0.4);
+        moveSpeed = npcBewegen(n, n.yaw, n.def.name.includes('Wolf') ? 4.4 : n.def.name.includes('Spinne') ? 4.0 : n.def.name.includes('Wildschwein') ? 4.2 : 3.4, dt);
       } else if (n.attackCd <= 0) {
         n.attackCd = 1.3;
         hurtPlayer(Math.round((n.def.name.includes('Leitwolf') ? 16 : n.def.name.includes('Wolf') ? 11
@@ -1629,10 +1673,7 @@ function logicStep(dt: number): void {
         || n.def.name.includes('Wildschwein'))) {
       // Scheue Tiere fliehen vom Spieler weg
       n.yaw = Math.atan2(n.pos.x - player.pos.x, n.pos.z - player.pos.z);
-      moveSpeed = n.def.name.includes('Hase') ? 4.6 : 5.4;
-      n.pos.x += Math.sin(n.yaw) * moveSpeed * dt;
-      n.pos.z += Math.cos(n.yaw) * moveSpeed * dt;
-      collision.resolve(n.pos, 0.4);
+      moveSpeed = npcBewegen(n, n.yaw, n.def.name.includes('Hase') ? 4.6 : 5.4, dt);
     } else if (n.cart && n.horse && terrain) {
       // Fahrender Händler: Route abfahren, an Halten + bei Spielernähe pausieren
       const ziel = HAENDLER_ROUTE[n.routeIdx ?? 0];
@@ -1681,11 +1722,12 @@ function logicStep(dt: number): void {
           n.waitT = 1.5 + Math.random() * 3.5;
         }
       } else {
-        n.yaw = Math.atan2(n.target.x - n.pos.x, n.target.z - n.pos.z);
-        moveSpeed = n.def.kind === 'tier' ? 1.1 : 1.7;
-        n.pos.x += Math.sin(n.yaw) * moveSpeed * dt;
-        n.pos.z += Math.cos(n.yaw) * moveSpeed * dt;
-        if (n.def.kind !== 'tier') collision.resolve(n.pos, 0.4);
+        const wunsch = Math.atan2(n.target.x - n.pos.x, n.target.z - n.pos.z);
+        n.stuckT = (n.stuckT ?? 0) + dt;
+        if (n.stuckT > 14) { // Stuck-Erkennung: Ziel aufgeben, neues würfeln
+          n.stuckT = 0; n.target.copy(n.home); n.waitT = 0;
+        }
+        moveSpeed = npcBewegen(n, wunsch, n.def.kind === 'tier' ? 1.1 : 1.7, dt);
       }
     }
     n.speedNow = moveSpeed;
@@ -1715,6 +1757,29 @@ function logicStep(dt: number): void {
       n.cart.group.visible = sichtbar; n.horse.group.visible = sichtbar;
     }
   }
+}
+
+
+/** NPC-Bewegung mit Ausweichen: Wunschrichtung, sonst ±35°/±70° sondieren. */
+function npcBewegen(n: (typeof npcs)[number], wunschYaw: number, speed: number, dt: number): number {
+  const schritt = speed * dt;
+  for (const versatz of [0, 0.6, -0.6, 1.2, -1.2]) {
+    const yaw = wunschYaw + versatz;
+    const probe = n.pos.clone();
+    probe.x += Math.sin(yaw) * Math.max(schritt, 0.35);
+    probe.z += Math.cos(yaw) * Math.max(schritt, 0.35);
+    const vorher = probe.clone();
+    collision?.resolve(probe, 0.4);
+    const frei = probe.distanceTo(vorher) < 0.12;
+    if (frei || versatz === -1.2) {
+      n.yaw = yaw;
+      n.pos.x += Math.sin(yaw) * schritt;
+      n.pos.z += Math.cos(yaw) * schritt;
+      collision?.resolve(n.pos, 0.4);
+      return speed;
+    }
+  }
+  return 0;
 }
 
 // ---------- Ambient-Leben (v0.9.1, engine/leben.ts) ----------
@@ -2375,7 +2440,7 @@ const hooks: AuralisHooks = {
 // ---------- Boot ----------
 async function boot(): Promise<void> {
   const cat = catalogStats();
-  log.info(`Auralis Neu v1.1.0 startet · Katalog: ${cat.types} Typen · Eine Welt (1792 m): ${GEBIETE.map((g) => g.name).join(', ')}`);
+  log.info(`Auralis Neu v1.1.1 startet · Katalog: ${cat.types} Typen · Eine Welt (1792 m): ${GEBIETE.map((g) => g.name).join(', ')}`);
   // Editor-Testmap: ?testmap=1 liest den Entwurf aus localStorage (Editor-Knopf „Im Spiel testen“)
   const bootParams = new URLSearchParams(window.location.search);
   let startMap = WELT_ID;

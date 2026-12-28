@@ -1,5 +1,9 @@
 // Auralis Neu – Sounddesign (v0.7.0 Teil C, NUR Spiel, nie Editor).
 // Alles prozedural per WebAudio: keine Dateien, keine Lizenzfragen.
+// v1.1.1 (Ronnys Bugliste): insgesamt sanfter/wärmer – Grillen tiefer,
+// langsamer und deutlich leiser, Musik mit Lowpass, leiseren Spitzen,
+// längeren Takten und mehr Pausen, Ambiente/Effekte ohne schrille Kanten.
+// Lautstärke-Einstellungen und API sind dabei unverändert geblieben.
 //
 // Aufbau: Master -> Musik-, Effekt-, Ambiente- und UI-Bus (alle vier
 // getrennt regelbar, Einstellungsmenü). Dazu Stumm als Master-Schalter.
@@ -73,10 +77,13 @@ interface MusikMuster {
   padLaut: number;
   arpLaut: number;
   bass: boolean;
+  /** Lowpass-Grenze der Region (Hz): nimmt den Höhen die Schärfe. */
+  filterHz: number;
 }
 
 const MUSTER: Record<Exclude<MusikRegion, 'aus'>, MusikMuster> = {
-  // Grauwacht: warmes C-Dur, Laute/Harfe-Gefühl (Dreieck-Pad + Zupf-Arp).
+  // Grauwacht: warmes C-Dur, Laute/Harfe-Gefühl. Pad bleibt Dreieck
+  // (durch den Lowpass warm), Arpeggio jetzt Sinus statt Dreieck.
   stadt: {
     takte: [
       [48, 55, 59, 64], // Cmaj7 (C G B E)
@@ -84,19 +91,22 @@ const MUSTER: Record<Exclude<MusikRegion, 'aus'>, MusikMuster> = {
       [41, 48, 53, 57], // Fmaj7
       [43, 50, 55, 59], // G6
     ],
-    taktDauer: 4.8, arpSchritt: 0.6, arpDichte: 0.72,
-    padTyp: 'triangle', arpTyp: 'triangle', padLaut: 0.05, arpLaut: 0.055, bass: true,
+    taktDauer: 6.4, arpSchritt: 0.8, arpDichte: 0.5,
+    padTyp: 'triangle', arpTyp: 'sine', padLaut: 0.028, arpLaut: 0.03, bass: true,
+    filterHz: 1800,
   },
-  // Eichenwald: D-Dorisch, langsam, viel Luft, hohe Flöten-Töne (Sinus).
+  // Eichenwald: D-Dorisch, langsam, viel Luft. Schlussakkord jetzt Am7
+  // statt A7sus mit C# – keine Spannungsspitze mehr vor dem Neustart.
   wald: {
     takte: [
       [50, 57, 60, 64], // Dm9-artig (D A C E)
       [48, 55, 59, 62], // Cadd9
       [46, 53, 57, 60], // Bb maj7
-      [45, 52, 57, 61], // A7sus-artig -> zurück
+      [45, 52, 55, 60], // Am7 (A E G C)
     ],
-    taktDauer: 6.4, arpSchritt: 1.6, arpDichte: 0.55,
-    padTyp: 'sine', arpTyp: 'sine', padLaut: 0.055, arpLaut: 0.05, bass: true,
+    taktDauer: 8.0, arpSchritt: 2.0, arpDichte: 0.38,
+    padTyp: 'sine', arpTyp: 'sine', padLaut: 0.03, arpLaut: 0.027, bass: true,
+    filterHz: 1500,
   },
   // Salzbucht: G-Dur, wellenförmiges Arpeggio wie Wasser am Kai.
   hafen: {
@@ -106,19 +116,22 @@ const MUSTER: Record<Exclude<MusikRegion, 'aus'>, MusikMuster> = {
       [48, 55, 59, 62], // Cadd9
       [50, 57, 62, 66], // D
     ],
-    taktDauer: 5.2, arpSchritt: 0.65, arpDichte: 0.8,
-    padTyp: 'triangle', arpTyp: 'sine', padLaut: 0.045, arpLaut: 0.05, bass: true,
+    taktDauer: 6.8, arpSchritt: 0.85, arpDichte: 0.55,
+    padTyp: 'triangle', arpTyp: 'sine', padLaut: 0.026, arpLaut: 0.028, bass: true,
+    filterHz: 1700,
   },
-  // Nacht: A-Moll, sehr sparsam, Spieluhr-Töne über tiefem Pad.
+  // Nacht: A-Moll, sehr sparsam. Schlussakkord Em7 statt E7 mit G# –
+  // der Leitton war der schrillste Ton der ganzen Nachtmusik.
   nacht: {
     takte: [
       [45, 52, 57, 60], // Am
       [41, 48, 53, 57], // Fmaj7
       [43, 50, 55, 59], // G
-      [40, 47, 52, 56], // E7-artig
+      [40, 47, 52, 55], // Em7 (E B E G)
     ],
-    taktDauer: 7.2, arpSchritt: 1.8, arpDichte: 0.42,
-    padTyp: 'sine', arpTyp: 'sine', padLaut: 0.05, arpLaut: 0.045, bass: true,
+    taktDauer: 9.0, arpSchritt: 2.25, arpDichte: 0.3,
+    padTyp: 'sine', arpTyp: 'sine', padLaut: 0.027, arpLaut: 0.024, bass: true,
+    filterHz: 1300,
   },
   // Keller: fast keine Musik – nur ein tiefer, seltener Bordun-Ton.
   keller: {
@@ -126,8 +139,9 @@ const MUSTER: Record<Exclude<MusikRegion, 'aus'>, MusikMuster> = {
       [38, 45, 50], // D A D
       [36, 43, 48], // C G C
     ],
-    taktDauer: 9.0, arpSchritt: 0, arpDichte: 0,
-    padTyp: 'sine', arpTyp: 'sine', padLaut: 0.035, arpLaut: 0, bass: false,
+    taktDauer: 11.0, arpSchritt: 0, arpDichte: 0,
+    padTyp: 'sine', arpTyp: 'sine', padLaut: 0.02, arpLaut: 0, bass: false,
+    filterHz: 700,
   },
 };
 
@@ -222,9 +236,14 @@ export class SoundSystem {
       this.ctx = ctx;
 
       // Kompressor als Sicherheitsnetz gegen Clipping bei vielen Quellen.
+      // Weiches Knie + etwas längeres Release: Spitzen werden gerundet,
+      // statt hart abgeschnitten zu pumpen.
       const kompressor = ctx.createDynamicsCompressor();
-      kompressor.threshold.value = -18;
-      kompressor.ratio.value = 6;
+      kompressor.threshold.value = -19;
+      kompressor.knee.value = 20;
+      kompressor.ratio.value = 5;
+      kompressor.attack.value = 0.008;
+      kompressor.release.value = 0.35;
       kompressor.connect(ctx.destination);
 
       this.master = ctx.createGain();
@@ -261,9 +280,16 @@ export class SoundSystem {
         }
       }
       this.hall.buffer = impuls;
+      // Hall-Rückweg durch einen Lowpass: der Raum klingt warm und fern
+      // statt hell zu zischen (vorher ging das volle Spektrum durch).
+      const hallFilter = ctx.createBiquadFilter();
+      hallFilter.type = 'lowpass';
+      hallFilter.frequency.value = 2400;
+      hallFilter.Q.value = 0.4;
       this.hallGain = ctx.createGain();
-      this.hallGain.gain.value = 0.5;
-      this.hall.connect(this.hallGain);
+      this.hallGain.gain.value = 0.38;
+      this.hall.connect(hallFilter);
+      hallFilter.connect(this.hallGain);
       this.hallGain.connect(this.master);
 
       // Ein Rausch-Puffer für Schritte, Wind, Regen, Wellen (wiederverwendet).
@@ -272,11 +298,17 @@ export class SoundSystem {
       const daten = this.rauschPuffer.getChannelData(0);
       for (let i = 0; i < laenge; i++) daten[i] = Math.random() * 2 - 1;
 
-      // Regions-Gains für Musik-Crossfade (nur aktive Region ist laut).
-      for (const r of Object.keys(MUSTER) as MusikRegion[]) {
+      // Regions-Gains für Musik-Crossfade (nur aktive Region ist laut),
+      // jede Region hinter ihrem eigenen Lowpass (filterHz im Muster).
+      for (const r of Object.keys(MUSTER) as Array<Exclude<MusikRegion, 'aus'>>) {
         const g = ctx.createGain();
         g.gain.value = r === this.region ? 1 : 0;
-        g.connect(this.musikBus);
+        const filter = ctx.createBiquadFilter();
+        filter.type = 'lowpass';
+        filter.frequency.value = Math.min(20000, Math.max(100, endlich(MUSTER[r].filterHz, 1600)));
+        filter.Q.value = 0.4;
+        g.connect(filter);
+        filter.connect(this.musikBus);
         this.regionsGains.set(r, g);
       }
 
@@ -353,7 +385,7 @@ export class SoundSystem {
 
   // ---------- Region / Musik-Wechsel ----------
   /**
-   * Musik + Ambiente auf eine Region stellen (Crossfade ~2,5 s).
+   * Musik + Ambiente auf eine Region stellen (Crossfade ~4 s).
    * 'aus' = Musik aus, Ambiente bleibt (Wind/Regen laufen weiter).
    */
   setRegion(region: MusikRegion): void {
@@ -372,16 +404,16 @@ export class SoundSystem {
       const altGain = this.regionsGains.get(alt);
       if (altGain) {
         altGain.gain.cancelScheduledValues(jetzt);
-        altGain.gain.setTargetAtTime(0, jetzt, 0.8); // ~2,5 s ausblenden
+        altGain.gain.setTargetAtTime(0, jetzt, 1.4); // ~4 s ausblenden
       }
       const neuGain = this.regionsGains.get(region);
       if (neuGain) {
         neuGain.gain.cancelScheduledValues(jetzt);
-        neuGain.gain.setTargetAtTime(1, jetzt, 0.8);
+        neuGain.gain.setTargetAtTime(1, jetzt, 1.4);
       }
       // Neuer Takt startet bald, damit der Wechsel nicht erst nach
       // einem vollen alten Takt hörbar wird.
-      this.naechsterTakt = Math.min(this.naechsterTakt, jetzt + 0.4);
+      this.naechsterTakt = Math.min(this.naechsterTakt, jetzt + 0.8);
     }
   }
 
@@ -422,13 +454,13 @@ export class SoundSystem {
     const windLfo = ctx.createOscillator();
     windLfo.frequency.value = 0.07;
     const windLfoStaerke = ctx.createGain();
-    windLfoStaerke.gain.value = 0.012;
+    windLfoStaerke.gain.value = 0.008;
     windLfo.connect(windLfoStaerke);
     windLfoStaerke.connect(this.windGain.gain);
     windLfo.start();
 
-    // Regen: helleres Rauschen.
-    this.regenGain = this.loopRauschen('bandpass', 1600, 0.4, 0.7).gain;
+    // Regen: Rauschen, aber tiefer angesetzt – 1600 Hz zischte zu hell.
+    this.regenGain = this.loopRauschen('bandpass', 1100, 0.4, 0.7).gain;
 
     // Stadt-Murmel: dunkles, waberndes Stimmen-Band (zwei Filter + LFO).
     const murmel = this.loopRauschen('bandpass', 520, 0.9, 0.5);
@@ -436,7 +468,7 @@ export class SoundSystem {
     const murmelLfo = ctx.createOscillator();
     murmelLfo.frequency.value = 0.23;
     const murmelLfoStaerke = ctx.createGain();
-    murmelLfoStaerke.gain.value = 190;
+    murmelLfoStaerke.gain.value = 130;
     murmelLfo.connect(murmelLfoStaerke);
     murmelLfoStaerke.connect(murmel.filter.frequency);
     murmelLfo.start();
@@ -448,39 +480,73 @@ export class SoundSystem {
     const wellenLfo = ctx.createOscillator();
     wellenLfo.frequency.value = 0.09; // ~11 s pro Welle
     const wellenLfoFilter = ctx.createGain();
-    wellenLfoFilter.gain.value = 330;
+    wellenLfoFilter.gain.value = 220;
     wellenLfo.connect(wellenLfoFilter);
     wellenLfoFilter.connect(wellen.filter.frequency);
     const wellenLfoGain = ctx.createGain();
-    wellenLfoGain.gain.value = 0.028;
+    wellenLfoGain.gain.value = 0.018;
     wellenLfo.connect(wellenLfoGain);
     wellenLfoGain.connect(this.wellenGain.gain);
     wellenLfo.start();
 
-    // Grillen: zwei hohe Sinustöne, schnell pulsierend (AM), sehr leise.
+    // Grillen (v1.1.1 komplett entschärft): vorher zwei hohe Sinus-
+    // Pfeifen (4250/4680 Hz) mit harter Rechteck-Pulsung (17/21 Hz) –
+    // genau der nervige Ton aus Ronnys Bugliste. Jetzt deutlich tiefer
+    // und wärmer (1780/2140 Hz, hinter einem Lowpass), langsame Sinus-
+    // Pulsung (5/6,3 Hz, nie ganz aus), stereo verteilt, plus ein
+    // langsames Atmen (~20 s), damit es nie als Dauerpfeifen steht.
+    // Zielpegel in update(): 0,005 statt 0,016.
     this.grillenGain = ctx.createGain();
     this.grillenGain.gain.value = 0;
-    this.grillenGain.connect(this.ambienteBus);
-    for (const freq of [4250, 4680]) {
+    const grillenFilter = ctx.createBiquadFilter();
+    grillenFilter.type = 'lowpass';
+    grillenFilter.frequency.value = 2600;
+    grillenFilter.Q.value = 0.4;
+    const grillenAtem = ctx.createGain();
+    grillenAtem.gain.value = 0.78;
+    const atemLfo = ctx.createOscillator();
+    atemLfo.type = 'sine';
+    atemLfo.frequency.value = 0.05;
+    const atemStaerke = ctx.createGain();
+    atemStaerke.gain.value = 0.22;
+    atemLfo.connect(atemStaerke);
+    atemStaerke.connect(grillenAtem.gain);
+    atemLfo.start();
+    this.grillenGain.connect(grillenFilter);
+    grillenFilter.connect(grillenAtem);
+    grillenAtem.connect(this.ambienteBus);
+    for (const [freq, pulsHz, panWert] of [[1780, 5, -0.45], [2140, 6.3, 0.45]] as const) {
       const osc = ctx.createOscillator();
       osc.type = 'sine';
       osc.frequency.value = freq;
+      // Leichte Tonhöhen-Drift, damit kein starrer Messton entsteht.
+      const drift = ctx.createOscillator();
+      drift.type = 'sine';
+      drift.frequency.value = 0.11 + pulsHz * 0.01;
+      const driftStaerke = ctx.createGain();
+      driftStaerke.gain.value = 18;
+      drift.connect(driftStaerke);
+      driftStaerke.connect(osc.frequency);
       const am = ctx.createGain();
-      am.gain.value = 0.5;
+      am.gain.value = 0.55;
       const amLfo = ctx.createOscillator();
-      amLfo.type = 'square';
-      amLfo.frequency.value = freq === 4250 ? 17 : 21;
+      amLfo.type = 'sine';
+      amLfo.frequency.value = pulsHz;
       const amStaerke = ctx.createGain();
-      amStaerke.gain.value = 0.5;
+      amStaerke.gain.value = 0.35; // Puls pendelt 0,2..0,9, kein An/Aus
       amLfo.connect(amStaerke);
       amStaerke.connect(am.gain);
       const pegel = ctx.createGain();
-      pegel.gain.value = 0.5;
+      pegel.gain.value = 0.35;
+      const pan = ctx.createStereoPanner();
+      pan.pan.value = panWert;
       osc.connect(am);
       am.connect(pegel);
-      pegel.connect(this.grillenGain);
+      pegel.connect(pan);
+      pan.connect(this.grillenGain);
       osc.start();
       amLfo.start();
+      drift.start();
     }
 
     this.umgebungLaeuft = true;
@@ -510,12 +576,12 @@ export class SoundSystem {
     // Loop-Zielpegel je Region/Wetter (weiche Übergänge = Crossfade).
     const ziel = (g: GainNode | null, wert: number, tau = 0.9) =>
       g?.gain.setTargetAtTime(clamp01(wert), jetzt, Math.max(0.01, endlich(tau, 0.9)));
-    ziel(this.regenGain, this.regenAn ? 0.11 : 0, 0.6);
-    ziel(this.windGain, !umgebung.draussen ? 0.005
-      : r === 'wald' ? 0.042 : r === 'hafen' ? 0.034 : r === 'nacht' ? 0.02 : 0.024, 0.8);
-    ziel(this.murmelGain, r === 'stadt' && !this.regenAn ? 0.05 : 0, 1.1);
-    ziel(this.wellenGain, r === 'hafen' ? 0.075 : 0, 1.2);
-    ziel(this.grillenGain, r === 'nacht' && !this.regenAn ? 0.016 : 0, 1.4);
+    ziel(this.regenGain, this.regenAn ? 0.07 : 0, 1.0);
+    ziel(this.windGain, !umgebung.draussen ? 0.004
+      : r === 'wald' ? 0.03 : r === 'hafen' ? 0.026 : r === 'nacht' ? 0.015 : 0.018, 1.1);
+    ziel(this.murmelGain, r === 'stadt' && !this.regenAn ? 0.036 : 0, 1.4);
+    ziel(this.wellenGain, r === 'hafen' ? 0.055 : 0, 1.5);
+    ziel(this.grillenGain, r === 'nacht' && !this.regenAn ? 0.005 : 0, 1.8);
 
     // Einzelereignisse je Region.
     const tick = (timer: number, min: number, max: number, fn: () => void): number => {
@@ -528,16 +594,16 @@ export class SoundSystem {
     };
     if (umgebung.draussen && !umgebung.regen) {
       if (r === 'wald' && umgebung.tag) {
-        this.vogelTimer = tick(this.vogelTimer, 2.5, 8, () => this.vogel());
-        this.blaetterTimer = tick(this.blaetterTimer, 5, 13, () => this.blaetterRascheln());
+        this.vogelTimer = tick(this.vogelTimer, 4, 11, () => this.vogel());
+        this.blaetterTimer = tick(this.blaetterTimer, 7, 16, () => this.blaetterRascheln());
       } else if (r === 'stadt' && umgebung.tag) {
-        this.vogelTimer = tick(this.vogelTimer, 7, 16, () => this.vogel(true));
-        this.glockenTimer = tick(this.glockenTimer, 26, 55, () => this.glocke());
+        this.vogelTimer = tick(this.vogelTimer, 10, 22, () => this.vogel(true));
+        this.glockenTimer = tick(this.glockenTimer, 34, 70, () => this.glocke());
       } else if (r === 'hafen') {
-        this.moewenTimer = tick(this.moewenTimer, 4, 11, () => this.moewe());
-        if (umgebung.tag) this.vogelTimer = tick(this.vogelTimer, 9, 18, () => this.vogel(true));
+        this.moewenTimer = tick(this.moewenTimer, 6, 15, () => this.moewe());
+        if (umgebung.tag) this.vogelTimer = tick(this.vogelTimer, 12, 24, () => this.vogel(true));
       } else if (r === 'nacht') {
-        this.eulenTimer = tick(this.eulenTimer, 11, 26, () => this.eule());
+        this.eulenTimer = tick(this.eulenTimer, 14, 32, () => this.eule());
       }
     }
     if (r === 'keller') {
@@ -570,19 +636,24 @@ export class SoundSystem {
     const akkord = akkorde[this.taktIndex % akkorde.length];
     const dauer = muster.taktDauer;
 
+    // Atempause: jeder achte Takt bleibt fast leer (Pad nur angedeutet,
+    // kein Arpeggio) – gegen das Wiederholungs-Nerven der Endlosschleife.
+    const atemPause = this.taktIndex % 8 === 7;
+    const padFaktor = atemPause ? 0.55 : 1;
     // Bass-Grundton (weich, eine Oktave unter dem Akkord).
     if (muster.bass) {
-      this.note(midi(akkord[0] - 12), t0, dauer * 1.05, 'sine', 0.075, ziel, dauer * 0.3);
+      this.note(midi(akkord[0] - 12), t0, dauer * 1.05, 'sine', 0.045 * padFaktor, ziel, dauer * 0.35);
     }
     // Pad: Akkordtöne leicht verstimmt doppelt (wärmer, weniger synthetisch).
     for (const m of akkord) {
-      this.note(midi(m), t0, dauer * 1.08, muster.padTyp, muster.padLaut, ziel, dauer * 0.32, -4);
-      this.note(midi(m), t0, dauer * 1.08, muster.padTyp, muster.padLaut * 0.6, ziel, dauer * 0.32, 5);
+      this.note(midi(m), t0, dauer * 1.08, muster.padTyp, muster.padLaut * padFaktor, ziel, dauer * 0.38, -4);
+      this.note(midi(m), t0, dauer * 1.08, muster.padTyp, muster.padLaut * 0.55 * padFaktor, ziel, dauer * 0.38, 5);
     }
     // Arpeggio: Akkordtöne + Oktave, Muster wechselt je Takt
     // (aufwärts / wellenförmig / abwärts), mit Lücken (Dichte).
-    if (muster.arpSchritt > 0) {
-      const toene = [...akkord.slice(1), akkord[0] + 12, akkord[1] + 12, akkord[2] + 12];
+    if (muster.arpSchritt > 0 && !atemPause) {
+      // Ohne den höchsten Oktavton (akkord[2]+12): der stach heraus.
+      const toene = [...akkord.slice(1), akkord[0] + 12, akkord[1] + 12];
       const schritte = Math.floor(dauer / muster.arpSchritt);
       const richtung = this.taktIndex % 3;
       for (let i = 0; i < schritte; i++) {
@@ -590,12 +661,15 @@ export class SoundSystem {
         const idx = richtung === 0 ? i % toene.length
           : richtung === 1 ? (toene.length - 1 - Math.abs(((i % (2 * toene.length - 2)) + toene.length - 1) % (2 * toene.length - 2) - (toene.length - 1)))
           : toene.length - 1 - (i % toene.length);
-        const t = t0 + i * muster.arpSchritt + (Math.random() - 0.5) * 0.03;
-        const laut = muster.arpLaut * (0.75 + Math.random() * 0.45);
-        this.note(midi(toene[idx]), t, muster.arpSchritt * 2.6, muster.arpTyp, laut, ziel, 0.012);
-        // Spieluhr-Oberton nachts / Harfen-Glanz in der Stadt.
-        if (region === 'nacht' || region === 'stadt') {
-          this.note(midi(toene[idx]) * 2, t, muster.arpSchritt * 1.4, 'sine', laut * 0.32, ziel, 0.008);
+        const t = t0 + i * muster.arpSchritt + (Math.random() - 0.5) * 0.05;
+        // Engere Lautstärke-Streuung: keine einzelnen Spitzen mehr.
+        const laut = muster.arpLaut * (0.85 + Math.random() * 0.2);
+        // Weicher Anschlag (70 ms statt 12 ms): Zupfen statt Piepsen.
+        this.note(midi(toene[idx]), t, muster.arpSchritt * 2.6, muster.arpTyp, laut, ziel, 0.07);
+        // Nur noch ein Hauch Spieluhr-Oberton nachts (vorher auch Stadt,
+        // mehr als doppelt so laut und mit hartem Anschlag).
+        if (region === 'nacht') {
+          this.note(midi(toene[idx]) * 2, t, muster.arpSchritt * 1.4, 'sine', laut * 0.14, ziel, 0.05);
         }
       }
     }
@@ -617,13 +691,13 @@ export class SoundSystem {
     osc.detune.value = endlich(detuneCent);
     const gain = ctx.createGain();
     gain.gain.setValueAtTime(0, t0);
-    gain.gain.linearRampToValueAtTime(laut, t0 + Math.max(0.01, attack));
-    gain.gain.setTargetAtTime(0.0001, t0 + Math.max(attack, dauer * 0.55), dauer * 0.22);
+    gain.gain.linearRampToValueAtTime(laut, t0 + Math.max(0.03, attack));
+    gain.gain.setTargetAtTime(0.0001, t0 + Math.max(attack, dauer * 0.6), dauer * 0.26);
     osc.connect(gain);
     gain.connect(ziel);
     if (this.hall) {
       const send = ctx.createGain();
-      send.gain.value = 0.35;
+      send.gain.value = 0.22;
       gain.connect(send);
       send.connect(this.hall);
     }
@@ -642,16 +716,16 @@ export class SoundSystem {
     gain.gain.value = 0;
     const pan = ctx.createStereoPanner();
     pan.pan.value = Math.random() * 1.4 - 0.7;
-    const grund = 2300 + Math.random() * 1100;
+    const grund = 1750 + Math.random() * 700;
     const silben = 2 + Math.floor(Math.random() * 3);
-    const laut = fern ? 0.016 : 0.034;
+    const laut = fern ? 0.01 : 0.02;
     for (let i = 0; i < silben; i++) {
       const t = t0 + i * (0.15 + Math.random() * 0.05);
       osc.frequency.setValueAtTime(grund * (0.95 + Math.random() * 0.15), t);
-      osc.frequency.exponentialRampToValueAtTime(grund * 1.38, t + 0.05);
-      osc.frequency.exponentialRampToValueAtTime(grund * 0.88, t + 0.11);
+      osc.frequency.exponentialRampToValueAtTime(grund * 1.22, t + 0.06);
+      osc.frequency.exponentialRampToValueAtTime(grund * 0.92, t + 0.12);
       gain.gain.setValueAtTime(0, t);
-      gain.gain.linearRampToValueAtTime(laut, t + 0.03);
+      gain.gain.linearRampToValueAtTime(laut, t + 0.05);
       gain.gain.linearRampToValueAtTime(0, t + 0.12);
     }
     osc.connect(gain);
@@ -671,20 +745,21 @@ export class SoundSystem {
     for (let s = 0; s < schlaege; s++) {
       const t = t0 + s * 1.9;
       for (const [faktor, laut, dauer] of [
-        [0.5, 0.05, 3.6], [1, 0.075, 3.2], [1.19, 0.04, 2.2],
-        [1.5, 0.03, 1.7], [2.0, 0.045, 2.6], [2.74, 0.018, 1.1],
+        [0.5, 0.034, 3.6], [1, 0.05, 3.2], [1.19, 0.026, 2.2],
+        [1.5, 0.019, 1.7], [2.0, 0.028, 2.6], [2.74, 0.007, 1.1],
       ] as const) {
         const osc = ctx.createOscillator();
         osc.type = 'sine';
         osc.frequency.value = grund * faktor;
         const gain = ctx.createGain();
-        gain.gain.setValueAtTime(laut, t);
+        gain.gain.setValueAtTime(0, t);
+        gain.gain.linearRampToValueAtTime(laut, t + 0.015);
         gain.gain.exponentialRampToValueAtTime(0.0004, t + dauer);
         osc.connect(gain);
         gain.connect(this.ambienteBus);
         if (this.hall) {
           const send = ctx.createGain();
-          send.gain.value = 0.7;
+          send.gain.value = 0.45;
           gain.connect(send);
           send.connect(this.hall);
         }
@@ -704,23 +779,23 @@ export class SoundSystem {
       const t = t0 + i * 0.55;
       const osc = ctx.createOscillator();
       osc.type = 'sawtooth';
-      const grund = 1250 + Math.random() * 350;
+      const grund = 1050 + Math.random() * 250;
       osc.frequency.setValueAtTime(grund, t);
       osc.frequency.exponentialRampToValueAtTime(grund * 1.12, t + 0.09);
       osc.frequency.exponentialRampToValueAtTime(grund * 0.62, t + 0.42);
       const vib = ctx.createOscillator();
-      vib.frequency.value = 26;
+      vib.frequency.value = 18;
       const vibStaerke = ctx.createGain();
-      vibStaerke.gain.value = 55;
+      vibStaerke.gain.value = 30;
       vib.connect(vibStaerke);
       vibStaerke.connect(osc.frequency);
       const filter = ctx.createBiquadFilter();
       filter.type = 'bandpass';
-      filter.frequency.value = 2100;
-      filter.Q.value = 1.1;
+      filter.frequency.value = 1500;
+      filter.Q.value = 0.8;
       const gain = ctx.createGain();
       gain.gain.setValueAtTime(0, t);
-      gain.gain.linearRampToValueAtTime(0.045, t + 0.07);
+      gain.gain.linearRampToValueAtTime(0.026, t + 0.1);
       gain.gain.setTargetAtTime(0.0005, t + 0.3, 0.09);
       const pan = ctx.createStereoPanner();
       pan.pan.value = Math.random() * 1.6 - 0.8;
@@ -748,7 +823,7 @@ export class SoundSystem {
       osc.frequency.exponentialRampToValueAtTime(349, t + dauer);
       const gain = ctx.createGain();
       gain.gain.setValueAtTime(0, t);
-      gain.gain.linearRampToValueAtTime(0.055, t + 0.07);
+      gain.gain.linearRampToValueAtTime(0.038, t + 0.09);
       gain.gain.setTargetAtTime(0.0005, t + dauer * 0.7, 0.1);
       const pan = ctx.createStereoPanner();
       pan.pan.value = Math.random() * 1.2 - 0.6;
@@ -757,7 +832,7 @@ export class SoundSystem {
       pan.connect(this.ambienteBus);
       if (this.hall) {
         const send = ctx.createGain();
-        send.gain.value = 0.5;
+        send.gain.value = 0.35;
         gain.connect(send);
         send.connect(this.hall);
       }
@@ -767,7 +842,7 @@ export class SoundSystem {
   }
 
   private blaetterRascheln(): void {
-    this.rauschen(0.9, 'bandpass', 3400, 1800, 0.02, this.ambienteBus, Math.random() * 1.2 - 0.6);
+    this.rauschen(0.9, 'bandpass', 2400, 1300, 0.013, this.ambienteBus, Math.random() * 1.2 - 0.6);
   }
 
   /** Wassertropfen im Keller: kurzer Sinus-Plink mit Hall. */
@@ -777,11 +852,12 @@ export class SoundSystem {
     const t = ctx.currentTime;
     const osc = ctx.createOscillator();
     osc.type = 'sine';
-    const grund = 900 + Math.random() * 700;
+    const grund = 700 + Math.random() * 450;
     osc.frequency.setValueAtTime(grund, t);
     osc.frequency.exponentialRampToValueAtTime(grund * 0.45, t + 0.09);
     const gain = ctx.createGain();
-    gain.gain.setValueAtTime(0.05, t);
+    gain.gain.setValueAtTime(0, t);
+    gain.gain.linearRampToValueAtTime(0.028, t + 0.012);
     gain.gain.exponentialRampToValueAtTime(0.0005, t + 0.22);
     const pan = ctx.createStereoPanner();
     pan.pan.value = Math.random() * 1.4 - 0.7;
@@ -790,7 +866,7 @@ export class SoundSystem {
     pan.connect(this.ambienteBus);
     if (this.hall) {
       const send = ctx.createGain();
-      send.gain.value = 0.9;
+      send.gain.value = 0.55;
       gain.connect(send);
       send.connect(this.hall);
     }
@@ -820,7 +896,8 @@ export class SoundSystem {
     filter.frequency.setValueAtTime(freqVon, t0);
     filter.frequency.exponentialRampToValueAtTime(Math.max(40, freqBis), t0 + dauer);
     const gain = ctx.createGain();
-    gain.gain.setValueAtTime(laut, t0);
+    gain.gain.setValueAtTime(0, t0);
+    gain.gain.linearRampToValueAtTime(laut, t0 + Math.min(0.01, dauer * 0.3));
     gain.gain.exponentialRampToValueAtTime(0.001, t0 + dauer);
     quelle.connect(filter);
     filter.connect(gain);
@@ -853,7 +930,7 @@ export class SoundSystem {
     osc.frequency.exponentialRampToValueAtTime(Math.max(30, freqBis), t0 + dauer);
     const gain = ctx.createGain();
     gain.gain.setValueAtTime(0, t0);
-    gain.gain.linearRampToValueAtTime(laut, t0 + 0.015);
+    gain.gain.linearRampToValueAtTime(laut, t0 + Math.min(0.025, dauer * 0.4));
     gain.gain.exponentialRampToValueAtTime(0.001, t0 + dauer);
     osc.connect(gain);
     if (panWert !== 0) {
@@ -882,124 +959,124 @@ export class SoundSystem {
     switch (art) {
       case 'gras':
         // Weiches Rascheln + dumpfer Tritt.
-        this.rauschen(0.13, 'bandpass', 2600, 900, 0.055 * lautFaktor, this.effektBus, pan, 0.6);
-        this.rauschen(0.09, 'lowpass', 420, 150, 0.09 * lautFaktor, this.effektBus, pan);
+        this.rauschen(0.13, 'bandpass', 1800, 700, 0.038 * lautFaktor, this.effektBus, pan, 0.6);
+        this.rauschen(0.09, 'lowpass', 420, 150, 0.07 * lautFaktor, this.effektBus, pan);
         break;
       case 'stein':
         // Harter Klick + kurzes Klacken (Pflaster/Steinboden).
-        this.rauschen(0.045, 'highpass', 1800, 2600, 0.09 * lautFaktor, this.effektBus, pan);
-        this.ton('triangle', 240 + Math.random() * 60, 120, 0.07, 0.1 * lautFaktor, 0, pan);
+        this.rauschen(0.05, 'bandpass', 1400, 900, 0.055 * lautFaktor, this.effektBus, pan, 0.9);
+        this.ton('triangle', 220 + Math.random() * 50, 115, 0.07, 0.075 * lautFaktor, 0, pan);
         break;
       case 'sand':
         // Längeres, körniges Zischen.
-        this.rauschen(0.19, 'bandpass', 3200, 1400, 0.075 * lautFaktor, this.effektBus, pan, 0.5);
-        this.rauschen(0.1, 'lowpass', 500, 180, 0.05 * lautFaktor, this.effektBus, pan);
+        this.rauschen(0.19, 'bandpass', 2200, 1000, 0.05 * lautFaktor, this.effektBus, pan, 0.5);
+        this.rauschen(0.1, 'lowpass', 500, 180, 0.04 * lautFaktor, this.effektBus, pan);
         break;
       case 'holz':
         // Hohler Klopf-Ton (Steg/Brücke/Boden), Tonhöhe wechselt je Fuß.
-        this.ton('triangle', this.schrittSeite > 0 ? 165 : 148, 82, 0.13, 0.16 * lautFaktor, 0, pan);
-        this.rauschen(0.05, 'bandpass', 900, 500, 0.05 * lautFaktor, this.effektBus, pan, 2.2);
+        this.ton('triangle', this.schrittSeite > 0 ? 165 : 148, 82, 0.13, 0.12 * lautFaktor, 0, pan);
+        this.rauschen(0.05, 'bandpass', 800, 450, 0.038 * lautFaktor, this.effektBus, pan, 1.6);
         break;
       default: // 'weg' – Erde/Kies knirscht.
-        this.rauschen(0.11, 'bandpass', 1100, 420, 0.11 * lautFaktor, this.effektBus, pan, 0.7);
-        this.rauschen(0.08, 'lowpass', schnell ? 750 : 520, 180,
-          (schnell ? 0.14 : 0.1), this.effektBus, pan);
+        this.rauschen(0.11, 'bandpass', 950, 380, 0.082 * lautFaktor, this.effektBus, pan, 0.7);
+        this.rauschen(0.08, 'lowpass', schnell ? 650 : 480, 180,
+          (schnell ? 0.105 : 0.078), this.effektBus, pan);
     }
   }
 
   /** Schwertschwung: Stereo-Wusch + leiser Metall-Glanz. */
   schwert(): void {
     this.schrittSeite = -this.schrittSeite;
-    this.rauschen(0.2, 'bandpass', 2100, 380, 0.2, this.effektBus, this.schrittSeite * 0.35, 1.6);
-    this.ton('sine', 3400 + Math.random() * 500, 1900, 0.14, 0.018, 0.02, this.schrittSeite * 0.3);
+    this.rauschen(0.2, 'bandpass', 1600, 340, 0.14, this.effektBus, this.schrittSeite * 0.35, 1.3);
+    this.ton('sine', 2400 + Math.random() * 350, 1500, 0.14, 0.01, 0.02, this.schrittSeite * 0.3);
   }
 
   /** Treffer auf Gegner: dumpfer Schlag + Rüstung/Klingen-Klirren. */
   treffer(): void {
-    this.ton('triangle', 175, 62, 0.17, 0.3);
-    this.rauschen(0.1, 'bandpass', 950, 300, 0.15, this.effektBus, 0, 1);
-    this.ton('square', 2600 + Math.random() * 900, 2100, 0.07, 0.02, 0.01);
+    this.ton('triangle', 175, 62, 0.17, 0.22);
+    this.rauschen(0.1, 'bandpass', 850, 280, 0.11, this.effektBus, 0, 1);
+    this.ton('sine', 2100 + Math.random() * 600, 1700, 0.07, 0.012, 0.01);
   }
 
   /** Spieler wird getroffen: tiefer Stoß + kurzer Schmerz-Ton. */
   schaden(): void {
-    this.ton('sawtooth', 215, 82, 0.22, 0.11);
-    this.ton('triangle', 130, 58, 0.2, 0.2);
-    this.rauschen(0.12, 'lowpass', 700, 200, 0.1);
+    this.ton('sawtooth', 200, 80, 0.22, 0.07);
+    this.ton('triangle', 130, 58, 0.2, 0.16);
+    this.rauschen(0.12, 'lowpass', 620, 190, 0.08);
   }
 
   /** Blocken/Parieren: helles Metall-Klingen. */
   blocken(): void {
-    this.ton('square', 3100, 2950, 0.16, 0.035);
-    this.ton('sine', 4650, 4400, 0.22, 0.03);
-    this.rauschen(0.06, 'highpass', 4000, 6000, 0.05);
+    this.ton('triangle', 2400, 2300, 0.16, 0.022);
+    this.ton('sine', 3600, 3450, 0.22, 0.016);
+    this.rauschen(0.06, 'bandpass', 2600, 3200, 0.025, this.effektBus, 0, 1);
   }
 
   /** Gegner besiegt: fallender Ton + Münz-/Beute-Klimpern. */
   gegnerTod(): void {
-    this.ton('triangle', 320, 70, 0.4, 0.18);
-    this.ton('sine', 1560, 1560, 0.1, 0.05, 0.16);
-    this.ton('sine', 2090, 2090, 0.16, 0.05, 0.24);
+    this.ton('triangle', 320, 70, 0.4, 0.14);
+    this.ton('sine', 1320, 1320, 0.1, 0.034, 0.16);
+    this.ton('sine', 1760, 1760, 0.16, 0.032, 0.24);
   }
 
   /** Portal / Reise: aufsteigender magischer Ton mit Hall. */
   portal(): void {
-    this.ton('sine', 320, 920, 0.65, 0.15);
-    this.ton('sine', 640, 1840, 0.65, 0.055, 0.05);
-    this.ton('sine', 480, 1380, 0.7, 0.04, 0.1);
-    this.rauschen(0.55, 'bandpass', 600, 2400, 0.045, this.effektBus, 0, 1.4);
+    this.ton('sine', 320, 880, 0.65, 0.11);
+    this.ton('sine', 640, 1560, 0.65, 0.035, 0.05);
+    this.ton('sine', 480, 1180, 0.7, 0.028, 0.1);
+    this.rauschen(0.55, 'bandpass', 550, 1800, 0.033, this.effektBus, 0, 1.2);
   }
 
   /** UI-Klick: kurzes, weiches Ticken (eigener UI-Kanal). */
   klick(): void {
-    this.ton('triangle', 740, 570, 0.06, 0.07, 0, 0, this.uiBus);
-    this.rauschen(0.03, 'highpass', 3000, 4000, 0.02, this.uiBus);
+    this.ton('triangle', 620, 500, 0.06, 0.05, 0, 0, this.uiBus);
+    this.rauschen(0.03, 'bandpass', 1800, 1400, 0.01, this.uiBus, 0, 0.9);
   }
 
   /** Menü/Fenster öffnen bzw. schließen (UI-Kanal). */
   oeffnen(): void {
-    this.rauschen(0.16, 'bandpass', 500, 1500, 0.05, this.uiBus, 0, 1.2);
-    this.ton('sine', 520, 780, 0.14, 0.05, 0, 0, this.uiBus);
+    this.rauschen(0.16, 'bandpass', 480, 1200, 0.036, this.uiBus, 0, 1.1);
+    this.ton('sine', 500, 720, 0.14, 0.038, 0, 0, this.uiBus);
   }
 
   schliessen(): void {
-    this.rauschen(0.14, 'bandpass', 1400, 450, 0.045, this.uiBus, 0, 1.2);
-    this.ton('sine', 700, 460, 0.13, 0.045, 0, 0, this.uiBus);
+    this.rauschen(0.14, 'bandpass', 1100, 420, 0.033, this.uiBus, 0, 1.1);
+    this.ton('sine', 650, 450, 0.13, 0.035, 0, 0, this.uiBus);
   }
 
   /** Kaufen/Verkaufen: Münzen klimpern (UI-Kanal). */
   kaufen(): void {
     for (let i = 0; i < 3; i++) {
-      this.ton('square', 2400 + Math.random() * 700, 2300, 0.07, 0.028, i * 0.055, 0, this.uiBus);
+      this.ton('triangle', 1900 + Math.random() * 500, 1800, 0.07, 0.02, i * 0.055, 0, this.uiBus);
     }
-    this.ton('sine', 3130, 3130, 0.18, 0.04, 0.17, 0, this.uiBus);
+    this.ton('sine', 2500, 2500, 0.18, 0.026, 0.17, 0, this.uiBus);
   }
 
   /** Fehler/Ablehnung in der UI: tiefer Doppel-Ton, nicht schrill. */
   fehler(): void {
-    this.ton('triangle', 196, 185, 0.14, 0.09, 0, 0, this.uiBus);
-    this.ton('triangle', 165, 155, 0.2, 0.09, 0.15, 0, this.uiBus);
+    this.ton('triangle', 196, 185, 0.14, 0.07, 0, 0, this.uiBus);
+    this.ton('triangle', 165, 155, 0.2, 0.07, 0.15, 0, this.uiBus);
   }
 
   /** Quest angenommen/abgeschlossen: kleine Fanfare (Dur-Dreiklang). */
   quest(): void {
-    this.ton('sine', 659, 659, 0.16, 0.11);
-    this.ton('sine', 880, 880, 0.18, 0.11, 0.12);
-    this.ton('sine', 1319, 1319, 0.34, 0.1, 0.24);
-    this.ton('triangle', 440, 440, 0.4, 0.05, 0.24);
+    this.ton('sine', 659, 659, 0.16, 0.08);
+    this.ton('sine', 880, 880, 0.18, 0.08, 0.12);
+    this.ton('sine', 1175, 1175, 0.34, 0.07, 0.24);
+    this.ton('triangle', 440, 440, 0.4, 0.038, 0.24);
   }
 
   /** Stufenaufstieg: größere Fanfare als Quest. */
   levelUp(): void {
     const toene = [523, 659, 784, 1047];
-    toene.forEach((f, i) => this.ton('triangle', f, f, 0.32, 0.11, i * 0.11));
-    this.ton('sine', 1568, 1568, 0.5, 0.07, 0.44);
-    this.rauschen(0.5, 'bandpass', 900, 3200, 0.035, this.effektBus, 0, 1.2);
+    toene.forEach((f, i) => this.ton('triangle', f, f, 0.32, 0.082, i * 0.11));
+    this.ton('sine', 1319, 1319, 0.5, 0.045, 0.44);
+    this.rauschen(0.5, 'bandpass', 800, 2300, 0.026, this.effektBus, 0, 1.1);
   }
 
   /** Heiltrank / Heilung: warmer, aufsteigender Ton. */
   heilung(): void {
-    this.ton('sine', 440, 880, 0.45, 0.09);
-    this.ton('sine', 660, 1320, 0.45, 0.05, 0.08);
+    this.ton('sine', 440, 840, 0.45, 0.07);
+    this.ton('sine', 660, 1180, 0.45, 0.036, 0.08);
   }
 }

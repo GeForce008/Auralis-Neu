@@ -581,25 +581,142 @@ export function npcAussehen(name: string, kind = ''): FigureStyle {
 
 export interface Creature { group: THREE.Group; body: THREE.Group; phase: number }
 
-export function makeRat(): Creature {
+/** Ratten-Varianten: Keller (normal), Kanal (groß/dunkel), Seuche (grün),
+ *  Boss (Rattenkönig Groll, Krone + Umhang, deutlich größer). */
+export type RatVariante = 'keller' | 'kanal' | 'seuche' | 'boss';
+
+/**
+ * Ratte (v1.1.1 komplett neu, Ronny: „fast alle wie Mäuse“): hundegroßer
+ * Gegner statt Maus – langer keilförmiger Kopf mit Nagezähnen, große
+ * runde Ohren, Schnurrhaare, gewölbter Rücken mit Fellzacken, kräftige
+ * Hinterläufe, langer geringelter Schwanz. Keller ~0,9 m hoch / ~1,9 m
+ * Körperlänge, Kanal ~1,1 m, Seuche mit grünen Pusteln, Boss ~1,4 m mit
+ * Goldkrone. 3 Meshes (Leib+Beine, Kopf-Pivot, Schwanz-Pivot).
+ * Aufrufer ohne Argument bekommen die Kellerratte wie bisher.
+ */
+export function makeRat(variante: RatVariante = 'keller'): Creature {
   const group = new THREE.Group();
   const body = new THREE.Group();
   group.add(body);
-  body.add(mergedMesh([
-    sph(0.42, 0x5a534c, 0, 0.38, -0.1, 0.85, 0.78, 1.35),          // Leib
-    cone(0.24, 0.55, 0x655c53, 0, 0.42, 0.62, Math.PI / 2 + 0.25), // Schnauze
-    sph(0.11, 0x8a7a72, -0.16, 0.68, 0.38, 1, 1, 0.4),            // Ohren
-    sph(0.11, 0x8a7a72, 0.16, 0.68, 0.38, 1, 1, 0.4),
-    sph(0.045, 0xb03030, -0.13, 0.5, 0.55),                        // Augen
-    sph(0.045, 0xb03030, 0.13, 0.5, 0.55),
-    sph(0.05, 0xc98a8a, 0, 0.34, 0.88),                            // Nase
-    cyl(0.035, 0.015, 1.0, 0x9a7f78, 0, 0.3, -0.95, Math.PI / 2 - 0.35), // Schwanz
-    cyl(0.06, 0.05, 0.3, 0x4c463f, -0.24, 0.15, 0.32),            // Beine
-    cyl(0.06, 0.05, 0.3, 0x4c463f, 0.24, 0.15, 0.32),
-    cyl(0.07, 0.05, 0.3, 0x4c463f, -0.26, 0.15, -0.42),
-    cyl(0.07, 0.05, 0.3, 0x4c463f, 0.26, 0.15, -0.42),
-  ]));
-  return { group, body, phase: Math.random() * 6 };
+  const paletten: Record<RatVariante,
+    { fell: number; dunkel: number; hell: number; haut: number; auge: number; skala: number }> = {
+    keller: { fell: 0x6a5f52, dunkel: 0x463d33, hell: 0xb8a892, haut: 0xc98a8a, auge: 0xd63a2e, skala: 0.95 },
+    kanal:  { fell: 0x3f4a44, dunkel: 0x27302b, hell: 0x7d8a7a, haut: 0xa87a72, auge: 0xff5a2e, skala: 1.18 },
+    seuche: { fell: 0x5c6b3f, dunkel: 0x3a4726, hell: 0xa8b47a, haut: 0xb8a86a, auge: 0xaef03a, skala: 1.08 },
+    boss:   { fell: 0x54483c, dunkel: 0x33291f, hell: 0xc2b096, haut: 0xd89a8a, auge: 0xff3a2e, skala: 1.5 },
+  };
+  const { fell, dunkel, hell, haut, auge, skala } = paletten[variante];
+  const parts: THREE.BufferGeometry[] = [
+    ball(0.5, fell, 0, 0.52, -0.08, 0.82, 0.78, 1.45),           // Leib (lang, nicht kugelig)
+    ball(0.44, fell, 0, 0.56, -0.46, 0.86, 0.82, 1.0),           // kräftige Hinterhand
+    ball(0.4, fell, 0, 0.58, 0.34, 0.8, 0.8, 0.95),              // Schultern
+    ball(0.42, dunkel, 0, 0.72, -0.1, 0.62, 0.5, 1.55),          // dunkler Rücken
+    ball(0.4, hell, 0, 0.38, 0.02, 0.72, 0.66, 1.35),            // heller Bauch
+    seg([0, 0.6, 0.42], [0, 0.64, 0.72], 0.3, 0.24, fell, 9),    // Hals
+  ];
+  // Fellzacken entlang der Wirbelsäule (struppig, kein glatter Mausleib)
+  for (let i = 0; i < 9; i++) {
+    const z = 0.42 - i * 0.14;
+    const y = 0.92 - Math.abs(i - 3) * 0.028;
+    parts.push(cone(0.045, 0.2, dunkel, Math.sin(i * 2.9) * 0.07, y, z, -0.65, Math.sin(i * 1.8) * 0.3));
+  }
+  // Beine im Laufschritt in den Leib gemergt: Vorderbeine schlank,
+  // Hinterbeine mit dickem Schenkel + langem Fuß + Krallen.
+  for (const sx of [-1, 1]) {
+    const vorn = sx < 0; // diagonaler Schritt
+    const fz = vorn ? 0.52 : 0.3, hz = vorn ? -0.62 : -0.38;
+    parts.push(ball(0.17, fell, sx * 0.27, 0.5, 0.38, 0.7, 1.15, 0.95)); // Schulter
+    parts.push(seg([sx * 0.27, 0.52, 0.4], [sx * 0.27, 0.24, fz - 0.06], 0.085, 0.06, fell, 8));
+    parts.push(seg([sx * 0.27, 0.24, fz - 0.06], [sx * 0.27, 0.06, fz], 0.055, 0.045, dunkel, 8));
+    parts.push(box(0.13, 0.06, 0.26, haut, sx * 0.27, 0.03, fz + 0.07)); // Vorderpfote
+    parts.push(ball(0.27, fell, sx * 0.3, 0.52, -0.46, 0.68, 1.05, 1.25)); // Hinterschenkel
+    parts.push(seg([sx * 0.3, 0.42, -0.5], [sx * 0.3, 0.16, hz - 0.08], 0.09, 0.055, fell, 8));
+    parts.push(box(0.14, 0.06, 0.36, haut, sx * 0.3, 0.03, hz + 0.1));    // langer Hinterfuß
+    for (const toe of [-0.04, 0, 0.04]) {
+      parts.push(cone(0.015, 0.08, 0xe8dfc8, sx * 0.27 + toe, 0.03, fz + 0.23, Math.PI / 2));
+      parts.push(cone(0.015, 0.09, 0xe8dfc8, sx * 0.3 + toe, 0.03, hz + 0.3, Math.PI / 2));
+    }
+  }
+  if (variante === 'seuche') {
+    // Grüne Pusteln + Schleimflecken auf Rücken und Flanken
+    const pusteln: V3[] = [[0.18, 0.86, 0.18], [-0.24, 0.8, -0.12], [0.3, 0.66, -0.4],
+      [-0.16, 0.9, -0.42], [0.1, 0.94, -0.2], [-0.32, 0.6, 0.24], [0.34, 0.58, 0.06]];
+    for (const [x, y, z] of pusteln) {
+      parts.push(ball(0.075, 0x8ac23a, x, y, z));
+      parts.push(ball(0.04, 0xd8f07a, x, y + 0.055, z));
+    }
+  }
+  if (variante === 'kanal') {
+    // Algen-/Schlammflecken + Narbe auf der Flanke
+    parts.push(ball(0.2, 0x4a6b3a, 0.34, 0.62, -0.2, 0.35, 0.8, 1.2));
+    parts.push(ball(0.16, 0x4a6b3a, -0.35, 0.7, 0.16, 0.35, 0.75, 1.1));
+    parts.push(box(0.03, 0.3, 0.06, 0xc9a08a, 0.4, 0.66, 0.28, 0, 0, 0.5));
+  }
+  if (variante === 'boss') {
+    // Zerfetzter roter Umhang + Goldkette (Krone sitzt auf dem Kopf)
+    parts.push(box(0.78, 0.95, 0.07, 0x7a1f24, 0, 0.62, -0.82, 0.35));
+    parts.push(box(0.5, 0.7, 0.07, 0x8c2b2b, -0.3, 0.52, -0.86, 0.45, 0, 0.18));
+    parts.push(box(0.44, 0.62, 0.07, 0x6b1a20, 0.32, 0.56, -0.84, 0.4, 0, -0.15));
+    parts.push(tor(0.3, 0.045, 0xc9a227, 0, 0.62, 0.52, 1.15));
+    parts.push(ball(0.09, 0xe8c84a, 0, 0.36, 0.74, 1, 1.2, 0.5));
+  }
+  body.add(flatMesh(parts));
+  // Langer Keilkopf als Pivot: Schnauze, Nagezähne, Ohren, Schnurrhaare
+  const headParts: THREE.BufferGeometry[] = [
+    ball(0.3, fell, 0, 0.02, 0.02, 0.78, 0.8, 1.05),             // Schädel
+    ball(0.2, fell, -0.16, -0.06, 0.06, 0.6, 0.9, 1.0),          // Backen
+    ball(0.2, fell, 0.16, -0.06, 0.06, 0.6, 0.9, 1.0),
+    seg([0, 0.02, 0.16], [0, -0.04, 0.58], 0.17, 0.075, fell, 9), // lange Schnauze
+    ball(0.15, hell, 0, -0.08, 0.4, 0.72, 0.62, 1.5),            // helle Schnauzenunterseite
+    ball(0.065, haut, 0, -0.02, 0.62, 1.05, 0.85, 0.9),          // Nase
+    ball(0.02, 0x4a2c2c, -0.035, -0.03, 0.67),                    // Nüstern
+    ball(0.02, 0x4a2c2c, 0.035, -0.03, 0.67),
+    seg([0, -0.14, 0.1], [0, -0.15, 0.44], 0.1, 0.06, hell, 8),  // Unterkiefer
+    box(0.045, 0.16, 0.035, 0xf6efdc, -0.04, -0.17, 0.52, 0.15), // Nagezähne (groß!)
+    box(0.045, 0.16, 0.035, 0xf6efdc, 0.04, -0.17, 0.52, 0.15),
+    cone(0.02, 0.09, 0xf6efdc, -0.1, -0.14, 0.4, Math.PI),        // Seitenzähne
+    cone(0.02, 0.09, 0xf6efdc, 0.1, -0.14, 0.4, Math.PI),
+    ball(0.055, auge, -0.155, 0.1, 0.2),                          // Glutaugen
+    ball(0.055, auge, 0.155, 0.1, 0.2),
+    ball(0.024, 0x1c0c0c, -0.17, 0.1, 0.245),                     // Pupillen
+    ball(0.024, 0x1c0c0c, 0.17, 0.1, 0.245),
+    box(0.15, 0.04, 0.07, dunkel, -0.15, 0.19, 0.18, -0.2, -0.35, 0.3), // Brauen (böse)
+    box(0.15, 0.04, 0.07, dunkel, 0.15, 0.19, 0.18, -0.2, 0.35, -0.3),
+    ball(0.16, dunkel, -0.19, 0.27, -0.08, 1, 1.05, 0.38),       // große runde Ohren
+    ball(0.16, dunkel, 0.19, 0.27, -0.08, 1, 1.05, 0.38),
+    ball(0.11, haut, -0.19, 0.27, -0.03, 1, 1.05, 0.3),          // Innenohr
+    ball(0.11, haut, 0.19, 0.27, -0.03, 1, 1.05, 0.3),
+  ];
+  // Schnurrhaare
+  for (const sx of [-1, 1]) {
+    for (let i = 0; i < 3; i++) {
+      headParts.push(seg([sx * 0.07, -0.03 - i * 0.03, 0.52],
+        [sx * 0.46, 0.03 - i * 0.07, 0.66], 0.005, 0.002, 0xf2ead8, 4));
+    }
+    headParts.push(cone(0.055, 0.2, dunkel, sx * 0.22, -0.14, -0.02, -2.8, -sx * 0.3)); // Backenzacken
+  }
+  if (variante === 'boss') {
+    // Krone aus Kanalgold, leicht schief
+    headParts.push(cyl(0.21, 0.23, 0.13, 0xc9a227, 0.03, 0.34, -0.04, 0, 0.14, 12));
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      headParts.push(cone(0.045, 0.2, 0xe8c84a,
+        0.03 + Math.cos(a) * 0.19, 0.48, -0.04 + Math.sin(a) * 0.19, 0, 0.14));
+    }
+    headParts.push(ball(0.05, 0xb03030, 0.03, 0.34, 0.19));
+  }
+  const head = addHead(body, 0, 0.64, 0.6, headParts);
+  // Langer geringelter Schwanz als Pivot (schwingt beim Laufen)
+  const tailParts: THREE.BufferGeometry[] = [];
+  const tailPts: V3[] = [[0, 0, 0], [0.04, -0.1, -0.42], [0.14, -0.2, -0.82],
+    [0.3, -0.26, -1.16], [0.52, -0.24, -1.42]];
+  for (let i = 0; i < tailPts.length - 1; i++) {
+    tailParts.push(seg(tailPts[i], tailPts[i + 1],
+      0.055 - i * 0.011, 0.044 - i * 0.011, i % 2 ? haut : dunkel, 7));
+  }
+  const tail = addTail(body, 0, 0.58, -0.78, tailParts);
+  group.scale.setScalar(skala);
+  return finishCreature(group, body, [], { gaitRate: 1.55, bobAmp: 0.04, head, tail });
 }
 
 /** Fellfarben-Varianten des Wolfs ('weiss' = Frostwolf). */
@@ -1065,56 +1182,83 @@ function addHead(body: THREE.Group, x: number, y: number, z: number,
   return pivot;
 }
 
-/** Wildschwein: massiger Leib, Schulterbuckel, Borstenkamm, Hauer, Rüssel. */
-export function makeBoar(): Creature {
+/** Wildschwein-Varianten: Keiler = größer, dunkler, längere Hauer, Narbe. */
+export type BoarVariante = 'wildschwein' | 'keiler' | 'boss';
+
+/**
+ * Wildschwein (v1.1.1 geprüft/überarbeitet): massiger Leib,
+ * Schulterbuckel, Borstenkamm, Hauer, Rüssel – Silhouette war schon
+ * richtig, aber 6 Meshes; jetzt 3 (Leib+Beine im Schritt, Kopf-Pivot,
+ * Schwanz-Pivot). ~1,35 m Schulterhöhe, ~2,2 m lang; Keiler ~1,55 m
+ * mit längeren Hauern und Kampfnarbe, Boss noch größer.
+ * Aufrufer ohne Argument bekommen das Wildschwein wie bisher.
+ */
+export function makeBoar(variante: BoarVariante = 'wildschwein'): Creature {
   const group = new THREE.Group();
   const body = new THREE.Group();
   group.add(body);
-  const fell = 0x4e4238, dunkel = 0x382e26, hell = 0x6a5a4a;
+  const keiler = variante !== 'wildschwein';
+  const fell = keiler ? 0x40342a : 0x4e4238;
+  const dunkel = keiler ? 0x2a211a : 0x382e26;
+  const hell = keiler ? 0x5c4a3a : 0x6a5a4a;
   const parts: THREE.BufferGeometry[] = [
     ball(0.52, fell, 0, 0.68, -0.08, 0.88, 0.92, 1.45),           // Leib
     ball(0.43, fell, 0, 0.94, 0.36, 0.92, 0.86, 1.0),             // Schulterbuckel
     ball(0.46, dunkel, 0, 0.52, -0.12, 0.84, 0.8, 1.3),           // Bauch
-    ball(0.34, fell, 0, 0.74, 0.8, 0.86, 0.92, 1.05),             // Schädel
-    ball(0.26, hell, -0.24, 0.62, 0.82, 0.6, 0.9, 1.0),           // Backenbart
-    ball(0.26, hell, 0.24, 0.62, 0.82, 0.6, 0.9, 1.0),
-    cyl(0.15, 0.22, 0.44, fell, 0, 0.63, 1.14, Math.PI / 2 + 0.18, 0, 9), // Rüssel
-    cyl(0.165, 0.165, 0.09, 0x8a6f63, 0, 0.57, 1.36, Math.PI / 2 + 0.18, 0, 9), // Rüsselscheibe
-    ball(0.035, 0x241c16, -0.07, 0.59, 1.42),                      // Nüstern
-    ball(0.035, 0x241c16, 0.07, 0.59, 1.42),
-    ball(0.042, 0x17110c, -0.21, 0.86, 1.04),                      // Augen
-    ball(0.042, 0x17110c, 0.21, 0.86, 1.04),
-    box(0.16, 0.06, 0.1, dunkel, -0.21, 0.95, 1.0, 0, 0.3, 0.25),  // Brauenwülste
-    box(0.16, 0.06, 0.1, dunkel, 0.21, 0.95, 1.0, 0, -0.3, -0.25),
-    cone(0.11, 0.32, dunkel, -0.26, 1.06, 0.64, -0.35, 0.55),      // Ohren
-    cone(0.11, 0.32, dunkel, 0.26, 1.06, 0.64, -0.35, -0.55),
-    cone(0.06, 0.2, 0x9a7a72, -0.25, 1.04, 0.68, -0.35, 0.55),
-    cone(0.06, 0.2, 0x9a7a72, 0.25, 1.04, 0.68, -0.35, -0.55),
+    ball(0.4, dunkel, 0, 1.02, -0.05, 0.6, 0.42, 1.5),            // dunkler Rücken
+    seg([0, 0.78, 0.5], [0, 0.78, 0.78], 0.34, 0.28, fell, 9),    // Nacken
   ];
-  // Hauer: zwei gebogene Segmente je Seite, Spitze nach oben/hinten
-  for (const sx of [-1, 1]) {
-    parts.push(seg([sx * 0.15, 0.48, 1.24], [sx * 0.24, 0.66, 1.32], 0.038, 0.024, 0xe8dfc8));
-    parts.push(seg([sx * 0.24, 0.66, 1.32], [sx * 0.27, 0.86, 1.22], 0.024, 0.006, 0xf2ead2));
-    parts.push(seg([sx * 0.1, 0.44, 1.3], [sx * 0.13, 0.56, 1.34], 0.022, 0.008, 0xe8dfc8)); // Unterzähne
+  // Borstenkamm entlang der Wirbelsäule (Keiler: höher/wilder)
+  for (let i = 0; i < 11; i++) {
+    const z = 0.7 - i * 0.16;
+    const y = 1.34 - Math.abs(i - 2.5) * 0.05;
+    parts.push(cone(0.06, keiler ? 0.42 : 0.32, dunkel,
+      Math.sin(i * 2.7) * 0.06, y, z, -0.55, Math.sin(i * 1.9) * 0.25));
   }
-  // Borstenkamm entlang der Wirbelsäule
-  for (let i = 0; i < 10; i++) {
-    const z = 0.68 - i * 0.17;
-    const y = 1.3 - Math.abs(i - 2.5) * 0.045;
-    parts.push(cone(0.055, 0.3, dunkel, Math.sin(i * 2.7) * 0.05, y, z, -0.55, Math.sin(i * 1.9) * 0.2));
-  }
+  // Beine im Trab-Schritt in den Leib gemergt (diagonal versetzt)
+  legAt(parts, -0.3, 0.58, 0.44, 0.32, straightLeg(0.54, 0.115, dunkel, 0x241c16));
+  legAt(parts, 0.3, 0.58, 0.44, -0.32, straightLeg(0.54, 0.115, dunkel, 0x241c16));
+  legAt(parts, -0.32, 0.58, -0.52, -0.32, straightLeg(0.54, 0.13, dunkel, 0x241c16));
+  legAt(parts, 0.32, 0.58, -0.52, 0.32, straightLeg(0.54, 0.13, dunkel, 0x241c16));
   body.add(flatMesh(parts));
-  const legs: LegAnim[] = [];
-  // Trab: diagonal versetzt
-  addLeg(body, legs, -0.3, 0.54, 0.44, straightLeg(0.54, 0.115, dunkel, 0x241c16), 0, 0.55);
-  addLeg(body, legs, 0.3, 0.54, 0.44, straightLeg(0.54, 0.115, dunkel, 0x241c16), Math.PI, 0.55);
-  addLeg(body, legs, -0.32, 0.54, -0.52, straightLeg(0.54, 0.13, dunkel, 0x241c16), Math.PI, 0.55);
-  addLeg(body, legs, 0.32, 0.54, -0.52, straightLeg(0.54, 0.13, dunkel, 0x241c16), 0, 0.55);
+  // Kopf als Pivot (Geometrie lokal zu 0 / 0,78 / 0,72)
+  const headParts: THREE.BufferGeometry[] = [
+    ball(0.34, fell, 0, -0.04, 0.08, 0.86, 0.92, 1.05),           // Schädel
+    ball(0.26, hell, -0.24, -0.16, 0.1, 0.6, 0.9, 1.0),           // Backenbart
+    ball(0.26, hell, 0.24, -0.16, 0.1, 0.6, 0.9, 1.0),
+    cyl(0.15, 0.22, 0.44, fell, 0, -0.15, 0.42, Math.PI / 2 + 0.18, 0, 9), // Rüssel
+    cyl(0.165, 0.165, 0.09, 0x8a6f63, 0, -0.21, 0.64, Math.PI / 2 + 0.18, 0, 9), // Rüsselscheibe
+    ball(0.035, 0x241c16, -0.07, -0.19, 0.7),                      // Nüstern
+    ball(0.035, 0x241c16, 0.07, -0.19, 0.7),
+    ball(0.045, keiler ? 0xc23b2e : 0x17110c, -0.21, 0.08, 0.32),  // Augen (Keiler rot)
+    ball(0.045, keiler ? 0xc23b2e : 0x17110c, 0.21, 0.08, 0.32),
+    box(0.17, 0.07, 0.11, dunkel, -0.21, 0.18, 0.28, 0, 0.3, 0.3), // Brauenwülste
+    box(0.17, 0.07, 0.11, dunkel, 0.21, 0.18, 0.28, 0, -0.3, -0.3),
+    cone(0.11, 0.34, dunkel, -0.26, 0.3, -0.08, -0.35, 0.55),      // Ohren
+    cone(0.11, 0.34, dunkel, 0.26, 0.3, -0.08, -0.35, -0.55),
+    cone(0.06, 0.2, 0x9a7a72, -0.25, 0.28, -0.04, -0.35, 0.55),
+    cone(0.06, 0.2, 0x9a7a72, 0.25, 0.28, -0.04, -0.35, -0.55),
+  ];
+  // Hauer: zwei gebogene Segmente je Seite (Keiler deutlich länger)
+  const hauer = keiler ? 1.45 : 1;
+  for (const sx of [-1, 1]) {
+    headParts.push(seg([sx * 0.15, -0.3, 0.52], [sx * 0.25, -0.3 + 0.2 * hauer, 0.6],
+      0.04, 0.026, 0xe8dfc8));
+    headParts.push(seg([sx * 0.25, -0.3 + 0.2 * hauer, 0.6],
+      [sx * 0.28, -0.3 + 0.42 * hauer, 0.48], 0.026, 0.006, 0xf2ead2));
+    headParts.push(seg([sx * 0.1, -0.34, 0.58], [sx * 0.13, -0.2, 0.62], 0.022, 0.008, 0xe8dfc8));
+  }
+  if (keiler) {
+    headParts.push(box(0.03, 0.34, 0.07, 0xc9a08a, 0.27, 0.02, 0.3, 0, 0.4, 0.6)); // Kampfnarbe
+    headParts.push(cone(0.07, 0.3, dunkel, 0, 0.34, 0.02, -0.5)); // Stirnborsten
+  }
+  const head = addHead(body, 0, 0.78, 0.72, headParts);
   const tail = addTail(body, 0, 0.88, -0.8, [
     seg([0, 0, 0], [0.05, -0.34, -0.16], 0.035, 0.02, dunkel),
     cone(0.06, 0.22, dunkel, 0.06, -0.44, -0.19, Math.PI),
   ]);
-  return finishCreature(group, body, legs, { gaitRate: 0.9, bobAmp: 0.045, tail });
+  group.scale.setScalar(variante === 'boss' ? 1.38 : keiler ? 1.16 : 1);
+  return finishCreature(group, body, [], { gaitRate: 0.9, bobAmp: 0.05, tail, head });
 }
 
 /** Große Spinne (v1.1.0: ~20 % größer/bedrohlicher, gleiche Mesh-Zahl):
@@ -1405,128 +1549,777 @@ export function makeHorse(farbe = 0x7a5230, sattel = true): Creature {
   return finishCreature(group, body, legs, { gaitRate: 0.72, bobAmp: 0.05, tail, head });
 }
 
-/** Skelett-Krieger: Figure-kompatibel (animateFigure), Rostschwert + Rundschild. */
-export function makeSkeleton(): Figure {
+/** Bein-Teile (Geometrie hängt ab Pivot nach unten) im Schritt an eine
+ *  Teileliste hängen: um X schwingen, dann an (x,y,z) setzen. So bleiben
+ *  Vierbeiner bei ≤3 Meshes, der Gang kommt über Körper-Wippen/Kopf. */
+function legAt(parts: THREE.BufferGeometry[], x: number, y: number, z: number,
+               swing: number, legParts: THREE.BufferGeometry[]): void {
+  for (const g of legParts) {
+    if (swing) g.rotateX(swing);
+    g.translate(x, y, z);
+    parts.push(g);
+  }
+}
+
+/**
+ * Menschenförmiger Gegner in max. 3 Meshes (v1.1.1 Draw-Call-Budget):
+ * 1) Rumpf/Kopf/Arm links (+Schild/Buch/Umhang) gemergt,
+ * 2) Arm rechts + Waffe als Pivot (Schlaganimation über animateFigure),
+ * 3) beide Beine im Schritt gemergt (entfällt bei Robe → 2 Meshes).
+ * legL/legR/armL sind leere Pivots, weapon eine leere Gruppe am Arm –
+ * Figure-Schnittstelle und animateFigure bleiben kompatibel.
+ * Arm-rechts-Geometrie ist lokal zum Schulter-Pivot (schulterX/Y).
+ */
+function figure3(torso: THREE.BufferGeometry[], armRParts: THREE.BufferGeometry[],
+                 legParts: THREE.BufferGeometry[],
+                 opts: { scale?: number; breite?: number; schulterX?: number; schulterY?: number } = {}): Figure {
   const group = new THREE.Group();
   const body = new THREE.Group();
   group.add(body);
-  const knochen = 0xe2d8c2, alt = 0xcabfa2, dunkel = 0x2a2620;
-  const torso: THREE.BufferGeometry[] = [
-    seg([0, 0.92, 0], [0, 1.56, 0], 0.055, 0.05, alt),             // Wirbelsäule
-    ball(0.24, knochen, 0, 0.94, 0, 1.3, 0.72, 0.85),              // Becken
-    ball(0.09, alt, -0.2, 0.9, 0), ball(0.09, alt, 0.2, 0.9, 0),   // Hüftgelenke
-    seg([0, 1.5, 0.02], [-0.36, 1.52, 0.02], 0.035, 0.03, knochen), // Schlüsselbeine
-    seg([0, 1.5, 0.02], [0.36, 1.52, 0.02], 0.035, 0.03, knochen),
-    seg([0, 1.52, 0.2], [0, 1.14, 0.22], 0.04, 0.035, alt),        // Brustbein
-    ball(0.245, knochen, 0, 1.88, 0, 0.9, 1.06, 0.98),             // Schädel
-    box(0.26, 0.13, 0.24, alt, 0, 1.64, 0.05),                     // Unterkiefer
-    ball(0.065, dunkel, -0.095, 1.92, 0.19, 1, 1.15, 0.55),        // Augenhöhlen
-    ball(0.065, dunkel, 0.095, 1.92, 0.19, 1, 1.15, 0.55),
-    ball(0.028, 0x7fe8e0, -0.095, 1.92, 0.235),                     // Geisterlichter
-    ball(0.028, 0x7fe8e0, 0.095, 1.92, 0.235),
-    cone(0.04, 0.1, dunkel, 0, 1.8, 0.22, Math.PI),                 // Nasenhöhle
-    ball(0.27, 0x6a6f76, 0, 2.04, -0.03, 0.95, 0.62, 1.0),         // zerbeulter Helm
-    cyl(0.27, 0.28, 0.07, 0x565b62, 0, 1.99, -0.02, 0, 0, 12),     // Helmband
-    box(0.07, 0.2, 0.04, 0x6a6f76, 0, 1.86, 0.24),                  // Nasenschutz
-    box(0.5, 0.85, 0.05, 0x3d3630, -0.14, 1.08, -0.3, 0.16, 0, 0.1), // zerfetzter Umhang
-    box(0.34, 0.62, 0.05, 0x453c34, 0.2, 1.16, -0.3, 0.2, 0, -0.14),
-  ];
-  // Rippenbögen, nach unten enger
-  const rippen: Array<[number, number]> = [[0.31, 1.5], [0.33, 1.38], [0.3, 1.26], [0.25, 1.15]];
-  for (const [r, y] of rippen) torso.push(tor(r, 0.028, knochen, 0, y, 0, Math.PI / 2, 0, 0, 1, 1, 0.78));
-  // Zähne (oben + unten)
-  for (let i = 0; i < 5; i++) {
-    const x = -0.09 + i * 0.045;
-    torso.push(box(0.034, 0.07, 0.03, 0xf2ead2, x, 1.72, 0.2));
-    torso.push(box(0.034, 0.055, 0.03, 0xf2ead2, x, 1.63, 0.18));
-  }
   body.add(flatMesh(torso));
-
-  function limb(x: number, y: number, parts: THREE.BufferGeometry[]): THREE.Group {
-    const pivot = new THREE.Group();
-    pivot.position.set(x, y, 0);
-    pivot.add(flatMesh(parts));
-    body.add(pivot);
-    return pivot;
-  }
-  const boneLeg = (): THREE.BufferGeometry[] => [
-    seg([0, 0, 0], [0, -0.42, 0.02], 0.058, 0.05, knochen),
-    ball(0.072, alt, 0, -0.44, 0.02),                              // Knie
-    seg([0, -0.46, 0.02], [0, -0.8, 0], 0.045, 0.038, knochen),
-    ball(0.05, alt, 0, -0.82, 0),
-    box(0.13, 0.055, 0.3, alt, 0, -0.87, 0.07),                    // Fußknochen
-    box(0.11, 0.04, 0.1, knochen, 0, -0.88, 0.25),                 // Zehen
-  ];
-  const legL = limb(-0.17, 0.9, boneLeg());
-  const legR = limb(0.17, 0.9, boneLeg());
-  const boneArm = (sx: number): THREE.BufferGeometry[] => [
-    ball(0.085, alt, 0, 0, 0),                                     // Schultergelenk
-    seg([0, 0, 0], [sx * 0.05, -0.34, 0.01], 0.048, 0.042, knochen),
-    ball(0.06, alt, sx * 0.05, -0.36, 0.01),                       // Ellbogen
-    seg([sx * 0.05, -0.38, 0.01], [sx * 0.09, -0.64, 0.03], 0.04, 0.034, knochen),
-    ball(0.065, alt, sx * 0.1, -0.68, 0.04, 0.85, 1.1, 0.6),       // Hand
-    seg([sx * 0.07, -0.72, 0.05], [sx * 0.06, -0.84, 0.07], 0.016, 0.01, knochen, 5), // Finger
-    seg([sx * 0.11, -0.72, 0.05], [sx * 0.11, -0.85, 0.07], 0.016, 0.01, knochen, 5),
-    seg([sx * 0.15, -0.72, 0.05], [sx * 0.16, -0.83, 0.07], 0.016, 0.01, knochen, 5),
-  ];
-  const armL = limb(-0.4, 1.52, boneArm(-1));
-  const armR = limb(0.4, 1.52, boneArm(1));
-
-  // Rundschild am linken Unterarm
-  const shield = new THREE.Group();
-  shield.position.set(-0.16, -0.52, 0.1);
-  shield.rotation.y = -0.35;
-  shield.add(flatMesh([
-    cyl(0.35, 0.35, 0.05, 0x6a4a30, 0, 0, 0, Math.PI / 2, 0, 14),
-    tor(0.35, 0.032, 0x565b62, 0, 0, 0.02),
-    ball(0.11, 0x7d838c, 0, 0, 0.05, 1, 1, 0.6),                   // Schildbuckel
-    box(0.11, 0.56, 0.03, 0x8c2b2b, 0, 0, 0.04),                   // Wappenkreuz
-    box(0.56, 0.11, 0.03, 0x8c2b2b, 0, 0, 0.04),
-  ]));
-  armL.add(shield);
-
-  // Rostiges Schwert in der rechten Hand
+  if (legParts.length) body.add(flatMesh(legParts));
+  const armR = new THREE.Group();
+  armR.position.set(opts.schulterX ?? 0.44, opts.schulterY ?? 1.52, 0);
+  armR.add(flatMesh(armRParts));
+  body.add(armR);
   const weapon = new THREE.Group();
-  weapon.position.set(0.1, -0.68, 0.06);
-  weapon.add(flatMesh([
-    cyl(0.03, 0.03, 0.24, 0x3d2c1e, 0, 0.02, 0, 0, 0, 7),
-    box(0.26, 0.05, 0.07, 0x6a5a3a, 0, 0.16, 0),
-    box(0.05, 0.9, 0.1, 0x8a8f96, 0, 0.63, 0),
-    box(0.052, 0.3, 0.102, 0x9c6a44, 0, 0.42, 0),                   // Rostfleck
-    cone(0.055, 0.18, 0x8a8f96, 0, 1.16, 0),
-  ]));
-  weapon.rotation.x = 0.5;
+  weapon.position.set(0, -0.66, 0.05);
   armR.add(weapon);
+  const legL = new THREE.Group(); legL.position.set(-0.17, 0.9, 0); body.add(legL);
+  const legR = new THREE.Group(); legR.position.set(0.17, 0.9, 0); body.add(legR);
+  const armL = new THREE.Group(); armL.position.set(-(opts.schulterX ?? 0.44), opts.schulterY ?? 1.52, 0); body.add(armL);
+  const s = opts.scale ?? 1;
+  group.scale.set(s * (opts.breite ?? 1), s, s);
   return { group, legL, legR, armL, armR, body, weapon, phase: Math.random() * Math.PI * 2 };
 }
 
-/** Bandit: Figure mit Kapuze, Gesichtsmaske, Köcher und Beuteln. */
-export function makeBandit(style: Partial<FigureStyle> = {}): Figure {
-  const fig = makeFigure({
-    skin: 0xc99872, shirt: 0x4a5540, pants: 0x3d362c, cloak: 0x2f3a2c,
-    hair: 0x2a2018, hood: true, weapon: true, ...style,
-  });
-  fig.body.add(flatMesh([
-    ball(0.24, 0x2e2a26, 0, 1.75, 0.04, 0.95, 0.58, 0.95),         // Gesichtsmaske
-    tor(0.2, 0.07, 0x8c4a32, 0, 1.6, 0.02, Math.PI / 2),           // Halstuch
-    ball(0.032, 0x1c1611, -0.085, 1.9, 0.22),                       // Augen
-    ball(0.032, 0x1c1611, 0.085, 1.9, 0.22),
-    box(0.3, 0.05, 0.06, 0x241c14, 0, 1.97, 0.2),                   // Brauenband
-    seg([-0.2, 1.58, -0.44], [0.24, 0.98, -0.5], 0.095, 0.08, 0x5a3d24, 9), // Köcher
-    seg([-0.24, 1.56, -0.44], [-0.34, 1.86, -0.46], 0.016, 0.016, 0x8a6a44, 5), // Pfeile
-    seg([-0.16, 1.6, -0.46], [-0.24, 1.9, -0.48], 0.016, 0.016, 0x8a6a44, 5),
-    cone(0.05, 0.14, 0xd8d2c2, -0.35, 1.9, -0.46, 0, 0.35),         // Befiederung
-    cone(0.05, 0.14, 0xd8d2c2, -0.25, 1.94, -0.48, 0, 0.3),
-    box(0.18, 0.22, 0.12, 0x6a4a30, -0.36, 0.82, 0.1, 0, 0.3),      // Gürtelbeutel
-    box(0.15, 0.18, 0.11, 0x5a3d24, 0.37, 0.84, -0.06, 0, -0.4),
-    box(0.07, 0.34, 0.1, 0x3d2c1e, 0.34, 0.66, 0.16, 0.3, 0, -0.25), // Dolchscheide
-    tor(0.3, 0.045, 0x4a3826, 0, 1.28, 0, Math.PI / 2, 0, 0.5, 1, 1, 0.85), // Brustriemen
-  ]));
-  // Handschuhe an beiden Händen
-  for (const arm of [fig.armL, fig.armR]) {
-    arm.add(flatMesh([ball(0.095, 0x3d2c1e, 0, -0.66, 0)]));
+/** Knochenarm-Teile lokal zur Schulter (sx = Seite), Hand bei ~(sx·0,1 / -0,68). */
+function boneArmParts(sx: number, knochen: number, alt: number): THREE.BufferGeometry[] {
+  return [
+    ball(0.09, alt, 0, 0, 0),                                     // Schultergelenk
+    seg([0, 0, 0], [sx * 0.06, -0.36, 0.02], 0.05, 0.044, knochen),
+    ball(0.065, alt, sx * 0.06, -0.38, 0.02),                     // Ellbogen
+    seg([sx * 0.06, -0.4, 0.02], [sx * 0.1, -0.66, 0.05], 0.042, 0.036, knochen),
+    ball(0.07, alt, sx * 0.11, -0.7, 0.06, 0.85, 1.1, 0.6),       // Hand
+    seg([sx * 0.08, -0.74, 0.07], [sx * 0.07, -0.87, 0.09], 0.016, 0.01, knochen, 5),
+    seg([sx * 0.12, -0.74, 0.07], [sx * 0.12, -0.88, 0.09], 0.016, 0.01, knochen, 5),
+    seg([sx * 0.16, -0.74, 0.07], [sx * 0.17, -0.86, 0.09], 0.016, 0.01, knochen, 5),
+  ];
+}
+
+/** Skelett-Varianten: Krieger (Hornhelm+Schild), Priester (Robe+Mitra+Stab),
+ *  Boss (Hohepriester Sethos / Gruftwächter Morvain, größer, Krone). */
+export type SkeletonVariante = 'krieger' | 'priester' | 'boss';
+
+/**
+ * Skelett (v1.1.1 komplett neu): größerer Schädel mit Geisterlicht-Augen,
+ * breiter Rippenkorb, lange Knochenarme, Hornhelm bzw. Mitra, zerfetzter
+ * Umhang / Priesterrobe, großes Rostschwert + Rundschild bzw. Knochenstab.
+ * Krieger ~2,35 m (Hörner), Priester ~2,5 m (Mitra), Boss ~3,0 m.
+ * Nur 3 Meshes (Priester 2, Robe statt Beine), animateFigure-kompatibel.
+ * Aufrufer ohne Argument bekommen den Skelettkrieger wie bisher.
+ */
+export function makeSkeleton(variante: SkeletonVariante = 'krieger'): Figure {
+  const priester = variante !== 'krieger';
+  const boss = variante === 'boss';
+  const knochen = 0xe6dcc4, alt = 0xcabfa2, dunkel = 0x241f1a;
+  const robe = boss ? 0x2e2440 : 0x3a2e52;
+  const torso: THREE.BufferGeometry[] = [
+    seg([0, 0.9, 0], [0, 1.58, 0], 0.06, 0.055, alt),             // Wirbelsäule
+    ball(0.26, knochen, 0, 0.94, 0, 1.3, 0.72, 0.85),             // Becken
+    ball(0.1, alt, -0.22, 0.9, 0), ball(0.1, alt, 0.22, 0.9, 0),  // Hüftgelenke
+    seg([0, 1.54, 0.02], [-0.4, 1.56, 0.02], 0.038, 0.032, knochen), // Schlüsselbeine
+    seg([0, 1.54, 0.02], [0.4, 1.56, 0.02], 0.038, 0.032, knochen),
+    seg([0, 1.56, 0.23], [0, 1.12, 0.25], 0.045, 0.04, alt),      // Brustbein
+    ball(0.27, knochen, 0, 1.92, 0, 0.9, 1.08, 0.98),             // Schädel (groß)
+    ball(0.2, knochen, 0, 1.8, 0.08, 0.95, 0.8, 0.95),            // Gesichtsschädel
+    box(0.28, 0.14, 0.26, alt, 0, 1.66, 0.06),                    // Unterkiefer
+    ball(0.075, dunkel, -0.105, 1.95, 0.2, 1, 1.2, 0.55),         // Augenhöhlen
+    ball(0.075, dunkel, 0.105, 1.95, 0.2, 1, 1.2, 0.55),
+    ball(0.034, priester ? 0xb45cff : 0x7fe8e0, -0.105, 1.95, 0.25), // Geisterlichter
+    ball(0.034, priester ? 0xb45cff : 0x7fe8e0, 0.105, 1.95, 0.25),
+    cone(0.045, 0.12, dunkel, 0, 1.83, 0.24, Math.PI),            // Nasenhöhle
+    box(0.34, 0.05, 0.08, alt, 0, 2.04, 0.18, -0.15),             // Brauenwulst
+  ];
+  // Rippenbögen, breit und nach unten enger
+  const rippen: Array<[number, number]> = [[0.35, 1.54], [0.38, 1.41], [0.34, 1.28], [0.28, 1.16]];
+  for (const [r, y] of rippen) torso.push(tor(r, 0.032, knochen, 0, y, 0, Math.PI / 2, 0, 0, 1, 1, 0.78));
+  // Zähne oben + unten (Grinsen)
+  for (let i = 0; i < 6; i++) {
+    const x = -0.11 + i * 0.045;
+    torso.push(box(0.036, 0.08, 0.032, 0xf6efdc, x, 1.74, 0.22));
+    torso.push(box(0.036, 0.06, 0.032, 0xf6efdc, x, 1.64, 0.2));
   }
-  return fig;
+  if (!priester) {
+    // Zerbeulter Hornhelm + zerfetzter Umhang + Rost-Brustplatte
+    torso.push(ball(0.29, 0x6a6f76, 0, 2.08, -0.04, 0.95, 0.62, 1.0));
+    torso.push(cyl(0.29, 0.3, 0.08, 0x4c5058, 0, 2.02, -0.03, 0, 0, 12));
+    torso.push(box(0.08, 0.24, 0.045, 0x6a6f76, 0, 1.88, 0.26));  // Nasenschutz
+    for (const sx of [-1, 1]) {
+      torso.push(seg([sx * 0.26, 2.1, -0.04], [sx * 0.46, 2.22, -0.1], 0.055, 0.04, alt, 8));
+      torso.push(seg([sx * 0.46, 2.22, -0.1], [sx * 0.52, 2.42, -0.04], 0.04, 0.008, knochen, 8)); // Horn
+      torso.push(ball(0.15, 0x565b62, sx * 0.44, 1.58, 0, 1, 0.75, 1)); // Schulterpanzer
+      torso.push(cone(0.04, 0.16, 0x7d838c, sx * 0.44, 1.72, 0));       // Stachel
+    }
+    torso.push(ball(0.3, 0x7d6a52, 0, 1.36, 0.14, 1.05, 1.0, 0.55)); // Rostplatte
+    torso.push(box(0.56, 0.95, 0.05, 0x37302a, -0.16, 1.06, -0.32, 0.16, 0, 0.1)); // Umhangfetzen
+    torso.push(box(0.38, 0.7, 0.05, 0x443b32, 0.22, 1.14, -0.32, 0.2, 0, -0.14));
+    torso.push(box(0.3, 0.5, 0.05, 0x2e2822, 0.02, 0.92, -0.3, 0.24, 0, 0.05));
+  } else {
+    // Priesterrobe bis zum Boden + Mitra/Krone + Goldzier
+    torso.push(cyl(0.36, 0.52, 1.5, robe, 0, 0.78, 0, 0, 0, 12)); // Robe
+    torso.push(cyl(0.4, 0.46, 0.5, robe, 0, 1.42, 0, 0, 0, 12));  // Brustteil
+    torso.push(tor(0.53, 0.045, 0xc9a227, 0, 0.1, 0, Math.PI / 2)); // Saum
+    torso.push(tor(0.42, 0.04, 0xc9a227, 0, 1.18, 0, Math.PI / 2)); // Gürtel
+    torso.push(box(0.09, 0.72, 0.05, 0xc9a227, 0, 1.32, 0.4, 0.1)); // Zierstreifen
+    torso.push(ball(0.09, 0xb45cff, 0, 1.52, 0.42, 1, 1.25, 0.5)); // Amulett
+    torso.push(box(0.62, 1.1, 0.06, boss ? 0x1f1830 : 0x2c2342, 0, 1.0, -0.42, 0.14)); // Umhang
+    for (const sx of [-1, 1]) {
+      torso.push(ball(0.16, robe, sx * 0.44, 1.58, 0, 1, 0.8, 1)); // Roben-Schultern
+      torso.push(cone(0.05, 0.22, 0xc9a227, sx * 0.44, 1.76, 0));  // Goldstachel
+    }
+    if (boss) {
+      // Knochenkrone mit Hörnern
+      torso.push(cyl(0.27, 0.29, 0.16, 0xc9a227, 0, 2.16, -0.02, 0, 0, 12));
+      for (let i = 0; i < 7; i++) {
+        const a = (i / 7) * Math.PI * 2;
+        torso.push(cone(0.05, 0.3, alt, Math.cos(a) * 0.24, 2.36, -0.02 + Math.sin(a) * 0.24));
+      }
+      for (const sx of [-1, 1]) {
+        torso.push(seg([sx * 0.26, 2.12, -0.04], [sx * 0.5, 2.3, -0.12], 0.06, 0.042, alt, 8));
+        torso.push(seg([sx * 0.5, 2.3, -0.12], [sx * 0.56, 2.56, -0.04], 0.042, 0.008, knochen, 8));
+      }
+      torso.push(ball(0.06, 0xb45cff, 0, 2.16, 0.26));
+    } else {
+      // Hohe Mitra mit Goldband + Edelstein
+      torso.push(cone(0.26, 0.62, robe, 0, 2.34, -0.04, -0.08));
+      torso.push(cyl(0.27, 0.28, 0.1, 0xc9a227, 0, 2.08, -0.02, 0, 0, 12));
+      torso.push(ball(0.055, 0xb45cff, 0, 2.3, 0.18));
+      torso.push(box(0.07, 0.34, 0.04, 0xc9a227, 0, 2.3, 0.16, -0.1));
+    }
+  }
+  // Arm links in den Rumpf gemergt (Geometrie an Schulter -0,44/1,56)
+  const armLParts = boneArmParts(-1, knochen, alt);
+  for (const g of armLParts) g.translate(-0.44, 1.56, 0);
+  torso.push(...armLParts);
+  if (!priester) {
+    // Großer Rundschild am linken Arm
+    torso.push(cyl(0.42, 0.42, 0.055, 0x6a4a30, -0.62, 1.02, 0.16, Math.PI / 2, 0, 14));
+    torso.push(tor(0.42, 0.038, 0x4c5058, -0.62, 1.02, 0.19));
+    torso.push(ball(0.13, 0x7d838c, -0.62, 1.02, 0.21, 1, 1, 0.6));
+    torso.push(box(0.13, 0.68, 0.035, 0x8c2b2b, -0.62, 1.02, 0.2));
+    torso.push(box(0.68, 0.13, 0.035, 0x8c2b2b, -0.62, 1.02, 0.2));
+    torso.push(cone(0.05, 0.18, 0x9aa2ac, -0.62, 1.02, 0.3, Math.PI / 2)); // Schildstachel
+  } else {
+    // Dunkles Buch mit Schädel-Schließe in der linken Hand
+    torso.push(box(0.34, 0.46, 0.1, 0x2a1f3a, -0.56, 0.82, 0.14, 0.4, 0.3));
+    torso.push(box(0.3, 0.42, 0.11, 0xe8e0cc, -0.56, 0.82, 0.15, 0.4, 0.3));
+    torso.push(ball(0.07, alt, -0.58, 0.88, 0.24, 0.9, 1.05, 0.6));
+  }
+  // Arm rechts + Waffe als Pivot
+  const armR = boneArmParts(1, knochen, alt);
+  if (!priester) {
+    // Großes Rostschwert
+    armR.push(cyl(0.035, 0.035, 0.28, 0x3d2c1e, 0.11, -0.66, 0.08, 0.35, 0, 7));
+    armR.push(box(0.32, 0.06, 0.09, 0x6a5a3a, 0.11, -0.5, 0.14, 0.35));
+    armR.push(box(0.06, 1.1, 0.13, 0x9aa2ac, 0.11, 0.08, 0.34, 0.35));
+    armR.push(box(0.065, 0.42, 0.135, 0x9c6a44, 0.11, -0.18, 0.24, 0.35)); // Rost
+    armR.push(cone(0.065, 0.24, 0x9aa2ac, 0.11, 0.68, 0.54, 0.35));
+  } else {
+    // Knochenstab mit Schädel + Kristall
+    armR.push(cyl(0.04, 0.05, 2.0, alt, 0.13, -0.32, 0.1, 0.06, 0, 8));
+    armR.push(ball(0.17, knochen, 0.13, 0.8, 0.03, 0.9, 1.05, 0.98));
+    armR.push(ball(0.05, dunkel, 0.07, 0.82, 0.17));
+    armR.push(ball(0.05, dunkel, 0.19, 0.82, 0.17));
+    armR.push(ball(0.11, 0xb45cff, 0.13, 1.08, 0.02));            // Kristall
+    armR.push(cone(0.07, 0.26, 0xd88cff, 0.13, 1.26, 0.02));
+    for (const sx of [-1, 1]) {
+      armR.push(seg([0.13 + sx * 0.14, 0.84, 0], [0.13 + sx * 0.3, 1.02, -0.04], 0.04, 0.008, alt, 7));
+    }
+  }
+  // Beine im Schritt (Priester: Robe verdeckt sie → kein Bein-Mesh)
+  const legs: THREE.BufferGeometry[] = [];
+  if (!priester) {
+    const boneLeg = (vorne: boolean): THREE.BufferGeometry[] => {
+      const kz = vorne ? 0.16 : -0.1, fz = vorne ? 0.3 : -0.34;
+      return [
+        seg([0, 0, 0], [0, -0.44, kz], 0.062, 0.052, knochen),
+        ball(0.078, alt, 0, -0.46, kz),
+        seg([0, -0.48, kz], [0, -0.82, fz], 0.048, 0.04, knochen),
+        ball(0.055, alt, 0, -0.84, fz),
+        box(0.14, 0.06, 0.32, alt, 0, -0.88, fz + 0.08),
+        box(0.12, 0.045, 0.12, knochen, 0, -0.89, fz + 0.27),
+      ];
+    };
+    legAt(legs, -0.18, 0.92, 0, 0, boneLeg(true));
+    legAt(legs, 0.18, 0.92, 0, 0, boneLeg(false));
+  }
+  return figure3(torso, armR, legs, {
+    scale: boss ? 1.28 : priester ? 1.04 : 1.02,
+    schulterX: 0.44, schulterY: 1.56,
+  });
+}
+
+/** Menschenarm-Teile lokal zur Schulter (sx = Seite), Hand bei ~(sx·0,08 / -0,68).
+ *  aermel = Ärmel-/Robenfarbe, hand = Haut oder Handschuh, weite Ärmel optional. */
+function humanArmParts(sx: number, aermel: number, hand: number,
+                       opts: { weiterAermel?: boolean; bracer?: number } = {}): THREE.BufferGeometry[] {
+  const parts: THREE.BufferGeometry[] = [
+    ball(0.13, aermel, 0, 0.02, 0, 1, 0.9, 1),                   // Schulter
+    seg([0, 0, 0], [sx * 0.05, -0.34, 0.02], opts.weiterAermel ? 0.14 : 0.095, 0.075, aermel, 9),
+    seg([sx * 0.05, -0.34, 0.02], [sx * 0.08, -0.62, 0.06], 0.07, 0.058, opts.bracer ?? aermel, 8),
+    ball(0.085, hand, sx * 0.09, -0.7, 0.07, 0.9, 1.15, 0.95),    // Hand/Handschuh
+  ];
+  if (opts.weiterAermel) {
+    parts.push(cone(0.16, 0.42, aermel, sx * 0.06, -0.48, 0.03, Math.PI)); // Hängeärmel
+  }
+  if (opts.bracer !== undefined) {
+    parts.push(tor(0.075, 0.025, 0xc9a227, sx * 0.07, -0.5, 0.045, 0.2)); // Armschienen-Ring
+  }
+  return parts;
+}
+
+/** Bandit-Varianten: Räuber (Axt), Strandräuber (Kopftuch+Säbel),
+ *  Hauptmann/Boss (Roderik, größer, Platte+Plume), Diebin (Lene, Dolche). */
+export type BanditVariante = 'bandit' | 'raeuber' | 'strand' | 'hauptmann' | 'boss' | 'diebin';
+
+/**
+ * Bandit (v1.1.1 komplett neu, vorher 9 Meshes über makeFigure):
+ * Kapuze/Kopftuch, Gesichtsmaske, Lederrüstung mit Brustriemen, Köcher
+ * mit Pfeilen, Beutel, Umhang, Handschuhe – als 3 Meshes (Rumpf+Arm
+ * links, Arm rechts+Waffe als Schlag-Pivot, Beine im Schritt).
+ * ~2,2 m mit Kapuze, Hauptmann/Boss größer mit Platten-Schultern,
+ * Diebin schlank mit zwei Dolchen. Style-Farben/-Scale bleiben wirksam,
+ * Aufrufer ohne Argumente bekommen den Banditen wie bisher.
+ */
+export function makeBandit(style: Partial<FigureStyle> = {},
+                           variante: BanditVariante = 'bandit'): Figure {
+  const paletten: Record<BanditVariante,
+    { stoff: number; dunkel: number; leder: number; akzent: number; skala: number; breite: number }> = {
+    bandit:    { stoff: 0x4a5540, dunkel: 0x2f3a2c, leder: 0x6a4a30, akzent: 0x8c4a32, skala: 1, breite: 1 },
+    raeuber:   { stoff: 0x5c3a30, dunkel: 0x38261e, leder: 0x5a3d24, akzent: 0x9c2b2b, skala: 1.03, breite: 1.08 },
+    strand:    { stoff: 0x3d6b6b, dunkel: 0x2b4a52, leder: 0x8a6a44, akzent: 0xd8a84a, skala: 1, breite: 0.98 },
+    hauptmann: { stoff: 0x4c3a3a, dunkel: 0x2e2626, leder: 0x7d838c, akzent: 0x9c2b2b, skala: 1.13, breite: 1.14 },
+    boss:      { stoff: 0x3a3040, dunkel: 0x241e2c, leder: 0x9aa2ac, akzent: 0xc9a227, skala: 1.26, breite: 1.18 },
+    diebin:    { stoff: 0x4a3a5c, dunkel: 0x2e2438, leder: 0x4a3826, akzent: 0xb45cff, skala: 0.97, breite: 0.88 },
+  };
+  const p = paletten[variante];
+  const stoff = style.shirt ?? p.stoff;
+  const dunkel = style.cloak ?? p.dunkel;
+  const hose = style.pants ?? 0x3d362c;
+  const haut = style.skin ?? 0xc99872;
+  const chef = variante === 'hauptmann' || variante === 'boss';
+  const torso: THREE.BufferGeometry[] = [
+    cyl(0.27, 0.36, 0.8, stoff, 0, 1.18, 0, 0, 0, 11),            // Rumpf
+    ball(0.29, stoff, 0, 1.56, 0, 1.18, 0.62, 0.98),              // Schultern
+    ball(0.3, p.leder, 0, 1.34, 0.1, 1.02, 1.05, 0.72),           // Lederrüstung
+    box(0.13, 0.78, 0.06, 0x4a3826, 0, 1.32, 0.3, 0, 0, 0.62),    // Brustriemen
+    cyl(0.37, 0.38, 0.17, 0x3d2c1e, 0, 0.86, 0, 0, 0, 11),        // Gürtel
+    box(0.17, 0.13, 0.06, 0xc9a227, 0, 0.86, 0.37),               // Schnalle
+    box(0.2, 0.24, 0.13, 0x6a4a30, -0.38, 0.8, 0.1, 0, 0.3),      // Beutel
+    box(0.16, 0.19, 0.12, 0x5a3d24, 0.38, 0.82, -0.08, 0, -0.4),
+    box(0.08, 0.36, 0.11, 0x3d2c1e, 0.36, 0.62, 0.18, 0.3, 0, -0.25), // Dolchscheide
+    box(0.76, 1.2, 0.09, dunkel, 0, 1.04, -0.36, 0.14),           // Umhang
+    box(0.62, 0.2, 0.3, dunkel, 0, 1.64, -0.16, 0.2),             // Kragen
+    ball(0.24, haut, 0, 1.88, 0),                                 // Kopf
+    ball(0.245, 0x2e2a26, 0, 1.76, 0.05, 0.95, 0.58, 0.95),       // Gesichtsmaske
+    tor(0.21, 0.075, p.akzent, 0, 1.62, 0.02, Math.PI / 2),       // Halstuch
+    ball(0.034, 0x1c1611, -0.087, 1.93, 0.22),                    // Augen
+    ball(0.034, 0x1c1611, 0.087, 1.93, 0.22),
+    box(0.14, 0.035, 0.05, 0x241c14, -0.09, 2.0, 0.21, 0, 0, 0.28), // Brauen (böse)
+    box(0.14, 0.035, 0.05, 0x241c14, 0.09, 2.0, 0.21, 0, 0, -0.28),
+  ];
+  if (variante === 'strand') {
+    // Kopftuch mit Knoten statt Kapuze
+    torso.push(ball(0.265, p.akzent, 0, 1.97, -0.03, 1, 0.95, 1));
+    torso.push(ball(0.1, p.akzent, 0.22, 2.1, -0.05));
+    torso.push(box(0.36, 0.44, 0.08, p.akzent, 0, 1.68, -0.26, 0.1));
+    torso.push(tor(0.16, 0.03, 0xc9a227, 0, 1.58, 0.12, 1.1));    // Goldkette (Beute)
+  } else if (chef) {
+    // Stahlhelm mit rotem Helmbusch
+    torso.push(ball(0.285, 0x8a919c, 0, 1.99, -0.03, 1, 0.92, 1));
+    torso.push(cyl(0.3, 0.31, 0.09, 0x6a7078, 0, 1.96, -0.02, 0, 0, 12));
+    torso.push(box(0.08, 0.24, 0.045, 0x8a919c, 0, 1.86, 0.25));
+    torso.push(box(0.06, 0.3, 0.56, p.akzent, 0, 2.3, -0.04, -0.15)); // Plume
+    for (const sx of [-1, 1]) {
+      torso.push(ball(0.17, p.leder, sx * 0.44, 1.58, 0, 1, 0.8, 1)); // Platten-Schultern
+      torso.push(cone(0.045, 0.18, 0xb9c2cc, sx * 0.44, 1.74, 0));
+    }
+    torso.push(ball(0.31, p.leder, 0, 1.36, 0.12, 1.05, 1.05, 0.62)); // Brustplatte
+    if (variante === 'boss') torso.push(box(0.1, 0.5, 0.05, 0xc9a227, 0, 1.36, 0.34));
+  } else {
+    // Tiefe Kapuze mit Spitze
+    torso.push(ball(0.29, dunkel, 0, 1.95, -0.06, 1, 1.06, 1));
+    torso.push(cone(0.2, 0.46, dunkel, 0, 2.16, -0.18, -0.55));
+    torso.push(tor(0.26, 0.05, stoff, 0, 1.9, 0.04, 0.35));       // Kapuzenrand
+  }
+  if (!chef) {
+    // Köcher diagonal auf dem Rücken + Pfeile
+    torso.push(seg([-0.22, 1.62, -0.46], [0.26, 0.98, -0.52], 0.1, 0.085, 0x5a3d24, 9));
+    torso.push(seg([-0.26, 1.6, -0.46], [-0.38, 1.92, -0.48], 0.017, 0.017, 0x8a6a44, 5));
+    torso.push(seg([-0.18, 1.64, -0.48], [-0.27, 1.97, -0.5], 0.017, 0.017, 0x8a6a44, 5));
+    torso.push(cone(0.055, 0.16, 0xd8d2c2, -0.39, 1.96, -0.48, 0, 0.35));
+    torso.push(cone(0.055, 0.16, 0xd8d2c2, -0.28, 2.01, -0.5, 0, 0.3));
+  }
+  // Arm links in den Rumpf gemergt
+  const armLParts = humanArmParts(-1, stoff, 0x3d2c1e, { bracer: 0x4a3826 });
+  for (const g of armLParts) g.translate(-0.42, 1.52, 0);
+  torso.push(...armLParts);
+  if (chef) {
+    // Rundschild links
+    torso.push(cyl(0.4, 0.4, 0.055, 0x5a3d24, -0.6, 0.98, 0.14, Math.PI / 2, 0, 14));
+    torso.push(tor(0.4, 0.036, 0x8a919c, -0.6, 0.98, 0.17));
+    torso.push(ball(0.12, 0xb9c2cc, -0.6, 0.98, 0.19, 1, 1, 0.6));
+    torso.push(box(0.12, 0.64, 0.035, p.akzent, -0.6, 0.98, 0.18));
+  }
+  if (variante === 'diebin') {
+    // Zweiter Dolch in der linken Hand
+    torso.push(box(0.035, 0.42, 0.08, 0xc7d0da, -0.52, 0.62, 0.16, 0.5, 0, 0.3));
+    torso.push(cyl(0.025, 0.025, 0.16, 0x2e2438, -0.49, 0.82, 0.1, 0.5, 0, 6));
+  }
+  // Arm rechts + Waffe als Pivot
+  const armR = humanArmParts(1, stoff, 0x3d2c1e, { bracer: 0x4a3826 });
+  if (variante === 'raeuber') {
+    armR.push(cyl(0.035, 0.04, 0.85, 0x7a5a38, 0.1, -0.62, 0.1, 0.3, 0, 7)); // Axtstiel
+    armR.push(box(0.06, 0.34, 0.42, 0x9aa2ac, 0.1, -0.28, 0.24, 0.3));
+    armR.push(cone(0.13, 0.28, 0xb9c2cc, 0.1, -0.28, 0.5, Math.PI / 2));
+  } else if (variante === 'diebin') {
+    armR.push(cyl(0.025, 0.025, 0.18, 0x2e2438, 0.1, -0.68, 0.09, 0.4, 0, 6));
+    armR.push(box(0.04, 0.52, 0.09, 0xc7d0da, 0.1, -0.42, 0.2, 0.4));
+    armR.push(cone(0.045, 0.16, 0xc7d0da, 0.1, -0.12, 0.31, 0.4));
+  } else {
+    // Schwert / Säbel (Strand: stärker gebogen wirkende Klinge)
+    const biegung = variante === 'strand' ? 0.55 : 0.35;
+    armR.push(cyl(0.032, 0.032, 0.26, 0x3d2c1e, 0.1, -0.68, 0.08, biegung, 0, 7));
+    armR.push(box(0.26, 0.055, 0.08, 0xc9a227, 0.1, -0.53, 0.14, biegung));
+    armR.push(box(0.05, chef ? 1.05 : 0.92, 0.12, 0xc7d0da, 0.1, -0.02, 0.32, biegung));
+    armR.push(cone(0.06, 0.22, 0xc7d0da, 0.1, chef ? 0.58 : 0.5, 0.52, biegung));
+  }
+  // Beine im Schritt + Stiefel
+  const legs: THREE.BufferGeometry[] = [];
+  const bein = (vorne: boolean): THREE.BufferGeometry[] => {
+    const kz = vorne ? 0.14 : -0.08, fz = vorne ? 0.26 : -0.3;
+    return [
+      seg([0, 0, 0], [0, -0.42, kz], 0.115, 0.09, hose, 9),
+      ball(0.1, hose, 0, -0.44, kz),
+      seg([0, -0.46, kz], [0, -0.78, fz], 0.085, 0.07, hose, 8),
+      cyl(0.095, 0.1, 0.2, 0x3d2c1e, 0, -0.76, fz, 0, 0, 9),      // Stiefelschaft
+      box(0.17, 0.11, 0.32, 0x2e2118, 0, -0.87, fz + 0.06),       // Stiefel
+    ];
+  };
+  legAt(legs, -0.17, 0.92, 0, 0, bein(true));
+  legAt(legs, 0.17, 0.92, 0, 0, bein(false));
+  return figure3(torso, armR, legs, {
+    scale: (style.scale ?? 1) * p.skala, breite: p.breite,
+    schulterX: 0.42, schulterY: 1.52,
+  });
+}
+
+// ---------- v1.1.1 Neue Gegner: Kultist, Geist, Elementar, Bestie ----------
+// Vorher fielen Kultisten/Priester auf das Banditen-Modell und
+// Geist/Elementar/Bestie auf den Wolf zurück (main.ts) – jetzt eigene
+// Silhouetten, alle ≤3 Meshes, Front lokal +Z, Boden y=0.
+
+/** Kultist-Varianten: Aschenkultist (grau/Glut), Priester (lila/Gold),
+ *  Boss (Aschenfürst Malachar, Hörnerkrone, deutlich größer). */
+export type KultistVariante = 'kultist' | 'aschen' | 'priester' | 'boss';
+
+/**
+ * Kultist/Priester (v1.1.1 neu): lange Robe ohne sichtbare Beine, hohe
+ * spitze Kapuze, weiße Ritualmaske mit schwarzen Augenschlitzen und
+ * rotem Zeichen, Stachelkragen, Augensymbol-Amulett, weiter Hängeärmel,
+ * Ritualstab mit Glut-/Kristallspitze. ~2,45 m, Boss ~3,0 m.
+ * 2 Meshes (Robe+Arm links, Arm rechts+Stab als Schlag-Pivot).
+ */
+export function makeKultist(variante: KultistVariante = 'kultist'): Figure {
+  const paletten: Record<KultistVariante,
+    { robe: number; dunkel: number; akzent: number; kristall: number; skala: number }> = {
+    kultist:  { robe: 0x4a2430, dunkel: 0x2c1620, akzent: 0xc9a227, kristall: 0xff5a2e, skala: 1 },
+    aschen:   { robe: 0x3d3630, dunkel: 0x241f1c, akzent: 0xff7a2e, kristall: 0xffa02e, skala: 1.02 },
+    priester: { robe: 0x3a2e52, dunkel: 0x241c38, akzent: 0xc9a227, kristall: 0xb45cff, skala: 1.05 },
+    boss:     { robe: 0x2e1a24, dunkel: 0x1a1016, akzent: 0xff5a2e, kristall: 0xff3a1e, skala: 1.26 },
+  };
+  const p = paletten[variante];
+  const boss = variante === 'boss';
+  const torso: THREE.BufferGeometry[] = [
+    cyl(0.34, 0.52, 1.55, p.robe, 0, 0.8, 0, 0, 0, 12),           // lange Robe
+    cyl(0.38, 0.44, 0.55, p.robe, 0, 1.46, 0, 0, 0, 12),          // Brust
+    ball(0.3, p.robe, 0, 1.68, 0, 1.2, 0.6, 1),                   // Schultern
+    tor(0.53, 0.05, p.dunkel, 0, 0.08, 0, Math.PI / 2),           // Robensaum
+    tor(0.45, 0.045, p.akzent, 0, 1.2, 0, Math.PI / 2),           // Schärpe
+    box(0.16, 0.62, 0.05, p.akzent, 0.18, 0.92, 0.44, 0.18, 0, 0.12), // Schärpenende
+    box(0.1, 0.8, 0.05, p.dunkel, 0, 1.36, 0.42, 0.08),           // Zierstreifen
+    ball(0.11, p.akzent, 0, 1.58, 0.4, 1.25, 0.75, 0.45),         // Augensymbol
+    ball(0.05, 0x1a1016, 0, 1.58, 0.45, 1, 1, 0.5),               // Pupille
+    box(0.7, 1.25, 0.07, p.dunkel, 0, 1.02, -0.44, 0.13),         // Umhang
+    ball(0.23, 0xe8e2d4, 0, 1.96, 0.04, 0.88, 1.08, 0.92),        // Ritualmaske (weiß)
+    box(0.07, 0.16, 0.04, 0x1a1016, -0.085, 2.0, 0.22, 0, 0, 0.25), // Augenschlitze
+    box(0.07, 0.16, 0.04, 0x1a1016, 0.085, 2.0, 0.22, 0, 0, -0.25),
+    box(0.05, 0.2, 0.04, 0xb03030, 0, 2.12, 0.22),                // rotes Zeichen
+    box(0.16, 0.045, 0.04, 0x1a1016, 0, 1.82, 0.23),              // Mundschlitz
+  ];
+  // Stachelkragen hinter dem Kopf
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 4 - 0.5) * 1.7;
+    torso.push(cone(0.055, 0.42, p.dunkel,
+      Math.sin(a) * 0.34, 1.94, -0.16 - Math.cos(a) * 0.1, -0.35, -Math.sin(a) * 0.5));
+  }
+  if (boss) {
+    // Hörnerkrone statt Kapuze
+    torso.push(cyl(0.26, 0.28, 0.15, 0x4c5058, 0, 2.22, -0.02, 0, 0, 12));
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      torso.push(cone(0.045, 0.28, 0xc9a227, Math.cos(a) * 0.23, 2.42, -0.02 + Math.sin(a) * 0.23));
+    }
+    for (const sx of [-1, 1]) {
+      torso.push(seg([sx * 0.24, 2.18, -0.04], [sx * 0.48, 2.38, -0.12], 0.06, 0.042, 0xe2d8c2, 8));
+      torso.push(seg([sx * 0.48, 2.38, -0.12], [sx * 0.54, 2.66, -0.02], 0.042, 0.008, 0xf2ead2, 8));
+      torso.push(ball(0.18, p.dunkel, sx * 0.44, 1.7, 0, 1, 0.8, 1)); // Stachelschultern
+      torso.push(cone(0.05, 0.26, p.akzent, sx * 0.44, 1.9, 0));
+    }
+    torso.push(ball(0.06, p.kristall, 0, 2.22, 0.25));
+  } else {
+    // Hohe spitze Kapuze
+    torso.push(ball(0.29, p.dunkel, 0, 2.02, -0.07, 1, 1.1, 1));
+    torso.push(cone(0.21, 0.62, p.dunkel, 0, 2.38, -0.16, -0.42));
+    torso.push(tor(0.27, 0.05, p.robe, 0, 1.98, 0.03, 0.3));
+    torso.push(ball(0.045, p.kristall, 0, 2.52, -0.28));          // Kapuzenspitzen-Glut
+  }
+  // Arm links mit Hängeärmel, hält eine Glutkugel
+  const armLParts = humanArmParts(-1, p.robe, 0xd8c8b0, { weiterAermel: true });
+  for (const g of armLParts) g.translate(-0.42, 1.64, 0);
+  torso.push(...armLParts);
+  torso.push(ball(0.11, p.kristall, -0.53, 0.98, 0.1));           // Glutkugel
+  torso.push(ball(0.06, 0xffe8a8, -0.53, 1.02, 0.14));
+  // Arm rechts + Ritualstab als Pivot
+  const armR = humanArmParts(1, p.robe, 0xd8c8b0, { weiterAermel: true });
+  armR.push(cyl(0.038, 0.048, 2.05, 0x2e2118, 0.11, -0.28, 0.1, 0.05, 0, 8));
+  armR.push(tor(0.13, 0.03, p.akzent, 0.11, 0.84, 0.04, 0.2));    // Stabring
+  armR.push(ball(0.12, p.kristall, 0.11, 0.86, 0.04));            // Kristall
+  armR.push(cone(0.075, 0.3, p.kristall, 0.11, 1.08, 0.03));
+  armR.push(ball(0.055, 0xffe8a8, 0.11, 0.9, 0.1));
+  for (const sx of [-1, 1]) {
+    armR.push(seg([0.11 + sx * 0.1, 0.7, 0.05], [0.11 + sx * 0.24, 0.94, 0.02], 0.035, 0.008, p.akzent, 7));
+  }
+  return figure3(torso, armR, [], { scale: p.skala, schulterX: 0.42, schulterY: 1.64 });
+}
+
+/** Geist-Varianten: Salz (weiß/türkis), Eis (blaue Splitter), Glut
+ *  (Asche/Orange), Boss (Salzmutter, Kristallkrone, deutlich größer). */
+export type GeistVariante = 'salz' | 'eis' | 'glut' | 'boss';
+
+/**
+ * Geist (v1.1.1 neu): schwebende Gestalt ohne Beine – zerfetztes
+ * Leichentuch mit welligem Saum, lange Arme mit Krallenfingern,
+ * hohle Leuchtaugen, Kristall-/Eis-/Glutdetails je Variante.
+ * ~2,3 m hoch (Saum schwebt ~0,35 m über dem Boden), Boss ~3,3 m.
+ * 2 Meshes (Tuch+Arme, Kopf-Pivot), halbtransparentes eigenes Material.
+ * makeGeist(farbe) mit Zahl = Salzgeist in Wunschfarbe.
+ */
+export function makeGeist(variante: GeistVariante | number = 'salz'): Creature {
+  const group = new THREE.Group();
+  const body = new THREE.Group();
+  group.add(body);
+  const art: GeistVariante = typeof variante === 'number' ? 'salz' : variante;
+  const paletten: Record<GeistVariante,
+    { tuch: number; dunkel: number; kern: number; auge: number; skala: number }> = {
+    salz: { tuch: 0xe8f0ee, dunkel: 0x9fc4bc, kern: 0x5ce8d8, auge: 0x2ee8d8, skala: 1 },
+    eis:  { tuch: 0xd8ecf6, dunkel: 0x8ab8d8, kern: 0x6ac8ff, auge: 0x8adcff, skala: 1.02 },
+    glut: { tuch: 0x4a3a34, dunkel: 0x2c211c, kern: 0xff7a2e, auge: 0xffa02e, skala: 1.04 },
+    boss: { tuch: 0xf2f6f2, dunkel: 0xa8ccc2, kern: 0x3ae8c8, auge: 0x2ee8d8, skala: 1.45 },
+  };
+  const p = paletten[art];
+  const tuch = typeof variante === 'number' ? variante : p.tuch;
+  const mat = new THREE.MeshStandardMaterial({
+    roughness: 0.85, metalness: 0, vertexColors: true, flatShading: true,
+    transparent: true, opacity: 0.88, depthWrite: false,
+    emissive: new THREE.Color(p.kern), emissiveIntensity: 0.07,
+  });
+  const parts: THREE.BufferGeometry[] = [
+    cyl(0.3, 0.58, 1.35, tuch, 0, 1.05, 0, 0, 0, 11),             // Leichentuch
+    ball(0.36, tuch, 0, 1.68, 0, 1.05, 0.85, 0.9),                // Brust/Schultern
+    ball(0.3, p.dunkel, 0, 1.3, -0.18, 1, 1.15, 0.8),             // Schattenrücken
+    ball(0.13, p.kern, 0, 1.56, 0.3, 1, 1.3, 0.55),               // Geisterkern
+    ball(0.07, 0xffffff, 0, 1.6, 0.36, 1, 1.3, 0.5),
+    box(0.5, 0.95, 0.06, p.dunkel, -0.2, 1.05, -0.4, 0.18, 0, 0.16), // Tuchfetzen hinten
+    box(0.42, 0.8, 0.06, tuch, 0.24, 1.12, -0.4, 0.22, 0, -0.14),
+  ];
+  // Welliger, zerfetzter Saum (schwebt über dem Boden)
+  for (let i = 0; i < 9; i++) {
+    const a = (i / 9) * Math.PI * 2;
+    const len = 0.34 + (i % 3) * 0.14;
+    parts.push(cone(0.13, len, i % 2 ? p.dunkel : tuch,
+      Math.cos(a) * 0.44, 0.6 - len * 0.18, Math.sin(a) * 0.44,
+      Math.PI + Math.sin(a) * 0.25, -Math.cos(a) * 0.25));
+  }
+  // Lange Arme mit Krallen, nach vorne/unten greifend
+  for (const sx of [-1, 1]) {
+    parts.push(ball(0.16, tuch, sx * 0.4, 1.72, 0.02, 1, 0.85, 1));
+    parts.push(seg([sx * 0.42, 1.7, 0.04], [sx * 0.58, 1.28, 0.22], 0.11, 0.075, tuch, 8));
+    parts.push(cone(0.15, 0.5, p.dunkel, sx * 0.56, 1.22, 0.2, Math.PI - 0.4, -sx * 0.2)); // Ärmelfetzen
+    parts.push(seg([sx * 0.58, 1.28, 0.22], [sx * 0.62, 0.94, 0.42], 0.065, 0.05, tuch, 8));
+    parts.push(ball(0.085, tuch, sx * 0.63, 0.9, 0.46, 0.9, 1.1, 0.9)); // Hand
+    for (let f = -1; f <= 1; f++) {
+      parts.push(seg([sx * 0.63 + f * 0.055, 0.84, 0.5],
+        [sx * 0.66 + f * 0.09, 0.6, 0.62], 0.022, 0.006, p.dunkel, 5)); // Krallenfinger
+    }
+  }
+  if (art === 'eis' || art === 'boss') {
+    // Splitter auf Schultern/Rücken (Eis bzw. Salzkristalle)
+    const split = art === 'eis' ? 0xbfe4f6 : 0xffffff;
+    for (const [x, y, z, h] of [[-0.34, 1.92, -0.1, 0.5], [0.34, 1.92, -0.1, 0.5],
+      [-0.16, 2.0, -0.28, 0.62], [0.16, 2.0, -0.28, 0.62], [0, 1.86, -0.4, 0.55]] as const) {
+      parts.push(cone(0.09, h, split, x, y, z, -0.4, x * 0.8));
+    }
+  }
+  if (art === 'glut') {
+    // Glutrisse im Tuch
+    parts.push(box(0.05, 0.62, 0.04, 0xff7a2e, -0.18, 1.28, 0.34, 0.15, 0, 0.3));
+    parts.push(box(0.05, 0.5, 0.04, 0xffa02e, 0.22, 1.18, 0.32, 0.1, 0, -0.35));
+    parts.push(box(0.04, 0.4, 0.04, 0xff5a1e, 0.02, 0.92, 0.42, 0.2, 0, 0.15));
+  }
+  body.add(mergedMesh(parts, mat));
+  // Kopf als Pivot: Kapuze, hohle Augen, offener Mund
+  const headParts: THREE.BufferGeometry[] = [
+    ball(0.27, tuch, 0, 0.06, -0.02, 0.92, 1.12, 0.98),           // Kapuzenkopf
+    ball(0.2, p.dunkel, 0, 0.02, 0.1, 0.85, 1.05, 0.8),           // Gesichtsschatten
+    ball(0.055, p.auge, -0.09, 0.1, 0.24, 1, 1.5, 0.5),           // Leuchtaugen
+    ball(0.055, p.auge, 0.09, 0.1, 0.24, 1, 1.5, 0.5),
+    ball(0.07, 0x10181c, 0, -0.14, 0.22, 0.8, 1.35, 0.5),         // offener Mund
+    cone(0.16, 0.44, p.dunkel, 0, 0.36, -0.14, -0.55),            // Kapuzenspitze
+  ];
+  if (art === 'boss') {
+    // Kristallkrone + Schleier (Salzmutter)
+    for (let i = 0; i < 7; i++) {
+      const a = (i / 7) * Math.PI * 2;
+      headParts.push(cone(0.055, 0.34, 0xffffff,
+        Math.cos(a) * 0.22, 0.42, -0.02 + Math.sin(a) * 0.22, Math.sin(a) * 0.3, -Math.cos(a) * 0.3));
+    }
+    headParts.push(ball(0.06, p.kern, 0, 0.34, 0.2));
+    headParts.push(box(0.44, 0.7, 0.05, tuch, 0, -0.18, -0.3, 0.2)); // Schleier
+  } else if (art === 'eis') {
+    headParts.push(cone(0.07, 0.4, 0xbfe4f6, -0.16, 0.4, -0.06, -0.3, 0.35));
+    headParts.push(cone(0.07, 0.4, 0xbfe4f6, 0.16, 0.4, -0.06, -0.3, -0.35));
+    headParts.push(cone(0.06, 0.32, 0xd8f2fc, 0, 0.46, -0.1, -0.35));
+  } else if (art === 'glut') {
+    for (const sx of [-1, 1]) {
+      headParts.push(seg([sx * 0.18, 0.26, -0.04], [sx * 0.36, 0.44, -0.12], 0.05, 0.008, 0x2c211c, 7));
+    }
+    headParts.push(box(0.04, 0.3, 0.04, 0xff7a2e, 0, 0.22, 0.2, 0.2)); // Glutriss Stirn
+  } else {
+    headParts.push(cone(0.06, 0.3, 0xffffff, -0.14, 0.38, -0.06, -0.3, 0.3)); // Salzkristalle
+    headParts.push(cone(0.06, 0.3, 0xffffff, 0.14, 0.38, -0.06, -0.3, -0.3));
+  }
+  const headPivot = new THREE.Group();
+  headPivot.position.set(0, 1.94, 0.02);
+  headPivot.add(mergedMesh(headParts, mat));
+  body.add(headPivot);
+  group.scale.setScalar(p.skala);
+  return finishCreature(group, body, [], { gaitRate: 0.55, bobAmp: 0.13, head: headPivot });
+}
+
+/** Elementar-Varianten: Lava, Eis, Boss (Pyroth), Frostriese (Ymir). */
+export type ElementarVariante = 'lava' | 'eis' | 'boss' | 'frostriese';
+
+/**
+ * Elementar (v1.1.1 neu): massiger Felsgolem – riesiger Brustkorb,
+ * kleiner Kopf tief zwischen den Schultern, Leuchtaugen + glühender
+ * Kern, Lava-/Eisrisse, Felsstacheln auf dem Rücken, säulenförmige
+ * Beine, überlange Arme mit Felsfäusten (schwingen gegenläufig).
+ * ~2,6 m hoch / ~1,9 m breit, Boss ~3,6 m, Frostriese ~3,9 m mit
+ * Eisbart und Eiskrone. 3 Meshes (Rumpf+Kopf+Beine, Arm links, Arm rechts).
+ */
+export function makeElementar(variante: ElementarVariante = 'lava'): Creature {
+  const group = new THREE.Group();
+  const body = new THREE.Group();
+  group.add(body);
+  const eis = variante === 'eis' || variante === 'frostriese';
+  const fels = eis ? 0x9fc4d8 : 0x4a403c;
+  const dunkel = eis ? 0x6a96b4 : 0x2e2724;
+  const hell = eis ? 0xd8ecf6 : 0x6a5c52;
+  const glut = eis ? 0x6ac8ff : 0xff7a2e;
+  const kern = eis ? 0xbfeaff : 0xffd75e;
+  const parts: THREE.BufferGeometry[] = [
+    ball(0.62, fels, 0, 1.62, 0, 1.05, 0.95, 0.82),               // riesiger Brustkorb
+    ball(0.5, dunkel, 0, 1.14, 0.04, 0.95, 0.85, 0.8),            // Bauch/Becken
+    ball(0.42, hell, 0, 1.86, 0.16, 1.0, 0.62, 0.7),              // Brustplatte
+    ball(0.17, kern, 0, 1.62, 0.46, 1, 1.25, 0.55),               // glühender Kern
+    ball(0.09, 0xffffff, 0, 1.66, 0.52, 1, 1.25, 0.5),
+    ball(0.3, fels, -0.66, 1.94, 0, 1, 0.9, 1),                   // Schulterfelsen
+    ball(0.3, fels, 0.66, 1.94, 0, 1, 0.9, 1),
+    ball(0.3, fels, 0, 2.18, 0.08, 0.88, 0.92, 0.95),             // Kopf (tief, klein)
+    box(0.42, 0.14, 0.2, dunkel, 0, 2.32, 0.24, -0.15),           // Brauenfels
+    ball(0.055, glut, -0.11, 2.2, 0.34),                          // Leuchtaugen
+    ball(0.055, glut, 0.11, 2.2, 0.34),
+    box(0.3, 0.07, 0.06, glut, 0, 2.02, 0.34, 0.1),               // glühender Mundriss
+    box(0.36, 0.16, 0.24, dunkel, 0, 1.94, 0.18),                 // Kiefer
+  ];
+  // Risse über Brust, Bauch und Schultern
+  const risse: Array<[number, number, number, number, number]> = [
+    [-0.34, 1.78, 0.42, 0.55, 0.4], [0.38, 1.7, 0.4, 0.48, -0.45],
+    [-0.2, 1.24, 0.42, 0.42, -0.3], [0.24, 1.18, 0.4, 0.38, 0.35],
+    [-0.66, 1.98, 0.26, 0.34, 0.2], [0.66, 1.98, 0.26, 0.34, -0.2],
+  ];
+  for (const [x, y, z, len, rz] of risse) {
+    parts.push(box(0.055, len, 0.045, glut, x, y, z, 0.12, 0, rz));
+  }
+  // Fels-/Eisstacheln auf dem Rücken
+  for (let i = 0; i < 6; i++) {
+    const z = 0.24 - i * 0.2;
+    const y = 2.14 - Math.abs(i - 1.5) * 0.1;
+    parts.push(cone(0.11, 0.52 - Math.abs(i - 1.5) * 0.05, eis ? 0xbfe4f6 : dunkel,
+      Math.sin(i * 2.4) * 0.14, y, z, -0.65, Math.sin(i * 1.7) * 0.25));
+  }
+  // Säulenbeine im Schritt + Felsfüße mit Zehen
+  for (const sx of [-1, 1]) {
+    const fz = sx < 0 ? 0.18 : -0.2;
+    parts.push(seg([sx * 0.34, 1.0, 0], [sx * 0.38, 0.52, fz * 0.5], 0.24, 0.19, fels, 9));
+    parts.push(ball(0.21, dunkel, sx * 0.38, 0.5, fz * 0.5));     // Kniefels
+    parts.push(seg([sx * 0.38, 0.5, fz * 0.5], [sx * 0.4, 0.14, fz], 0.18, 0.15, fels, 9));
+    parts.push(box(0.36, 0.16, 0.52, dunkel, sx * 0.4, 0.08, fz + 0.08)); // Fuß
+    for (const toe of [-0.11, 0, 0.11]) {
+      parts.push(cone(0.055, 0.18, hell, sx * 0.4 + toe, 0.07, fz + 0.4, Math.PI / 2));
+    }
+    parts.push(box(0.05, 0.4, 0.04, glut, sx * 0.38, 0.62, fz * 0.5 + 0.18, 0.1, 0, sx * 0.25));
+  }
+  if (variante === 'frostriese') {
+    // Eisbart + Eiskrone (Ymir)
+    for (let i = 0; i < 5; i++) {
+      parts.push(cone(0.07, 0.55 - Math.abs(i - 2) * 0.07, 0xd8f2fc,
+        -0.16 + i * 0.08, 1.72, 0.3, Math.PI - 0.12));
+    }
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      parts.push(cone(0.06, 0.4, 0xbfe4f6, Math.cos(a) * 0.24, 2.56, 0.08 + Math.sin(a) * 0.24,
+        Math.sin(a) * 0.3, -Math.cos(a) * 0.3));
+    }
+  }
+  if (variante === 'boss') {
+    // Glutkrone (Pyroth)
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      parts.push(cone(0.065, 0.42, 0xff7a2e, Math.cos(a) * 0.25, 2.58, 0.08 + Math.sin(a) * 0.25,
+        Math.sin(a) * 0.3, -Math.cos(a) * 0.3));
+    }
+    parts.push(ball(0.09, kern, 0, 2.52, 0.08));
+  }
+  body.add(flatMesh(parts));
+  // Überlange Arme als Pivots, über die Bein-Animation gegenläufig schwingend
+  const legs: LegAnim[] = [];
+  for (const sx of [-1, 1]) {
+    const arm: THREE.BufferGeometry[] = [
+      ball(0.24, fels, 0, 0, 0),
+      seg([0, 0, 0], [sx * 0.14, -0.62, 0.04], 0.2, 0.16, fels, 9),
+      ball(0.19, dunkel, sx * 0.14, -0.64, 0.04),                 // Ellbogenfels
+      seg([sx * 0.14, -0.64, 0.04], [sx * 0.2, -1.24, 0.12], 0.17, 0.14, fels, 9),
+      ball(0.27, dunkel, sx * 0.22, -1.42, 0.16, 1, 0.92, 1.05),  // Felsfaust
+      box(0.05, 0.5, 0.045, glut, sx * 0.16, -0.92, 0.22, 0.1, 0, sx * 0.2), // Riss
+    ];
+    for (let f = -1; f <= 1; f++) {
+      arm.push(ball(0.09, fels, sx * 0.22 + f * 0.13, -1.58, 0.3)); // Fingerfelsen
+      arm.push(cone(0.04, 0.16, hell, sx * 0.22 + f * 0.13, -1.66, 0.42, Math.PI / 2 + 0.4));
+    }
+    addLeg(body, legs, sx * 0.68, 1.92, 0, arm, sx < 0 ? 0 : Math.PI, 0.34);
+  }
+  group.scale.setScalar(variante === 'boss' ? 1.4 : variante === 'frostriese' ? 1.5 : 1);
+  return finishCreature(group, body, legs, { gaitRate: 0.5, bobAmp: 0.035 });
+}
+
+/** Bestie-Varianten: Glutbestie, Boss (größer, mehr Stacheln/Hörner). */
+export type BestieVariante = 'glut' | 'boss';
+
+/**
+ * Glutbestie (v1.1.1 neu): vierbeiniges Höllentier – massige Brust,
+ * gewölbter Rücken mit Glutstacheln, Mähne, gebogene Hörner, breiter
+ * Schädel mit Fangzähnen, Glutrisse im Fell, langer Schwanz mit
+ * Flammenspitze. ~1,4 m Schulterhöhe / ~2,6 m lang, Boss ~1,9 m.
+ * 3 Meshes (Leib+Beine, Kopf-Pivot, Schwanz-Pivot).
+ */
+export function makeBestie(variante: BestieVariante = 'glut'): Creature {
+  const group = new THREE.Group();
+  const body = new THREE.Group();
+  group.add(body);
+  const fell = 0x3a2c28, dunkel = 0x241a16, hell = 0x5c4438;
+  const glut = 0xff7a2e, kern = 0xffd75e;
+  const parts: THREE.BufferGeometry[] = [
+    ball(0.52, fell, 0, 0.92, 0.28, 0.88, 0.92, 1.05),            // massige Brust
+    ball(0.5, fell, 0, 0.98, -0.34, 0.84, 0.88, 1.25),            // Rumpf
+    ball(0.46, fell, 0, 0.96, -0.78, 0.86, 0.9, 0.95),            // Hinterhand
+    ball(0.44, dunkel, 0, 1.18, -0.16, 0.6, 0.5, 1.7),            // dunkler Rücken
+    ball(0.4, hell, 0, 0.72, 0.3, 0.74, 0.8, 1.0),                // Brustunterseite
+    seg([0, 1.0, 0.62], [0, 1.12, 0.92], 0.36, 0.28, fell, 9),    // Nacken
+    ball(0.42, dunkel, 0, 1.08, 0.72, 0.98, 1.0, 0.9),            // Mähne
+  ];
+  // Glutstacheln + Mähnenzacken entlang des Rückens
+  for (let i = 0; i < 9; i++) {
+    const z = 0.62 - i * 0.19;
+    const y = 1.52 - Math.abs(i - 2.5) * 0.055;
+    parts.push(cone(0.065, 0.4 - Math.abs(i - 2.5) * 0.03, i % 2 ? glut : dunkel,
+      Math.sin(i * 2.6) * 0.06, y, z, -0.6, Math.sin(i * 1.8) * 0.25));
+  }
+  for (const sx of [-1, 1]) {
+    parts.push(cone(0.09, 0.34, dunkel, sx * 0.34, 0.92, 0.66, -2.7, -sx * 0.3));
+    parts.push(cone(0.085, 0.3, dunkel, sx * 0.38, 1.08, 0.48, -2.7, -sx * 0.25));
+    // Glutrisse auf Flanke + Schulter
+    parts.push(box(0.04, 0.5, 0.06, glut, sx * 0.44, 1.02, -0.1, 0, 0, sx * 0.35));
+    parts.push(box(0.04, 0.38, 0.06, kern, sx * 0.46, 0.92, 0.42, 0, 0, -sx * 0.3));
+  }
+  // Dicke Beine im Schritt mit Krallenpfoten, in den Leib gemergt
+  for (const sx of [-1, 1]) {
+    const vorn = sx < 0;
+    const fz = vorn ? 0.62 : 0.34, hz = vorn ? -0.96 : -0.62;
+    parts.push(ball(0.24, fell, sx * 0.34, 0.82, 0.44, 0.72, 1.2, 0.95)); // Schulter
+    parts.push(seg([sx * 0.34, 0.86, 0.46], [sx * 0.34, 0.42, fz - 0.04], 0.14, 0.1, fell, 8));
+    parts.push(seg([sx * 0.34, 0.42, fz - 0.04], [sx * 0.34, 0.1, fz], 0.095, 0.08, dunkel, 8));
+    parts.push(box(0.2, 0.1, 0.34, dunkel, sx * 0.34, 0.05, fz + 0.08));
+    parts.push(ball(0.3, fell, sx * 0.36, 0.86, -0.72, 0.7, 1.15, 1.1));  // Hinterschenkel
+    parts.push(seg([sx * 0.36, 0.72, -0.78], [sx * 0.36, 0.36, hz - 0.06], 0.13, 0.09, fell, 8));
+    parts.push(seg([sx * 0.36, 0.36, hz - 0.06], [sx * 0.36, 0.1, hz], 0.09, 0.075, dunkel, 8));
+    parts.push(box(0.2, 0.1, 0.34, dunkel, sx * 0.36, 0.05, hz + 0.08));
+    for (const toe of [-0.06, 0, 0.06]) {
+      parts.push(cone(0.024, 0.14, 0xe8dfc8, sx * 0.34 + toe, 0.045, fz + 0.3, Math.PI / 2));
+      parts.push(cone(0.024, 0.14, 0xe8dfc8, sx * 0.36 + toe, 0.045, hz + 0.3, Math.PI / 2));
+    }
+  }
+  body.add(flatMesh(parts));
+  // Breiter Schädel als Pivot: Hörner, Fangzähne, Glutaugen
+  const headParts: THREE.BufferGeometry[] = [
+    ball(0.36, fell, 0, 0.04, 0.06, 0.92, 0.9, 1.05),             // Schädel
+    ball(0.24, dunkel, -0.24, -0.08, 0.02, 0.65, 1.0, 1.0),       // Wangen/Mähne
+    ball(0.24, dunkel, 0.24, -0.08, 0.02, 0.65, 1.0, 1.0),
+    seg([0, 0, 0.28], [0, -0.06, 0.62], 0.2, 0.13, hell, 9),      // breite Schnauze
+    ball(0.09, 0x1a1210, 0, -0.02, 0.66, 1.15, 0.85, 0.85),       // Nase
+    seg([0, -0.2, 0.16], [0, -0.22, 0.52], 0.14, 0.09, hell, 8),  // Unterkiefer
+    box(0.2, 0.04, 0.34, 0x5c1a14, 0, -0.14, 0.44),               // Maul (rot)
+    ball(0.055, glut, -0.17, 0.16, 0.3),                          // Glutaugen
+    ball(0.055, glut, 0.17, 0.16, 0.3),
+    ball(0.026, 0x1c0c04, -0.185, 0.16, 0.345),
+    ball(0.026, 0x1c0c04, 0.185, 0.16, 0.345),
+    box(0.18, 0.05, 0.08, dunkel, -0.17, 0.26, 0.27, -0.2, -0.35, 0.35), // Brauen
+    box(0.18, 0.05, 0.08, dunkel, 0.17, 0.26, 0.27, -0.2, 0.35, -0.35),
+    box(0.045, 0.34, 0.04, glut, 0, 0.3, 0.3, 0.25),              // Glutriss Stirn
+    cone(0.09, 0.3, dunkel, -0.24, 0.34, -0.12, -0.4, 0.5),       // Ohren
+    cone(0.09, 0.3, dunkel, 0.24, 0.34, -0.12, -0.4, -0.5),
+  ];
+  for (const sx of [-1, 1]) {
+    // Gebogene Hörner nach hinten/oben
+    headParts.push(seg([sx * 0.24, 0.3, -0.06], [sx * 0.44, 0.44, -0.3], 0.075, 0.055, 0xe2d8c2, 8));
+    headParts.push(seg([sx * 0.44, 0.44, -0.3], [sx * 0.5, 0.68, -0.44], 0.055, 0.01, 0xf2ead2, 8));
+    // Fangzähne oben (lang) + unten
+    headParts.push(cone(0.04, 0.3, 0xf6efdc, sx * 0.13, -0.24, 0.56, Math.PI));
+    headParts.push(cone(0.03, 0.18, 0xf6efdc, sx * 0.1, -0.16, 0.48));
+    headParts.push(cone(0.026, 0.16, 0xf6efdc, sx * 0.05, -0.2, 0.6, Math.PI));
+  }
+  const head = addHead(body, 0, 1.14, 0.88, headParts);
+  // Langer Schwanz mit Flammenspitze als Pivot
+  const tail = addTail(body, 0, 1.08, -1.12, [
+    seg([0, 0, 0], [0.06, -0.22, -0.44], 0.09, 0.065, dunkel, 8),
+    seg([0.06, -0.22, -0.44], [0.16, -0.3, -0.86], 0.065, 0.045, dunkel, 8),
+    cone(0.13, 0.44, glut, 0.2, -0.26, -1.06, -Math.PI / 2 - 0.25), // Flammenspitze
+    cone(0.08, 0.3, kern, 0.2, -0.24, -1.12, -Math.PI / 2 - 0.25),
+  ]);
+  group.scale.setScalar(variante === 'boss' ? 1.35 : 1);
+  return finishCreature(group, body, [], { gaitRate: 0.8, bobAmp: 0.055, head, tail });
 }
 
 /** Händlerkarren: Speichenräder (drehbar), Plane, Ladung, schwingende Laterne. */

@@ -2,6 +2,28 @@
 
 Alle nennenswerten Änderungen, neueste zuerst. Format: Version – Datum – Stufe. Jeder Eintrag sagt ehrlich, was drin ist und was noch offen ist. Einzelne Bugfixes stehen zusätzlich in [HOTFIXES.md](HOTFIXES.md).
 
+## v1.1.1 – Bugliste (2026-12-28)
+- **Leere Gebiete:** Ursache alte Cloud-/Cache-Map überschrieb die volle
+  Repo-Welt. Schutz: Cloud-Map wird verworfen, wenn sie deutlich weniger
+  Objekte/Regionen hat als die mitgelieferte Welt (Log-Hinweis, im Editor
+  neu veröffentlichen). Goldmarkt/Friedhof/Seebrück/Steinfall/
+  Fichtenhain/Holzfällerdorf sind in den Daten gefüllt.
+- **Dungeon-Gegner:** Respawn 10 Minuten (Oberwelt 30 s).
+- **Abbau nur an sichtbaren Objekten:** Knoten exakt an Baum/Fels/Erz/
+  Salzberg/Heu; keine Zufallspunkte. Salzgrotte gibt Salz (Spitzhacke),
+  kein Holz mehr. Lehm braucht noch ein Lehmgruben-Objekt im Editor.
+- **Gegner-Modelle komplett neu:** Ratten hundegroß (Keller/Kanal/
+  Seuche/Boss Groll), Keiler, Skelett/Priester/Bosse, Bandit/Räuber/
+  Strandräuber/Hauptmann/Diebin, Kultist, Salz-/Eis-/Glutgeist,
+  Lava-Elementar/Frostriese, Glutbestie – eigene Silhouette/Farben,
+  Namensschild über Modellhöhe.
+- **Spinnennetz:** echtes Radnetz aus Fäden statt Leuchttafel.
+- **Lava:** Krustenplatten, glühende Adern/Blasen, Fließen/Pulsieren.
+- **Sound:** Grillen −14 dB und tiefer/langsamer, Musik sanfter
+  (Lowpass, leisere Pads, Atempausen, weichere Crossfades).
+- **NPC-Wegfindung:** Ausweich-Sondierung ±35°/±70° um Hindernisse,
+  Stuck-Erkennung (14 s) mit neuem Ziel.
+
 ## v1.1.0 – Grafik & Leben Max (2026-12-28)
 
 Ronnys Benchmark auf der RTX 3060 (v1.0.0): 240 FPS Ø, 1 % Low 181,9,
