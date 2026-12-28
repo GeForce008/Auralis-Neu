@@ -1,0 +1,1040 @@
+{
+ "version": 1,
+ "id": "tempel",
+ "name": "Versunkener Tempel des Sethos",
+ "size": 160,
+ "spawn": {
+  "x": 0,
+  "z": 42,
+  "yaw": 3.141592653589793
+ },
+ "terrain": {
+  "seed": 1104,
+  "heightScale": 0,
+  "texture": "stone"
+ },
+ "objects": [
+  {
+   "id": "tempel-c1-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": -38.7,
+   "y": 0,
+   "z": -52,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "tempel-c2-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": -30.1,
+   "y": 0,
+   "z": -52,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "tempel-c3-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": -21.5,
+   "y": 0,
+   "z": -52,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "tempel-c4-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": -12.9,
+   "y": 0,
+   "z": -52,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "tempel-c5-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": -4.3,
+   "y": 0,
+   "z": -52,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "tempel-c6-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": 4.3,
+   "y": 0,
+   "z": -52,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "tempel-c7-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": 12.9,
+   "y": 0,
+   "z": -52,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "tempel-c8-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": 21.5,
+   "y": 0,
+   "z": -52,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "tempel-c9-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": 30.1,
+   "y": 0,
+   "z": -52,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "tempel-c10-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": 38.7,
+   "y": 0,
+   "z": -52,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "tempel-c11-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": -38.7,
+   "y": 0,
+   "z": 52,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "tempel-c12-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": -30.1,
+   "y": 0,
+   "z": 52,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "tempel-c13-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": -21.5,
+   "y": 0,
+   "z": 52,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "tempel-c14-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": -12.9,
+   "y": 0,
+   "z": 52,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "tempel-c15-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": -4.3,
+   "y": 0,
+   "z": 52,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "tempel-c16-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": 4.3,
+   "y": 0,
+   "z": 52,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "tempel-c17-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": 12.9,
+   "y": 0,
+   "z": 52,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "tempel-c18-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": 21.5,
+   "y": 0,
+   "z": 52,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "tempel-c19-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": 30.1,
+   "y": 0,
+   "z": 52,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "tempel-c20-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": 38.7,
+   "y": 0,
+   "z": 52,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "tempel-c21-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": -43,
+   "y": 0,
+   "z": -47.67,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "tempel-c22-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": -43,
+   "y": 0,
+   "z": -39,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "tempel-c23-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": -43,
+   "y": 0,
+   "z": -30.33,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "tempel-c24-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": -43,
+   "y": 0,
+   "z": -21.67,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "tempel-c25-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": -43,
+   "y": 0,
+   "z": -13,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "tempel-c26-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": -43,
+   "y": 0,
+   "z": -4.33,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "tempel-c27-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": -43,
+   "y": 0,
+   "z": 4.33,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "tempel-c28-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": -43,
+   "y": 0,
+   "z": 13,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "tempel-c29-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": -43,
+   "y": 0,
+   "z": 21.67,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "tempel-c30-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": -43,
+   "y": 0,
+   "z": 30.33,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "tempel-c31-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": -43,
+   "y": 0,
+   "z": 39,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "tempel-c32-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": -43,
+   "y": 0,
+   "z": 47.67,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "tempel-c33-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": 43,
+   "y": 0,
+   "z": -47.67,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "tempel-c34-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": 43,
+   "y": 0,
+   "z": -39,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "tempel-c35-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": 43,
+   "y": 0,
+   "z": -30.33,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "tempel-c36-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": 43,
+   "y": 0,
+   "z": -21.67,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "tempel-c37-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": 43,
+   "y": 0,
+   "z": -13,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "tempel-c38-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": 43,
+   "y": 0,
+   "z": -4.33,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "tempel-c39-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": 43,
+   "y": 0,
+   "z": 4.33,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "tempel-c40-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": 43,
+   "y": 0,
+   "z": 13,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "tempel-c41-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": 43,
+   "y": 0,
+   "z": 21.67,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "tempel-c42-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": 43,
+   "y": 0,
+   "z": 30.33,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "tempel-c43-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": 43,
+   "y": 0,
+   "z": 39,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "tempel-c44-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": 43,
+   "y": 0,
+   "z": 47.67,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "tempel-c45-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": -26,
+   "y": 0,
+   "z": -47.87,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "tempel-c46-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": -26,
+   "y": 0,
+   "z": -39.62,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "tempel-c47-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": -26,
+   "y": 0,
+   "z": -31.37,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "tempel-c48-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": -26,
+   "y": 0,
+   "z": -23.12,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "tempel-c49-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": -26,
+   "y": 0,
+   "z": -14.87,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "tempel-c50-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": -26,
+   "y": 0,
+   "z": 1.63,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "tempel-c51-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": -26,
+   "y": 0,
+   "z": 9.88,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "tempel-c52-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": 26,
+   "y": 0,
+   "z": -47.87,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "tempel-c53-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": 26,
+   "y": 0,
+   "z": -39.62,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "tempel-c54-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": 26,
+   "y": 0,
+   "z": -31.37,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "tempel-c55-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": 26,
+   "y": 0,
+   "z": -23.12,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "tempel-c56-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": 26,
+   "y": 0,
+   "z": -14.87,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "tempel-c57-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": 26,
+   "y": 0,
+   "z": 1.63,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "tempel-c58-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": 26,
+   "y": 0,
+   "z": 9.88,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "tempel-c59-ruine-saeule",
+   "type": "ruine-saeule",
+   "x": -12,
+   "y": 0,
+   "z": 32,
+   "ry": 0,
+   "s": 1.35
+  },
+  {
+   "id": "tempel-c60-ruine-saeule",
+   "type": "ruine-saeule",
+   "x": -12,
+   "y": 0,
+   "z": 20,
+   "ry": 0,
+   "s": 1.35
+  },
+  {
+   "id": "tempel-c61-ruine-saeule",
+   "type": "ruine-saeule",
+   "x": -12,
+   "y": 0,
+   "z": 8,
+   "ry": 0,
+   "s": 1.35
+  },
+  {
+   "id": "tempel-c62-ruine-saeule",
+   "type": "ruine-saeule",
+   "x": -12,
+   "y": 0,
+   "z": -4,
+   "ry": 0,
+   "s": 1.35
+  },
+  {
+   "id": "tempel-c63-ruine-saeule",
+   "type": "ruine-saeule",
+   "x": -12,
+   "y": 0,
+   "z": -16,
+   "ry": 0,
+   "s": 1.35
+  },
+  {
+   "id": "tempel-c64-ruine-saeule",
+   "type": "ruine-saeule",
+   "x": -12,
+   "y": 0,
+   "z": -28,
+   "ry": 0,
+   "s": 1.35
+  },
+  {
+   "id": "tempel-c65-ruine-saeule",
+   "type": "ruine-saeule",
+   "x": 12,
+   "y": 0,
+   "z": 32,
+   "ry": 0,
+   "s": 1.35
+  },
+  {
+   "id": "tempel-c66-ruine-saeule",
+   "type": "ruine-saeule",
+   "x": 12,
+   "y": 0,
+   "z": 20,
+   "ry": 0,
+   "s": 1.35
+  },
+  {
+   "id": "tempel-c67-ruine-saeule",
+   "type": "ruine-saeule",
+   "x": 12,
+   "y": 0,
+   "z": 8,
+   "ry": 0,
+   "s": 1.35
+  },
+  {
+   "id": "tempel-c68-ruine-saeule",
+   "type": "ruine-saeule",
+   "x": 12,
+   "y": 0,
+   "z": -4,
+   "ry": 0,
+   "s": 1.35
+  },
+  {
+   "id": "tempel-c69-ruine-saeule",
+   "type": "ruine-saeule",
+   "x": 12,
+   "y": 0,
+   "z": -16,
+   "ry": 0,
+   "s": 1.35
+  },
+  {
+   "id": "tempel-c70-ruine-saeule",
+   "type": "ruine-saeule",
+   "x": 12,
+   "y": 0,
+   "z": -28,
+   "ry": 0,
+   "s": 1.35
+  },
+  {
+   "id": "tempel-c71-sarkophag",
+   "type": "sarkophag",
+   "x": 0,
+   "y": 0,
+   "z": -42,
+   "ry": 0,
+   "s": 1.6
+  },
+  {
+   "id": "tempel-c72-feuer-schale",
+   "type": "feuer-schale",
+   "x": -7,
+   "y": 0,
+   "z": -42,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "tempel-c73-feuer-schale",
+   "type": "feuer-schale",
+   "x": 7,
+   "y": 0,
+   "z": -42,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "tempel-c74-steinkreis",
+   "type": "steinkreis",
+   "x": 0,
+   "y": 0,
+   "z": -30,
+   "ry": 0,
+   "s": 0.8
+  },
+  {
+   "id": "tempel-c75-ruine-bogen",
+   "type": "ruine-bogen",
+   "x": 0,
+   "y": 0,
+   "z": 40,
+   "ry": 0,
+   "s": 1.2
+  },
+  {
+   "id": "tempel-c76-sarkophag",
+   "type": "sarkophag",
+   "x": -35,
+   "y": 0,
+   "z": -34,
+   "ry": 1.57,
+   "s": 1
+  },
+  {
+   "id": "tempel-c77-sarkophag",
+   "type": "sarkophag",
+   "x": -35,
+   "y": 0,
+   "z": -18,
+   "ry": 1.57,
+   "s": 1
+  },
+  {
+   "id": "tempel-c78-sarkophag",
+   "type": "sarkophag",
+   "x": 35,
+   "y": 0,
+   "z": -34,
+   "ry": 1.57,
+   "s": 1
+  },
+  {
+   "id": "tempel-c79-sarkophag",
+   "type": "sarkophag",
+   "x": 35,
+   "y": 0,
+   "z": -18,
+   "ry": 1.57,
+   "s": 1
+  },
+  {
+   "id": "tempel-c80-knochen-haufen",
+   "type": "knochen-haufen",
+   "x": -3.98,
+   "y": 0,
+   "z": -44.33,
+   "ry": 5.21,
+   "s": 1.12
+  },
+  {
+   "id": "tempel-c81-knochen-haufen",
+   "type": "knochen-haufen",
+   "x": 34.82,
+   "y": 0,
+   "z": -7.03,
+   "ry": 6.04,
+   "s": 1.08
+  },
+  {
+   "id": "tempel-c82-knochen-haufen",
+   "type": "knochen-haufen",
+   "x": 25.64,
+   "y": 0,
+   "z": -32.24,
+   "ry": 4.14,
+   "s": 0.93
+  },
+  {
+   "id": "tempel-c83-knochen-haufen",
+   "type": "knochen-haufen",
+   "x": 32.36,
+   "y": 0,
+   "z": -31.02,
+   "ry": 2.03,
+   "s": 1.1
+  },
+  {
+   "id": "tempel-c84-knochen-haufen",
+   "type": "knochen-haufen",
+   "x": -35.01,
+   "y": 0,
+   "z": -10.28,
+   "ry": 2.75,
+   "s": 0.93
+  },
+  {
+   "id": "tempel-c85-knochen-haufen",
+   "type": "knochen-haufen",
+   "x": 37.49,
+   "y": 0,
+   "z": 22.32,
+   "ry": 2.27,
+   "s": 0.98
+  },
+  {
+   "id": "tempel-c86-knochen-haufen",
+   "type": "knochen-haufen",
+   "x": -35.11,
+   "y": 0,
+   "z": -44.77,
+   "ry": 3.65,
+   "s": 1.15
+  },
+  {
+   "id": "tempel-c87-knochen-haufen",
+   "type": "knochen-haufen",
+   "x": 12.02,
+   "y": 0,
+   "z": 43.41,
+   "ry": 3.43,
+   "s": 1.15
+  },
+  {
+   "id": "tempel-c88-grabstein",
+   "type": "grabstein",
+   "x": 35.21,
+   "y": 0,
+   "z": 28.18,
+   "ry": 2.33,
+   "s": 0.99
+  },
+  {
+   "id": "tempel-c89-grabstein",
+   "type": "grabstein",
+   "x": 36.72,
+   "y": 0,
+   "z": 36.62,
+   "ry": 0.11,
+   "s": 0.97
+  },
+  {
+   "id": "tempel-c90-grabstein",
+   "type": "grabstein",
+   "x": 31.24,
+   "y": 0,
+   "z": 38.89,
+   "ry": 4.81,
+   "s": 1.1
+  },
+  {
+   "id": "tempel-c91-grabstein",
+   "type": "grabstein",
+   "x": 23.85,
+   "y": 0,
+   "z": 41.31,
+   "ry": 0.32,
+   "s": 1.18
+  },
+  {
+   "id": "tempel-c92-grabstein",
+   "type": "grabstein",
+   "x": -15.9,
+   "y": 0,
+   "z": 29.36,
+   "ry": 0.11,
+   "s": 1.03
+  },
+  {
+   "id": "tempel-c93-grabstein",
+   "type": "grabstein",
+   "x": -13.57,
+   "y": 0,
+   "z": 39,
+   "ry": 2.47,
+   "s": 1.07
+  },
+  {
+   "id": "tempel-c94-grabstein",
+   "type": "grabstein",
+   "x": -31.35,
+   "y": 0,
+   "z": 41.37,
+   "ry": 0.88,
+   "s": 0.95
+  },
+  {
+   "id": "tempel-c95-grabstein",
+   "type": "grabstein",
+   "x": -37.2,
+   "y": 0,
+   "z": 40.23,
+   "ry": 0.28,
+   "s": 1.05
+  },
+  {
+   "id": "tempel-c96-fackelstaender",
+   "type": "fackelstaender",
+   "x": -20,
+   "y": 0,
+   "z": 38,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "tempel-c97-fackelstaender",
+   "type": "fackelstaender",
+   "x": 20,
+   "y": 0,
+   "z": 38,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "tempel-c98-fackelstaender",
+   "type": "fackelstaender",
+   "x": -20,
+   "y": 0,
+   "z": -2,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "tempel-c99-fackelstaender",
+   "type": "fackelstaender",
+   "x": 20,
+   "y": 0,
+   "z": -2,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "tempel-c100-fackelstaender",
+   "type": "fackelstaender",
+   "x": -35,
+   "y": 0,
+   "z": 6,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "tempel-c101-fackelstaender",
+   "type": "fackelstaender",
+   "x": 35,
+   "y": 0,
+   "z": 6,
+   "ry": 0,
+   "s": 1
+  }
+ ],
+ "npcs": [
+  {
+   "id": "tempel-c102-npc",
+   "kind": "gegner",
+   "name": "Skelett-Priester",
+   "x": -18,
+   "z": 16,
+   "ry": 0,
+   "level": 10,
+   "patrol": 5
+  },
+  {
+   "id": "tempel-c103-npc",
+   "kind": "gegner",
+   "name": "Skelett-Priester",
+   "x": 18,
+   "z": 16,
+   "ry": 0,
+   "level": 10,
+   "patrol": 5
+  },
+  {
+   "id": "tempel-c104-npc",
+   "kind": "gegner",
+   "name": "Skelett-Priester",
+   "x": -18,
+   "z": -22,
+   "ry": 0,
+   "level": 10,
+   "patrol": 5
+  },
+  {
+   "id": "tempel-c105-npc",
+   "kind": "gegner",
+   "name": "Skelett-Priester",
+   "x": 18,
+   "z": -22,
+   "ry": 0,
+   "level": 10,
+   "patrol": 5
+  },
+  {
+   "id": "tempel-c106-npc",
+   "kind": "gegner",
+   "name": "Skelett-Priester",
+   "x": 0,
+   "z": -24,
+   "ry": 0,
+   "level": 10,
+   "patrol": 5
+  },
+  {
+   "id": "tempel-c107-npc",
+   "kind": "gegner",
+   "name": "Skelettkrieger",
+   "x": -34,
+   "z": -14,
+   "ry": 0,
+   "level": 9,
+   "patrol": 6
+  },
+  {
+   "id": "tempel-c108-npc",
+   "kind": "gegner",
+   "name": "Skelettkrieger",
+   "x": 34,
+   "z": -14,
+   "ry": 0,
+   "level": 9,
+   "patrol": 6
+  },
+  {
+   "id": "tempel-c109-npc",
+   "kind": "gegner",
+   "name": "Skelettkrieger",
+   "x": -6,
+   "z": 30,
+   "ry": 0,
+   "level": 9,
+   "patrol": 6
+  },
+  {
+   "id": "tempel-c110-npc",
+   "kind": "gegner",
+   "name": "Skelettkrieger",
+   "x": 6,
+   "z": 30,
+   "ry": 0,
+   "level": 9,
+   "patrol": 6
+  },
+  {
+   "id": "tempel-c111-npc",
+   "kind": "gegner",
+   "name": "Hohepriester Sethos, der Knochenpriester (Boss · Loot: Stab des Sethos)",
+   "x": 0,
+   "z": -37,
+   "ry": 0,
+   "level": 13,
+   "patrol": 3
+  }
+ ],
+ "portals": [
+  {
+   "id": "tempel-ausgang",
+   "x": 0,
+   "z": 46,
+   "ry": 3.141592653589793,
+   "label": "Hinaus zu den Alten Ruinen",
+   "toMap": "welt",
+   "toPortal": "portal-tempel"
+  }
+ ]
+}

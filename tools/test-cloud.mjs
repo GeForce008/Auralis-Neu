@@ -89,10 +89,11 @@ const stand = charakterLesen({
 });
 pruefe('Charakter gelesen + HP gedeckelt', stand?.level === 3 && stand.hp === 124
   && stand.mapId === 'keller' && stand.quest.state === 'ratten' && stand.quest.kills === 2);
-pruefe('kaputte Items raus', stand.items.length === 1 && stand.items[0].count === 4);
+pruefe('Items v1.0 durchgereicht (Inventar validiert selbst)', Array.isArray(stand.items) && stand.items.length === 3);
 pruefe('Charakter aus Müll = null', charakterLesen(null) === null && charakterLesen({}) === null);
-pruefe('unbekannter Quest-Stand → sprich',
-  charakterLesen({ charakter: { quest: { state: 'hack' } } })?.quest.state === 'sprich');
+pruefe('Quest-Stand durchgereicht (QuestSystem validiert/migriert)',
+  charakterLesen({ charakter: { quest: { state: 'hack' } } })?.quest.state === 'hack'
+  && charakterLesen({ charakter: {} })?.quest.state === 'sprich');
 
 console.log(fehler ? `\n${fehler} Fehler` : '\nAlle Cloud-Tests OK');
 process.exit(fehler ? 1 : 0);

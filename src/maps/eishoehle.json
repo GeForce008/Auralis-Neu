@@ -1,0 +1,1102 @@
+{
+ "version": 1,
+ "id": "eishoehle",
+ "name": "Eishöhle des Frostriesen",
+ "size": 160,
+ "spawn": {
+  "x": 0,
+  "z": 42,
+  "yaw": 3.141592653589793
+ },
+ "terrain": {
+  "seed": 1106,
+  "heightScale": 0,
+  "texture": "stone"
+ },
+ "objects": [
+  {
+   "id": "eishoehle-c1-eis-wand",
+   "type": "eis-wand",
+   "x": -38.7,
+   "y": 0,
+   "z": -52,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "eishoehle-c2-eis-wand",
+   "type": "eis-wand",
+   "x": -30.1,
+   "y": 0,
+   "z": -52,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "eishoehle-c3-eis-wand",
+   "type": "eis-wand",
+   "x": -21.5,
+   "y": 0,
+   "z": -52,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "eishoehle-c4-eis-wand",
+   "type": "eis-wand",
+   "x": -12.9,
+   "y": 0,
+   "z": -52,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "eishoehle-c5-eis-wand",
+   "type": "eis-wand",
+   "x": -4.3,
+   "y": 0,
+   "z": -52,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "eishoehle-c6-eis-wand",
+   "type": "eis-wand",
+   "x": 4.3,
+   "y": 0,
+   "z": -52,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "eishoehle-c7-eis-wand",
+   "type": "eis-wand",
+   "x": 12.9,
+   "y": 0,
+   "z": -52,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "eishoehle-c8-eis-wand",
+   "type": "eis-wand",
+   "x": 21.5,
+   "y": 0,
+   "z": -52,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "eishoehle-c9-eis-wand",
+   "type": "eis-wand",
+   "x": 30.1,
+   "y": 0,
+   "z": -52,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "eishoehle-c10-eis-wand",
+   "type": "eis-wand",
+   "x": 38.7,
+   "y": 0,
+   "z": -52,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "eishoehle-c11-eis-wand",
+   "type": "eis-wand",
+   "x": -38.7,
+   "y": 0,
+   "z": 52,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "eishoehle-c12-eis-wand",
+   "type": "eis-wand",
+   "x": -30.1,
+   "y": 0,
+   "z": 52,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "eishoehle-c13-eis-wand",
+   "type": "eis-wand",
+   "x": -21.5,
+   "y": 0,
+   "z": 52,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "eishoehle-c14-eis-wand",
+   "type": "eis-wand",
+   "x": -12.9,
+   "y": 0,
+   "z": 52,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "eishoehle-c15-eis-wand",
+   "type": "eis-wand",
+   "x": -4.3,
+   "y": 0,
+   "z": 52,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "eishoehle-c16-eis-wand",
+   "type": "eis-wand",
+   "x": 4.3,
+   "y": 0,
+   "z": 52,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "eishoehle-c17-eis-wand",
+   "type": "eis-wand",
+   "x": 12.9,
+   "y": 0,
+   "z": 52,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "eishoehle-c18-eis-wand",
+   "type": "eis-wand",
+   "x": 21.5,
+   "y": 0,
+   "z": 52,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "eishoehle-c19-eis-wand",
+   "type": "eis-wand",
+   "x": 30.1,
+   "y": 0,
+   "z": 52,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "eishoehle-c20-eis-wand",
+   "type": "eis-wand",
+   "x": 38.7,
+   "y": 0,
+   "z": 52,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "eishoehle-c21-eis-wand",
+   "type": "eis-wand",
+   "x": -43,
+   "y": 0,
+   "z": -47.67,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "eishoehle-c22-eis-wand",
+   "type": "eis-wand",
+   "x": -43,
+   "y": 0,
+   "z": -39,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "eishoehle-c23-eis-wand",
+   "type": "eis-wand",
+   "x": -43,
+   "y": 0,
+   "z": -30.33,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "eishoehle-c24-eis-wand",
+   "type": "eis-wand",
+   "x": -43,
+   "y": 0,
+   "z": -21.67,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "eishoehle-c25-eis-wand",
+   "type": "eis-wand",
+   "x": -43,
+   "y": 0,
+   "z": -13,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "eishoehle-c26-eis-wand",
+   "type": "eis-wand",
+   "x": -43,
+   "y": 0,
+   "z": -4.33,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "eishoehle-c27-eis-wand",
+   "type": "eis-wand",
+   "x": -43,
+   "y": 0,
+   "z": 4.33,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "eishoehle-c28-eis-wand",
+   "type": "eis-wand",
+   "x": -43,
+   "y": 0,
+   "z": 13,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "eishoehle-c29-eis-wand",
+   "type": "eis-wand",
+   "x": -43,
+   "y": 0,
+   "z": 21.67,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "eishoehle-c30-eis-wand",
+   "type": "eis-wand",
+   "x": -43,
+   "y": 0,
+   "z": 30.33,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "eishoehle-c31-eis-wand",
+   "type": "eis-wand",
+   "x": -43,
+   "y": 0,
+   "z": 39,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "eishoehle-c32-eis-wand",
+   "type": "eis-wand",
+   "x": -43,
+   "y": 0,
+   "z": 47.67,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "eishoehle-c33-eis-wand",
+   "type": "eis-wand",
+   "x": 43,
+   "y": 0,
+   "z": -47.67,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "eishoehle-c34-eis-wand",
+   "type": "eis-wand",
+   "x": 43,
+   "y": 0,
+   "z": -39,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "eishoehle-c35-eis-wand",
+   "type": "eis-wand",
+   "x": 43,
+   "y": 0,
+   "z": -30.33,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "eishoehle-c36-eis-wand",
+   "type": "eis-wand",
+   "x": 43,
+   "y": 0,
+   "z": -21.67,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "eishoehle-c37-eis-wand",
+   "type": "eis-wand",
+   "x": 43,
+   "y": 0,
+   "z": -13,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "eishoehle-c38-eis-wand",
+   "type": "eis-wand",
+   "x": 43,
+   "y": 0,
+   "z": -4.33,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "eishoehle-c39-eis-wand",
+   "type": "eis-wand",
+   "x": 43,
+   "y": 0,
+   "z": 4.33,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "eishoehle-c40-eis-wand",
+   "type": "eis-wand",
+   "x": 43,
+   "y": 0,
+   "z": 13,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "eishoehle-c41-eis-wand",
+   "type": "eis-wand",
+   "x": 43,
+   "y": 0,
+   "z": 21.67,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "eishoehle-c42-eis-wand",
+   "type": "eis-wand",
+   "x": 43,
+   "y": 0,
+   "z": 30.33,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "eishoehle-c43-eis-wand",
+   "type": "eis-wand",
+   "x": 43,
+   "y": 0,
+   "z": 39,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "eishoehle-c44-eis-wand",
+   "type": "eis-wand",
+   "x": 43,
+   "y": 0,
+   "z": 47.67,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "eishoehle-c45-eis-wand",
+   "type": "eis-wand",
+   "x": -38.42,
+   "y": 0,
+   "z": 20,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "eishoehle-c46-eis-wand",
+   "type": "eis-wand",
+   "x": -29.25,
+   "y": 0,
+   "z": 20,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "eishoehle-c47-eis-wand",
+   "type": "eis-wand",
+   "x": -20.08,
+   "y": 0,
+   "z": 20,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "eishoehle-c48-eis-wand",
+   "type": "eis-wand",
+   "x": -10.92,
+   "y": 0,
+   "z": 20,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "eishoehle-c49-eis-wand",
+   "type": "eis-wand",
+   "x": -1.75,
+   "y": 0,
+   "z": 20,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "eishoehle-c50-eis-wand",
+   "type": "eis-wand",
+   "x": 7.42,
+   "y": 0,
+   "z": 20,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "eishoehle-c51-eis-wand",
+   "type": "eis-wand",
+   "x": -7.42,
+   "y": 0,
+   "z": -8,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "eishoehle-c52-eis-wand",
+   "type": "eis-wand",
+   "x": 1.75,
+   "y": 0,
+   "z": -8,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "eishoehle-c53-eis-wand",
+   "type": "eis-wand",
+   "x": 10.92,
+   "y": 0,
+   "z": -8,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "eishoehle-c54-eis-wand",
+   "type": "eis-wand",
+   "x": 20.08,
+   "y": 0,
+   "z": -8,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "eishoehle-c55-eis-wand",
+   "type": "eis-wand",
+   "x": 29.25,
+   "y": 0,
+   "z": -8,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "eishoehle-c56-eis-wand",
+   "type": "eis-wand",
+   "x": 38.42,
+   "y": 0,
+   "z": -8,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "eishoehle-c57-eis-wand",
+   "type": "eis-wand",
+   "x": -38.92,
+   "y": 0,
+   "z": -34,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "eishoehle-c58-eis-wand",
+   "type": "eis-wand",
+   "x": -30.75,
+   "y": 0,
+   "z": -34,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "eishoehle-c59-eis-wand",
+   "type": "eis-wand",
+   "x": -22.58,
+   "y": 0,
+   "z": -34,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "eishoehle-c60-eis-wand",
+   "type": "eis-wand",
+   "x": -6.25,
+   "y": 0,
+   "z": -34,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "eishoehle-c61-eis-wand",
+   "type": "eis-wand",
+   "x": 1.92,
+   "y": 0,
+   "z": -34,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "eishoehle-c62-eis-kristall",
+   "type": "eis-kristall",
+   "x": 6.69,
+   "y": 0,
+   "z": 8.1,
+   "ry": 1.5,
+   "s": 1.69
+  },
+  {
+   "id": "eishoehle-c63-eis-kristall",
+   "type": "eis-kristall",
+   "x": -3.85,
+   "y": 0,
+   "z": 16.16,
+   "ry": 4.56,
+   "s": 1.32
+  },
+  {
+   "id": "eishoehle-c64-eis-kristall",
+   "type": "eis-kristall",
+   "x": 28.67,
+   "y": 0,
+   "z": -46.19,
+   "ry": 4.81,
+   "s": 0.95
+  },
+  {
+   "id": "eishoehle-c65-eis-kristall",
+   "type": "eis-kristall",
+   "x": -3.58,
+   "y": 0,
+   "z": -43.17,
+   "ry": 3.52,
+   "s": 1.36
+  },
+  {
+   "id": "eishoehle-c66-eis-kristall",
+   "type": "eis-kristall",
+   "x": 15.27,
+   "y": 0,
+   "z": -35.45,
+   "ry": 2.61,
+   "s": 1.81
+  },
+  {
+   "id": "eishoehle-c67-eis-kristall",
+   "type": "eis-kristall",
+   "x": -5.54,
+   "y": 0,
+   "z": 31.27,
+   "ry": 3.18,
+   "s": 1.84
+  },
+  {
+   "id": "eishoehle-c68-eis-kristall",
+   "type": "eis-kristall",
+   "x": -9.11,
+   "y": 0,
+   "z": -7.94,
+   "ry": 4.54,
+   "s": 1.41
+  },
+  {
+   "id": "eishoehle-c69-eis-kristall",
+   "type": "eis-kristall",
+   "x": -30.38,
+   "y": 0,
+   "z": 44.39,
+   "ry": 0.09,
+   "s": 1.3
+  },
+  {
+   "id": "eishoehle-c70-eis-kristall",
+   "type": "eis-kristall",
+   "x": 29.81,
+   "y": 0,
+   "z": -8.89,
+   "ry": 6.16,
+   "s": 1.67
+  },
+  {
+   "id": "eishoehle-c71-eis-kristall",
+   "type": "eis-kristall",
+   "x": -9.52,
+   "y": 0,
+   "z": 2.25,
+   "ry": 3.88,
+   "s": 1.64
+  },
+  {
+   "id": "eishoehle-c72-eis-kristall",
+   "type": "eis-kristall",
+   "x": -19.68,
+   "y": 0,
+   "z": 17.21,
+   "ry": 2.93,
+   "s": 1.47
+  },
+  {
+   "id": "eishoehle-c73-eis-kristall",
+   "type": "eis-kristall",
+   "x": 29.17,
+   "y": 0,
+   "z": 20.73,
+   "ry": 3.58,
+   "s": 1.79
+  },
+  {
+   "id": "eishoehle-c74-eis-kristall",
+   "type": "eis-kristall",
+   "x": 32.14,
+   "y": 0,
+   "z": -5.71,
+   "ry": 6.19,
+   "s": 1.18
+  },
+  {
+   "id": "eishoehle-c75-eis-kristall",
+   "type": "eis-kristall",
+   "x": -4.94,
+   "y": 0,
+   "z": 0.25,
+   "ry": 4.92,
+   "s": 1.32
+  },
+  {
+   "id": "eishoehle-c76-eis-kristall",
+   "type": "eis-kristall",
+   "x": 21.34,
+   "y": 0,
+   "z": 16.42,
+   "ry": 4.55,
+   "s": 1.61
+  },
+  {
+   "id": "eishoehle-c77-eis-kristall",
+   "type": "eis-kristall",
+   "x": -12.22,
+   "y": 0,
+   "z": 26.43,
+   "ry": 0.63,
+   "s": 0.9
+  },
+  {
+   "id": "eishoehle-c78-eis-kristall",
+   "type": "eis-kristall",
+   "x": -31.48,
+   "y": 0,
+   "z": 31.46,
+   "ry": 2.59,
+   "s": 0.87
+  },
+  {
+   "id": "eishoehle-c79-eis-kristall",
+   "type": "eis-kristall",
+   "x": -10.38,
+   "y": 0,
+   "z": -39.21,
+   "ry": 5.38,
+   "s": 1.65
+  },
+  {
+   "id": "eishoehle-c80-eis-kristall",
+   "type": "eis-kristall",
+   "x": -21.57,
+   "y": 0,
+   "z": -37.25,
+   "ry": 5.06,
+   "s": 1.29
+  },
+  {
+   "id": "eishoehle-c81-eis-kristall",
+   "type": "eis-kristall",
+   "x": 11.36,
+   "y": 0,
+   "z": 45.43,
+   "ry": 4.82,
+   "s": 1.32
+  },
+  {
+   "id": "eishoehle-c82-stalagmit",
+   "type": "stalagmit",
+   "x": -31.01,
+   "y": 0,
+   "z": -19.18,
+   "ry": 3,
+   "s": 0.72
+  },
+  {
+   "id": "eishoehle-c83-stalagmit",
+   "type": "stalagmit",
+   "x": -10.58,
+   "y": 0,
+   "z": 25.73,
+   "ry": 0.82,
+   "s": 1.14
+  },
+  {
+   "id": "eishoehle-c84-stalagmit",
+   "type": "stalagmit",
+   "x": 9.58,
+   "y": 0,
+   "z": -34.93,
+   "ry": 5.76,
+   "s": 0.98
+  },
+  {
+   "id": "eishoehle-c85-stalagmit",
+   "type": "stalagmit",
+   "x": -19.58,
+   "y": 0,
+   "z": -40.99,
+   "ry": 2.07,
+   "s": 1.25
+  },
+  {
+   "id": "eishoehle-c86-stalagmit",
+   "type": "stalagmit",
+   "x": 20.82,
+   "y": 0,
+   "z": -20.56,
+   "ry": 5.98,
+   "s": 1.38
+  },
+  {
+   "id": "eishoehle-c87-stalagmit",
+   "type": "stalagmit",
+   "x": 29.04,
+   "y": 0,
+   "z": 21.26,
+   "ry": 4.14,
+   "s": 0.91
+  },
+  {
+   "id": "eishoehle-c88-stalagmit",
+   "type": "stalagmit",
+   "x": 5.63,
+   "y": 0,
+   "z": 34.11,
+   "ry": 2.95,
+   "s": 1.02
+  },
+  {
+   "id": "eishoehle-c89-stalagmit",
+   "type": "stalagmit",
+   "x": 21.41,
+   "y": 0,
+   "z": -16.21,
+   "ry": 2.88,
+   "s": 0.77
+  },
+  {
+   "id": "eishoehle-c90-stalagmit",
+   "type": "stalagmit",
+   "x": 31.77,
+   "y": 0,
+   "z": -2.8,
+   "ry": 2.94,
+   "s": 0.98
+  },
+  {
+   "id": "eishoehle-c91-stalagmit",
+   "type": "stalagmit",
+   "x": -8.32,
+   "y": 0,
+   "z": -8.06,
+   "ry": 3.51,
+   "s": 1.03
+  },
+  {
+   "id": "eishoehle-c92-stalagmit",
+   "type": "stalagmit",
+   "x": -34.35,
+   "y": 0,
+   "z": 40.43,
+   "ry": 2.51,
+   "s": 1.23
+  },
+  {
+   "id": "eishoehle-c93-stalagmit",
+   "type": "stalagmit",
+   "x": 24.14,
+   "y": 0,
+   "z": -42.26,
+   "ry": 0.29,
+   "s": 1.35
+  },
+  {
+   "id": "eishoehle-c94-fels",
+   "type": "fels",
+   "x": -29.15,
+   "y": 0,
+   "z": -13.16,
+   "ry": 5.27,
+   "s": 0.9
+  },
+  {
+   "id": "eishoehle-c95-fels",
+   "type": "fels",
+   "x": -15.82,
+   "y": 0,
+   "z": -33.35,
+   "ry": 2.06,
+   "s": 0.7
+  },
+  {
+   "id": "eishoehle-c96-fels",
+   "type": "fels",
+   "x": -18.1,
+   "y": 0,
+   "z": -39.55,
+   "ry": 2.95,
+   "s": 0.98
+  },
+  {
+   "id": "eishoehle-c97-fels",
+   "type": "fels",
+   "x": 17.54,
+   "y": 0,
+   "z": -29.83,
+   "ry": 3.29,
+   "s": 0.7
+  },
+  {
+   "id": "eishoehle-c98-fels",
+   "type": "fels",
+   "x": 13.59,
+   "y": 0,
+   "z": 33.95,
+   "ry": 2.29,
+   "s": 0.95
+  },
+  {
+   "id": "eishoehle-c99-fels",
+   "type": "fels",
+   "x": 12.64,
+   "y": 0,
+   "z": 12.61,
+   "ry": 0.99,
+   "s": 0.65
+  },
+  {
+   "id": "eishoehle-c100-fels",
+   "type": "fels",
+   "x": -6.76,
+   "y": 0,
+   "z": 26.42,
+   "ry": 3.74,
+   "s": 0.75
+  },
+  {
+   "id": "eishoehle-c101-fels",
+   "type": "fels",
+   "x": -3.19,
+   "y": 0,
+   "z": 31.73,
+   "ry": 1.07,
+   "s": 0.81
+  },
+  {
+   "id": "eishoehle-c102-lagerfeuer",
+   "type": "lagerfeuer",
+   "x": 26,
+   "y": 0,
+   "z": 38,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "eishoehle-c103-zelt",
+   "type": "zelt",
+   "x": 32,
+   "y": 0,
+   "z": 42,
+   "ry": 2.4,
+   "s": 1
+  },
+  {
+   "id": "eishoehle-c104-kiste",
+   "type": "kiste",
+   "x": 22,
+   "y": 0,
+   "z": 42,
+   "ry": 0.4,
+   "s": 1
+  },
+  {
+   "id": "eishoehle-c105-knochen-haufen",
+   "type": "knochen-haufen",
+   "x": 28,
+   "y": 0,
+   "z": 34,
+   "ry": 1,
+   "s": 1.2
+  },
+  {
+   "id": "eishoehle-c106-fackelstaender",
+   "type": "fackelstaender",
+   "x": 24,
+   "y": 0,
+   "z": 30,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "eishoehle-c107-fackelstaender",
+   "type": "fackelstaender",
+   "x": -24,
+   "y": 0,
+   "z": 6,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "eishoehle-c108-fackelstaender",
+   "type": "fackelstaender",
+   "x": 24,
+   "y": 0,
+   "z": -20,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "eishoehle-c109-fackelstaender",
+   "type": "fackelstaender",
+   "x": -8,
+   "y": 0,
+   "z": -44,
+   "ry": 0,
+   "s": 1
+  }
+ ],
+ "npcs": [
+  {
+   "id": "eishoehle-c110-npc",
+   "kind": "gegner",
+   "name": "Frostwolf",
+   "x": -28,
+   "z": 34,
+   "ry": 0,
+   "level": 10,
+   "patrol": 8
+  },
+  {
+   "id": "eishoehle-c111-npc",
+   "kind": "gegner",
+   "name": "Frostwolf",
+   "x": 10,
+   "z": 32,
+   "ry": 0,
+   "level": 10,
+   "patrol": 8
+  },
+  {
+   "id": "eishoehle-c112-npc",
+   "kind": "gegner",
+   "name": "Frostwolf",
+   "x": -30,
+   "z": 2,
+   "ry": 0,
+   "level": 10,
+   "patrol": 8
+  },
+  {
+   "id": "eishoehle-c113-npc",
+   "kind": "gegner",
+   "name": "Frostwolf",
+   "x": 30,
+   "z": -18,
+   "ry": 0,
+   "level": 10,
+   "patrol": 8
+  },
+  {
+   "id": "eishoehle-c114-npc",
+   "kind": "gegner",
+   "name": "Frostwolf",
+   "x": -24,
+   "z": -22,
+   "ry": 0,
+   "level": 10,
+   "patrol": 8
+  },
+  {
+   "id": "eishoehle-c115-npc",
+   "kind": "gegner",
+   "name": "Eisgeist",
+   "x": -14,
+   "z": 8,
+   "ry": 0,
+   "level": 11,
+   "patrol": 6
+  },
+  {
+   "id": "eishoehle-c116-npc",
+   "kind": "gegner",
+   "name": "Eisgeist",
+   "x": 16,
+   "z": -24,
+   "ry": 0,
+   "level": 11,
+   "patrol": 6
+  },
+  {
+   "id": "eishoehle-c117-npc",
+   "kind": "gegner",
+   "name": "Eisgeist",
+   "x": -30,
+   "z": -42,
+   "ry": 0,
+   "level": 11,
+   "patrol": 6
+  },
+  {
+   "id": "eishoehle-c118-npc",
+   "kind": "gegner",
+   "name": "Frostriese Ymir (Boss · Loot: Herz aus Blaueis)",
+   "x": 14,
+   "z": -44,
+   "ry": 0,
+   "level": 14,
+   "patrol": 4
+  }
+ ],
+ "portals": [
+  {
+   "id": "eishoehle-ausgang",
+   "x": 0,
+   "z": 46,
+   "ry": 3.141592653589793,
+   "label": "Hinaus in die Berge",
+   "toMap": "welt",
+   "toPortal": "portal-eishoehle"
+  }
+ ]
+}

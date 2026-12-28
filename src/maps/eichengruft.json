@@ -1,0 +1,1127 @@
+{
+ "version": 1,
+ "id": "eichengruft",
+ "name": "Eichengruft",
+ "size": 160,
+ "spawn": {
+  "x": 0,
+  "z": 42,
+  "yaw": 3.141592653589793
+ },
+ "terrain": {
+  "seed": 1101,
+  "heightScale": 0,
+  "texture": "stone"
+ },
+ "objects": [
+  {
+   "id": "eichengruft-c1-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": -38.7,
+   "y": 0,
+   "z": -52,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "eichengruft-c2-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": -30.1,
+   "y": 0,
+   "z": -52,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "eichengruft-c3-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": -21.5,
+   "y": 0,
+   "z": -52,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "eichengruft-c4-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": -12.9,
+   "y": 0,
+   "z": -52,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "eichengruft-c5-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": -4.3,
+   "y": 0,
+   "z": -52,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "eichengruft-c6-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": 4.3,
+   "y": 0,
+   "z": -52,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "eichengruft-c7-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": 12.9,
+   "y": 0,
+   "z": -52,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "eichengruft-c8-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": 21.5,
+   "y": 0,
+   "z": -52,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "eichengruft-c9-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": 30.1,
+   "y": 0,
+   "z": -52,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "eichengruft-c10-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": 38.7,
+   "y": 0,
+   "z": -52,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "eichengruft-c11-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": -38.7,
+   "y": 0,
+   "z": 52,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "eichengruft-c12-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": -30.1,
+   "y": 0,
+   "z": 52,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "eichengruft-c13-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": -21.5,
+   "y": 0,
+   "z": 52,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "eichengruft-c14-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": -12.9,
+   "y": 0,
+   "z": 52,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "eichengruft-c15-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": -4.3,
+   "y": 0,
+   "z": 52,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "eichengruft-c16-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": 4.3,
+   "y": 0,
+   "z": 52,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "eichengruft-c17-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": 12.9,
+   "y": 0,
+   "z": 52,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "eichengruft-c18-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": 21.5,
+   "y": 0,
+   "z": 52,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "eichengruft-c19-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": 30.1,
+   "y": 0,
+   "z": 52,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "eichengruft-c20-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": 38.7,
+   "y": 0,
+   "z": 52,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "eichengruft-c21-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": -43,
+   "y": 0,
+   "z": -47.67,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "eichengruft-c22-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": -43,
+   "y": 0,
+   "z": -39,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "eichengruft-c23-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": -43,
+   "y": 0,
+   "z": -30.33,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "eichengruft-c24-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": -43,
+   "y": 0,
+   "z": -21.67,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "eichengruft-c25-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": -43,
+   "y": 0,
+   "z": -13,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "eichengruft-c26-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": -43,
+   "y": 0,
+   "z": -4.33,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "eichengruft-c27-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": -43,
+   "y": 0,
+   "z": 4.33,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "eichengruft-c28-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": -43,
+   "y": 0,
+   "z": 13,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "eichengruft-c29-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": -43,
+   "y": 0,
+   "z": 21.67,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "eichengruft-c30-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": -43,
+   "y": 0,
+   "z": 30.33,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "eichengruft-c31-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": -43,
+   "y": 0,
+   "z": 39,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "eichengruft-c32-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": -43,
+   "y": 0,
+   "z": 47.67,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "eichengruft-c33-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": 43,
+   "y": 0,
+   "z": -47.67,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "eichengruft-c34-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": 43,
+   "y": 0,
+   "z": -39,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "eichengruft-c35-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": 43,
+   "y": 0,
+   "z": -30.33,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "eichengruft-c36-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": 43,
+   "y": 0,
+   "z": -21.67,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "eichengruft-c37-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": 43,
+   "y": 0,
+   "z": -13,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "eichengruft-c38-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": 43,
+   "y": 0,
+   "z": -4.33,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "eichengruft-c39-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": 43,
+   "y": 0,
+   "z": 4.33,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "eichengruft-c40-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": 43,
+   "y": 0,
+   "z": 13,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "eichengruft-c41-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": 43,
+   "y": 0,
+   "z": 21.67,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "eichengruft-c42-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": 43,
+   "y": 0,
+   "z": 30.33,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "eichengruft-c43-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": 43,
+   "y": 0,
+   "z": 39,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "eichengruft-c44-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": 43,
+   "y": 0,
+   "z": 47.67,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "eichengruft-c45-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": -38.7,
+   "y": 0,
+   "z": 18,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "eichengruft-c46-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": -30.1,
+   "y": 0,
+   "z": 18,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "eichengruft-c47-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": -21.5,
+   "y": 0,
+   "z": 18,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "eichengruft-c48-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": -12.9,
+   "y": 0,
+   "z": 18,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "eichengruft-c49-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": 12.9,
+   "y": 0,
+   "z": 18,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "eichengruft-c50-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": 21.5,
+   "y": 0,
+   "z": 18,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "eichengruft-c51-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": 30.1,
+   "y": 0,
+   "z": 18,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "eichengruft-c52-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": 38.7,
+   "y": 0,
+   "z": 18,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "eichengruft-c53-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": -38.7,
+   "y": 0,
+   "z": -18,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "eichengruft-c54-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": -30.1,
+   "y": 0,
+   "z": -18,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "eichengruft-c55-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": -21.5,
+   "y": 0,
+   "z": -18,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "eichengruft-c56-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": -12.9,
+   "y": 0,
+   "z": -18,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "eichengruft-c57-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": 12.9,
+   "y": 0,
+   "z": -18,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "eichengruft-c58-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": 21.5,
+   "y": 0,
+   "z": -18,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "eichengruft-c59-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": 30.1,
+   "y": 0,
+   "z": -18,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "eichengruft-c60-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": 38.7,
+   "y": 0,
+   "z": -18,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "eichengruft-c61-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": -17,
+   "y": 0,
+   "z": -13.5,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "eichengruft-c62-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": -17,
+   "y": 0,
+   "z": 13.5,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "eichengruft-c63-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": 17,
+   "y": 0,
+   "z": -13.5,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "eichengruft-c64-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": 17,
+   "y": 0,
+   "z": 13.5,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "eichengruft-c65-ruine-bogen",
+   "type": "ruine-bogen",
+   "x": 0,
+   "y": 0,
+   "z": 18,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "eichengruft-c66-ruine-bogen",
+   "type": "ruine-bogen",
+   "x": 0,
+   "y": 0,
+   "z": -18,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "eichengruft-c67-sarkophag",
+   "type": "sarkophag",
+   "x": -30,
+   "y": 0,
+   "z": -10,
+   "ry": 1.57,
+   "s": 1
+  },
+  {
+   "id": "eichengruft-c68-sarkophag",
+   "type": "sarkophag",
+   "x": -30,
+   "y": 0,
+   "z": -38,
+   "ry": 0,
+   "s": 0.9
+  },
+  {
+   "id": "eichengruft-c69-sarkophag",
+   "type": "sarkophag",
+   "x": -30,
+   "y": 0,
+   "z": 0,
+   "ry": 1.57,
+   "s": 1
+  },
+  {
+   "id": "eichengruft-c70-sarkophag",
+   "type": "sarkophag",
+   "x": -30,
+   "y": 0,
+   "z": -34,
+   "ry": 0,
+   "s": 0.9
+  },
+  {
+   "id": "eichengruft-c71-sarkophag",
+   "type": "sarkophag",
+   "x": -30,
+   "y": 0,
+   "z": 10,
+   "ry": 1.57,
+   "s": 1
+  },
+  {
+   "id": "eichengruft-c72-sarkophag",
+   "type": "sarkophag",
+   "x": -30,
+   "y": 0,
+   "z": -30,
+   "ry": 0,
+   "s": 0.9
+  },
+  {
+   "id": "eichengruft-c73-sarkophag",
+   "type": "sarkophag",
+   "x": 30,
+   "y": 0,
+   "z": -10,
+   "ry": 1.57,
+   "s": 1
+  },
+  {
+   "id": "eichengruft-c74-sarkophag",
+   "type": "sarkophag",
+   "x": 30,
+   "y": 0,
+   "z": -38,
+   "ry": 0,
+   "s": 0.9
+  },
+  {
+   "id": "eichengruft-c75-sarkophag",
+   "type": "sarkophag",
+   "x": 30,
+   "y": 0,
+   "z": 0,
+   "ry": 1.57,
+   "s": 1
+  },
+  {
+   "id": "eichengruft-c76-sarkophag",
+   "type": "sarkophag",
+   "x": 30,
+   "y": 0,
+   "z": -34,
+   "ry": 0,
+   "s": 0.9
+  },
+  {
+   "id": "eichengruft-c77-sarkophag",
+   "type": "sarkophag",
+   "x": 30,
+   "y": 0,
+   "z": 10,
+   "ry": 1.57,
+   "s": 1
+  },
+  {
+   "id": "eichengruft-c78-sarkophag",
+   "type": "sarkophag",
+   "x": 30,
+   "y": 0,
+   "z": -30,
+   "ry": 0,
+   "s": 0.9
+  },
+  {
+   "id": "eichengruft-c79-sarkophag",
+   "type": "sarkophag",
+   "x": 0,
+   "y": 0,
+   "z": -44,
+   "ry": 0,
+   "s": 1.5
+  },
+  {
+   "id": "eichengruft-c80-feuer-schale",
+   "type": "feuer-schale",
+   "x": -6,
+   "y": 0,
+   "z": -40,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "eichengruft-c81-feuer-schale",
+   "type": "feuer-schale",
+   "x": 6,
+   "y": 0,
+   "z": -40,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "eichengruft-c82-friedhof-grabmal",
+   "type": "friedhof-grabmal",
+   "x": -34,
+   "y": 0,
+   "z": 34,
+   "ry": 0.4,
+   "s": 1
+  },
+  {
+   "id": "eichengruft-c83-grabstein",
+   "type": "grabstein",
+   "x": 34,
+   "y": 0,
+   "z": 36,
+   "ry": -0.3,
+   "s": 1
+  },
+  {
+   "id": "eichengruft-c84-fackelstaender",
+   "type": "fackelstaender",
+   "x": -8,
+   "y": 0,
+   "z": 30,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "eichengruft-c85-fackelstaender",
+   "type": "fackelstaender",
+   "x": 8,
+   "y": 0,
+   "z": 30,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "eichengruft-c86-fackelstaender",
+   "type": "fackelstaender",
+   "x": -8,
+   "y": 0,
+   "z": -8,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "eichengruft-c87-fackelstaender",
+   "type": "fackelstaender",
+   "x": 8,
+   "y": 0,
+   "z": -8,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "eichengruft-c88-fackelstaender",
+   "type": "fackelstaender",
+   "x": -8,
+   "y": 0,
+   "z": -28,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "eichengruft-c89-fackelstaender",
+   "type": "fackelstaender",
+   "x": 8,
+   "y": 0,
+   "z": -28,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "eichengruft-c90-fackelstaender",
+   "type": "fackelstaender",
+   "x": -30,
+   "y": 0,
+   "z": 12,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "eichengruft-c91-fackelstaender",
+   "type": "fackelstaender",
+   "x": 30,
+   "y": 0,
+   "z": 12,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "eichengruft-c92-fackelstaender",
+   "type": "fackelstaender",
+   "x": -30,
+   "y": 0,
+   "z": -30,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "eichengruft-c93-fackelstaender",
+   "type": "fackelstaender",
+   "x": 30,
+   "y": 0,
+   "z": -30,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "eichengruft-c94-knochen-haufen",
+   "type": "knochen-haufen",
+   "x": -19.72,
+   "y": 0,
+   "z": -30.47,
+   "ry": 1.35,
+   "s": 0.97
+  },
+  {
+   "id": "eichengruft-c95-knochen-haufen",
+   "type": "knochen-haufen",
+   "x": 16.66,
+   "y": 0,
+   "z": -40.8,
+   "ry": 5.11,
+   "s": 1.1
+  },
+  {
+   "id": "eichengruft-c96-knochen-haufen",
+   "type": "knochen-haufen",
+   "x": -15.82,
+   "y": 0,
+   "z": -14.19,
+   "ry": 3.13,
+   "s": 1.4
+  },
+  {
+   "id": "eichengruft-c97-knochen-haufen",
+   "type": "knochen-haufen",
+   "x": 10.13,
+   "y": 0,
+   "z": 30.5,
+   "ry": 6.07,
+   "s": 1.14
+  },
+  {
+   "id": "eichengruft-c98-knochen-haufen",
+   "type": "knochen-haufen",
+   "x": 4.16,
+   "y": 0,
+   "z": -20.75,
+   "ry": 6.11,
+   "s": 1.32
+  },
+  {
+   "id": "eichengruft-c99-knochen-haufen",
+   "type": "knochen-haufen",
+   "x": 25.83,
+   "y": 0,
+   "z": 10.85,
+   "ry": 4.04,
+   "s": 1.2
+  },
+  {
+   "id": "eichengruft-c100-knochen-haufen",
+   "type": "knochen-haufen",
+   "x": -36.45,
+   "y": 0,
+   "z": 37.48,
+   "ry": 2.32,
+   "s": 1.01
+  },
+  {
+   "id": "eichengruft-c101-knochen-haufen",
+   "type": "knochen-haufen",
+   "x": 36.46,
+   "y": 0,
+   "z": -1.29,
+   "ry": 5.3,
+   "s": 1.09
+  },
+  {
+   "id": "eichengruft-c102-knochen-haufen",
+   "type": "knochen-haufen",
+   "x": 2.05,
+   "y": 0,
+   "z": -18.56,
+   "ry": 6.01,
+   "s": 1.17
+  },
+  {
+   "id": "eichengruft-c103-knochen-haufen",
+   "type": "knochen-haufen",
+   "x": -12.87,
+   "y": 0,
+   "z": -11.26,
+   "ry": 3.88,
+   "s": 1.11
+  },
+  {
+   "id": "eichengruft-c104-kiste",
+   "type": "kiste",
+   "x": 26.96,
+   "y": 0,
+   "z": 42.62,
+   "ry": 4.49,
+   "s": 0.96
+  },
+  {
+   "id": "eichengruft-c105-kiste",
+   "type": "kiste",
+   "x": -23.99,
+   "y": 0,
+   "z": 24.16,
+   "ry": 4.87,
+   "s": 1.05
+  },
+  {
+   "id": "eichengruft-c106-kiste",
+   "type": "kiste",
+   "x": 29.27,
+   "y": 0,
+   "z": 31.77,
+   "ry": 0.41,
+   "s": 1.06
+  },
+  {
+   "id": "eichengruft-c107-kiste",
+   "type": "kiste",
+   "x": -16.31,
+   "y": 0,
+   "z": 36.64,
+   "ry": 0.95,
+   "s": 0.92
+  },
+  {
+   "id": "eichengruft-c108-kiste",
+   "type": "kiste",
+   "x": 24.36,
+   "y": 0,
+   "z": 43.61,
+   "ry": 1.16,
+   "s": 1.24
+  },
+  {
+   "id": "eichengruft-c109-fels",
+   "type": "fels",
+   "x": -13.32,
+   "y": 0,
+   "z": -20.21,
+   "ry": 2.75,
+   "s": 0.67
+  },
+  {
+   "id": "eichengruft-c110-fels",
+   "type": "fels",
+   "x": -2.57,
+   "y": 0,
+   "z": -1.26,
+   "ry": 5.32,
+   "s": 0.56
+  },
+  {
+   "id": "eichengruft-c111-fels",
+   "type": "fels",
+   "x": 3.86,
+   "y": 0,
+   "z": 20.23,
+   "ry": 3.61,
+   "s": 0.76
+  },
+  {
+   "id": "eichengruft-c112-fels",
+   "type": "fels",
+   "x": 6.77,
+   "y": 0,
+   "z": 10.77,
+   "ry": 5.43,
+   "s": 0.65
+  },
+  {
+   "id": "eichengruft-c113-fels",
+   "type": "fels",
+   "x": -16.36,
+   "y": 0,
+   "z": 37.98,
+   "ry": 4.42,
+   "s": 0.72
+  },
+  {
+   "id": "eichengruft-c114-fels",
+   "type": "fels",
+   "x": -17.09,
+   "y": 0,
+   "z": -0.59,
+   "ry": 0.38,
+   "s": 0.72
+  }
+ ],
+ "npcs": [
+  {
+   "id": "eichengruft-c115-npc",
+   "kind": "gegner",
+   "name": "Skelettkrieger",
+   "x": -28,
+   "z": 4,
+   "ry": 0,
+   "level": 8,
+   "patrol": 6
+  },
+  {
+   "id": "eichengruft-c116-npc",
+   "kind": "gegner",
+   "name": "Skelettkrieger",
+   "x": 28,
+   "z": -4,
+   "ry": 0,
+   "level": 8,
+   "patrol": 6
+  },
+  {
+   "id": "eichengruft-c117-npc",
+   "kind": "gegner",
+   "name": "Skelettkrieger",
+   "x": -10,
+   "z": 34,
+   "ry": 0,
+   "level": 7,
+   "patrol": 5
+  },
+  {
+   "id": "eichengruft-c118-npc",
+   "kind": "gegner",
+   "name": "Skelettkrieger",
+   "x": 12,
+   "z": 28,
+   "ry": 0,
+   "level": 7,
+   "patrol": 5
+  },
+  {
+   "id": "eichengruft-c119-npc",
+   "kind": "gegner",
+   "name": "Grabwächter",
+   "x": -12,
+   "z": -30,
+   "ry": 0,
+   "level": 10,
+   "patrol": 5
+  },
+  {
+   "id": "eichengruft-c120-npc",
+   "kind": "gegner",
+   "name": "Grabwächter",
+   "x": 12,
+   "z": -30,
+   "ry": 0,
+   "level": 10,
+   "patrol": 5
+  },
+  {
+   "id": "eichengruft-c121-npc",
+   "kind": "gegner",
+   "name": "Gruftwächter Morvain (Boss · Loot: Morvains Siegelring)",
+   "x": 0,
+   "z": -36,
+   "ry": 0,
+   "level": 12,
+   "patrol": 4
+  }
+ ],
+ "portals": [
+  {
+   "id": "eichengruft-ausgang",
+   "x": 0,
+   "z": 46,
+   "ry": 3.141592653589793,
+   "label": "Hinauf in den Eichenwald",
+   "toMap": "welt",
+   "toPortal": "portal-eichengruft"
+  }
+ ]
+}

@@ -1,0 +1,1498 @@
+{
+ "version": 1,
+ "id": "kanalisation",
+ "name": "Kanalisation von Grauwacht",
+ "size": 192,
+ "spawn": {
+  "x": 0,
+  "z": 46,
+  "yaw": 3.141592653589793
+ },
+ "terrain": {
+  "seed": 1105,
+  "heightScale": 0,
+  "texture": "stone"
+ },
+ "objects": [
+  {
+   "id": "kanalisation-c1-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": -59.73,
+   "y": 0,
+   "z": -56,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "kanalisation-c2-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": -51.2,
+   "y": 0,
+   "z": -56,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "kanalisation-c3-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": -42.67,
+   "y": 0,
+   "z": -56,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "kanalisation-c4-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": -34.13,
+   "y": 0,
+   "z": -56,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "kanalisation-c5-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": -25.6,
+   "y": 0,
+   "z": -56,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "kanalisation-c6-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": -17.07,
+   "y": 0,
+   "z": -56,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "kanalisation-c7-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": -8.53,
+   "y": 0,
+   "z": -56,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "kanalisation-c8-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": 0,
+   "y": 0,
+   "z": -56,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "kanalisation-c9-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": 8.53,
+   "y": 0,
+   "z": -56,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "kanalisation-c10-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": 17.07,
+   "y": 0,
+   "z": -56,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "kanalisation-c11-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": 25.6,
+   "y": 0,
+   "z": -56,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "kanalisation-c12-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": 34.13,
+   "y": 0,
+   "z": -56,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "kanalisation-c13-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": 42.67,
+   "y": 0,
+   "z": -56,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "kanalisation-c14-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": 51.2,
+   "y": 0,
+   "z": -56,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "kanalisation-c15-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": 59.73,
+   "y": 0,
+   "z": -56,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "kanalisation-c16-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": -59.73,
+   "y": 0,
+   "z": 56,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "kanalisation-c17-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": -51.2,
+   "y": 0,
+   "z": 56,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "kanalisation-c18-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": -42.67,
+   "y": 0,
+   "z": 56,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "kanalisation-c19-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": -34.13,
+   "y": 0,
+   "z": 56,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "kanalisation-c20-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": -25.6,
+   "y": 0,
+   "z": 56,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "kanalisation-c21-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": -17.07,
+   "y": 0,
+   "z": 56,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "kanalisation-c22-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": -8.53,
+   "y": 0,
+   "z": 56,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "kanalisation-c23-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": 0,
+   "y": 0,
+   "z": 56,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "kanalisation-c24-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": 8.53,
+   "y": 0,
+   "z": 56,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "kanalisation-c25-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": 17.07,
+   "y": 0,
+   "z": 56,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "kanalisation-c26-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": 25.6,
+   "y": 0,
+   "z": 56,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "kanalisation-c27-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": 34.13,
+   "y": 0,
+   "z": 56,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "kanalisation-c28-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": 42.67,
+   "y": 0,
+   "z": 56,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "kanalisation-c29-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": 51.2,
+   "y": 0,
+   "z": 56,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "kanalisation-c30-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": 59.73,
+   "y": 0,
+   "z": 56,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "kanalisation-c31-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": -64,
+   "y": 0,
+   "z": -51.69,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "kanalisation-c32-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": -64,
+   "y": 0,
+   "z": -43.08,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "kanalisation-c33-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": -64,
+   "y": 0,
+   "z": -34.46,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "kanalisation-c34-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": -64,
+   "y": 0,
+   "z": -25.85,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "kanalisation-c35-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": -64,
+   "y": 0,
+   "z": -17.23,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "kanalisation-c36-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": -64,
+   "y": 0,
+   "z": -8.62,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "kanalisation-c37-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": -64,
+   "y": 0,
+   "z": 0,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "kanalisation-c38-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": -64,
+   "y": 0,
+   "z": 8.62,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "kanalisation-c39-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": -64,
+   "y": 0,
+   "z": 17.23,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "kanalisation-c40-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": -64,
+   "y": 0,
+   "z": 25.85,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "kanalisation-c41-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": -64,
+   "y": 0,
+   "z": 34.46,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "kanalisation-c42-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": -64,
+   "y": 0,
+   "z": 43.08,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "kanalisation-c43-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": -64,
+   "y": 0,
+   "z": 51.69,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "kanalisation-c44-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": 64,
+   "y": 0,
+   "z": -51.69,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "kanalisation-c45-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": 64,
+   "y": 0,
+   "z": -43.08,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "kanalisation-c46-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": 64,
+   "y": 0,
+   "z": -34.46,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "kanalisation-c47-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": 64,
+   "y": 0,
+   "z": -25.85,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "kanalisation-c48-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": 64,
+   "y": 0,
+   "z": -17.23,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "kanalisation-c49-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": 64,
+   "y": 0,
+   "z": -8.62,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "kanalisation-c50-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": 64,
+   "y": 0,
+   "z": 0,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "kanalisation-c51-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": 64,
+   "y": 0,
+   "z": 8.62,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "kanalisation-c52-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": 64,
+   "y": 0,
+   "z": 17.23,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "kanalisation-c53-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": 64,
+   "y": 0,
+   "z": 25.85,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "kanalisation-c54-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": 64,
+   "y": 0,
+   "z": 34.46,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "kanalisation-c55-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": 64,
+   "y": 0,
+   "z": 43.08,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "kanalisation-c56-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": 64,
+   "y": 0,
+   "z": 51.69,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "kanalisation-c57-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": -59.73,
+   "y": 0,
+   "z": 16,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "kanalisation-c58-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": -51.2,
+   "y": 0,
+   "z": 16,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "kanalisation-c59-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": -25.6,
+   "y": 0,
+   "z": 16,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "kanalisation-c60-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": -17.07,
+   "y": 0,
+   "z": 16,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "kanalisation-c61-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": -8.53,
+   "y": 0,
+   "z": 16,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "kanalisation-c62-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": 0,
+   "y": 0,
+   "z": 16,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "kanalisation-c63-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": 8.53,
+   "y": 0,
+   "z": 16,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "kanalisation-c64-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": 17.07,
+   "y": 0,
+   "z": 16,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "kanalisation-c65-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": 25.6,
+   "y": 0,
+   "z": 16,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "kanalisation-c66-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": 51.2,
+   "y": 0,
+   "z": 16,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "kanalisation-c67-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": 59.73,
+   "y": 0,
+   "z": 16,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "kanalisation-c68-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": -59.73,
+   "y": 0,
+   "z": -16,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "kanalisation-c69-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": -51.2,
+   "y": 0,
+   "z": -16,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "kanalisation-c70-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": -42.67,
+   "y": 0,
+   "z": -16,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "kanalisation-c71-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": -34.13,
+   "y": 0,
+   "z": -16,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "kanalisation-c72-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": -25.6,
+   "y": 0,
+   "z": -16,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "kanalisation-c73-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": -17.07,
+   "y": 0,
+   "z": -16,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "kanalisation-c74-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": -8.53,
+   "y": 0,
+   "z": -16,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "kanalisation-c75-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": 8.53,
+   "y": 0,
+   "z": -16,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "kanalisation-c76-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": 17.07,
+   "y": 0,
+   "z": -16,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "kanalisation-c77-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": 25.6,
+   "y": 0,
+   "z": -16,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "kanalisation-c78-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": 34.13,
+   "y": 0,
+   "z": -16,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "kanalisation-c79-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": 42.67,
+   "y": 0,
+   "z": -16,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "kanalisation-c80-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": 51.2,
+   "y": 0,
+   "z": -16,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "kanalisation-c81-dungeon-wand",
+   "type": "dungeon-wand",
+   "x": 59.73,
+   "y": 0,
+   "z": -16,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "kanalisation-c82-kanal-rohr",
+   "type": "kanal-rohr",
+   "x": -58,
+   "y": 0,
+   "z": 0,
+   "ry": 1.57,
+   "s": 1
+  },
+  {
+   "id": "kanalisation-c83-kanal-rohr",
+   "type": "kanal-rohr",
+   "x": -58,
+   "y": 0,
+   "z": 36,
+   "ry": 1.57,
+   "s": 0.85
+  },
+  {
+   "id": "kanalisation-c84-kanal-rohr",
+   "type": "kanal-rohr",
+   "x": -58,
+   "y": 0,
+   "z": -36,
+   "ry": 1.57,
+   "s": 0.85
+  },
+  {
+   "id": "kanalisation-c85-kanal-rohr",
+   "type": "kanal-rohr",
+   "x": 58,
+   "y": 0,
+   "z": 0,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "kanalisation-c86-kanal-rohr",
+   "type": "kanal-rohr",
+   "x": 58,
+   "y": 0,
+   "z": 36,
+   "ry": -1.57,
+   "s": 0.85
+  },
+  {
+   "id": "kanalisation-c87-kanal-rohr",
+   "type": "kanal-rohr",
+   "x": 58,
+   "y": 0,
+   "z": -36,
+   "ry": -1.57,
+   "s": 0.85
+  },
+  {
+   "id": "kanalisation-c88-gift-lache",
+   "type": "gift-lache",
+   "x": -48,
+   "y": 0,
+   "z": -3.5,
+   "ry": 0,
+   "s": 1.25
+  },
+  {
+   "id": "kanalisation-c89-gift-lache",
+   "type": "gift-lache",
+   "x": -36,
+   "y": 0,
+   "z": 3.5,
+   "ry": 1,
+   "s": 1.25
+  },
+  {
+   "id": "kanalisation-c90-gift-lache",
+   "type": "gift-lache",
+   "x": -24,
+   "y": 0,
+   "z": -3.5,
+   "ry": 2,
+   "s": 1.25
+  },
+  {
+   "id": "kanalisation-c91-gift-lache",
+   "type": "gift-lache",
+   "x": -12,
+   "y": 0,
+   "z": 3.5,
+   "ry": 3,
+   "s": 1.25
+  },
+  {
+   "id": "kanalisation-c92-gift-lache",
+   "type": "gift-lache",
+   "x": 0,
+   "y": 0,
+   "z": -3.5,
+   "ry": 4,
+   "s": 1.25
+  },
+  {
+   "id": "kanalisation-c93-gift-lache",
+   "type": "gift-lache",
+   "x": 12,
+   "y": 0,
+   "z": 3.5,
+   "ry": 5,
+   "s": 1.25
+  },
+  {
+   "id": "kanalisation-c94-gift-lache",
+   "type": "gift-lache",
+   "x": 24,
+   "y": 0,
+   "z": -3.5,
+   "ry": 6,
+   "s": 1.25
+  },
+  {
+   "id": "kanalisation-c95-gift-lache",
+   "type": "gift-lache",
+   "x": 36,
+   "y": 0,
+   "z": 3.5,
+   "ry": 7,
+   "s": 1.25
+  },
+  {
+   "id": "kanalisation-c96-gift-lache",
+   "type": "gift-lache",
+   "x": 48,
+   "y": 0,
+   "z": -3.5,
+   "ry": 8,
+   "s": 1.25
+  },
+  {
+   "id": "kanalisation-c97-gift-lache",
+   "type": "gift-lache",
+   "x": 1.87,
+   "y": 0,
+   "z": -19.87,
+   "ry": 0.22,
+   "s": 1.07
+  },
+  {
+   "id": "kanalisation-c98-gift-lache",
+   "type": "gift-lache",
+   "x": 22.89,
+   "y": 0,
+   "z": 4.59,
+   "ry": 2.15,
+   "s": 0.98
+  },
+  {
+   "id": "kanalisation-c99-gift-lache",
+   "type": "gift-lache",
+   "x": -16.53,
+   "y": 0,
+   "z": -41.58,
+   "ry": 4.48,
+   "s": 0.84
+  },
+  {
+   "id": "kanalisation-c100-gift-lache",
+   "type": "gift-lache",
+   "x": 21.27,
+   "y": 0,
+   "z": 10.66,
+   "ry": 2.78,
+   "s": 1
+  },
+  {
+   "id": "kanalisation-c101-gift-lache",
+   "type": "gift-lache",
+   "x": 41.17,
+   "y": 0,
+   "z": 25.95,
+   "ry": 5.82,
+   "s": 1
+  },
+  {
+   "id": "kanalisation-c102-gift-lache",
+   "type": "gift-lache",
+   "x": 23.65,
+   "y": 0,
+   "z": 28.42,
+   "ry": 5.87,
+   "s": 0.83
+  },
+  {
+   "id": "kanalisation-c103-gift-lache",
+   "type": "gift-lache",
+   "x": 23.59,
+   "y": 0,
+   "z": 21.53,
+   "ry": 4.09,
+   "s": 0.84
+  },
+  {
+   "id": "kanalisation-c104-gift-lache",
+   "type": "gift-lache",
+   "x": 43.05,
+   "y": 0,
+   "z": -3.29,
+   "ry": 4.9,
+   "s": 0.82
+  },
+  {
+   "id": "kanalisation-c105-kanal-einstieg",
+   "type": "kanal-einstieg",
+   "x": 0,
+   "y": 0,
+   "z": 44,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "kanalisation-c106-kanal-einstieg",
+   "type": "kanal-einstieg",
+   "x": -38,
+   "y": 0,
+   "z": -38,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "kanalisation-c107-kiste",
+   "type": "kiste",
+   "x": -9.95,
+   "y": 0,
+   "z": -11.44,
+   "ry": 1.1,
+   "s": 1.06
+  },
+  {
+   "id": "kanalisation-c108-kiste",
+   "type": "kiste",
+   "x": -37.13,
+   "y": 0,
+   "z": -40.57,
+   "ry": 5.14,
+   "s": 1.05
+  },
+  {
+   "id": "kanalisation-c109-kiste",
+   "type": "kiste",
+   "x": 7.74,
+   "y": 0,
+   "z": 21.27,
+   "ry": 0.73,
+   "s": 0.94
+  },
+  {
+   "id": "kanalisation-c110-kiste",
+   "type": "kiste",
+   "x": -18.36,
+   "y": 0,
+   "z": 27.42,
+   "ry": 5.09,
+   "s": 1.03
+  },
+  {
+   "id": "kanalisation-c111-kiste",
+   "type": "kiste",
+   "x": -44.05,
+   "y": 0,
+   "z": -7.69,
+   "ry": 0.01,
+   "s": 1.02
+  },
+  {
+   "id": "kanalisation-c112-kiste",
+   "type": "kiste",
+   "x": -55.28,
+   "y": 0,
+   "z": 21.7,
+   "ry": 0.36,
+   "s": 1.08
+  },
+  {
+   "id": "kanalisation-c113-kiste",
+   "type": "kiste",
+   "x": 9.29,
+   "y": 0,
+   "z": -38.49,
+   "ry": 2.61,
+   "s": 1.14
+  },
+  {
+   "id": "kanalisation-c114-kiste",
+   "type": "kiste",
+   "x": 27.03,
+   "y": 0,
+   "z": -2.18,
+   "ry": 3.57,
+   "s": 1.18
+  },
+  {
+   "id": "kanalisation-c115-kiste",
+   "type": "kiste",
+   "x": 7.91,
+   "y": 0,
+   "z": -34.05,
+   "ry": 4.39,
+   "s": 0.92
+  },
+  {
+   "id": "kanalisation-c116-kiste",
+   "type": "kiste",
+   "x": -33.25,
+   "y": 0,
+   "z": -48.46,
+   "ry": 5.02,
+   "s": 1.18
+  },
+  {
+   "id": "kanalisation-c117-fass",
+   "type": "fass",
+   "x": -45.28,
+   "y": 0,
+   "z": -8.8,
+   "ry": 1.37,
+   "s": 1.04
+  },
+  {
+   "id": "kanalisation-c118-fass",
+   "type": "fass",
+   "x": -13.93,
+   "y": 0,
+   "z": 5.77,
+   "ry": 6,
+   "s": 1.05
+  },
+  {
+   "id": "kanalisation-c119-fass",
+   "type": "fass",
+   "x": -40.4,
+   "y": 0,
+   "z": 23.9,
+   "ry": 1.22,
+   "s": 1
+  },
+  {
+   "id": "kanalisation-c120-fass",
+   "type": "fass",
+   "x": 38.86,
+   "y": 0,
+   "z": -21.29,
+   "ry": 5.3,
+   "s": 1.09
+  },
+  {
+   "id": "kanalisation-c121-fass",
+   "type": "fass",
+   "x": -33.38,
+   "y": 0,
+   "z": -14.48,
+   "ry": 0.63,
+   "s": 1.04
+  },
+  {
+   "id": "kanalisation-c122-fass",
+   "type": "fass",
+   "x": -38.55,
+   "y": 0,
+   "z": 33.25,
+   "ry": 1.92,
+   "s": 1.07
+  },
+  {
+   "id": "kanalisation-c123-fass",
+   "type": "fass",
+   "x": 48.26,
+   "y": 0,
+   "z": 47.43,
+   "ry": 3.83,
+   "s": 1.09
+  },
+  {
+   "id": "kanalisation-c124-fass",
+   "type": "fass",
+   "x": -33.69,
+   "y": 0,
+   "z": 7.66,
+   "ry": 1.25,
+   "s": 1
+  },
+  {
+   "id": "kanalisation-c125-fass",
+   "type": "fass",
+   "x": 34.66,
+   "y": 0,
+   "z": 27.18,
+   "ry": 0.75,
+   "s": 1.03
+  },
+  {
+   "id": "kanalisation-c126-fass",
+   "type": "fass",
+   "x": 22.76,
+   "y": 0,
+   "z": 27.52,
+   "ry": 5.94,
+   "s": 1.08
+  },
+  {
+   "id": "kanalisation-c127-fass",
+   "type": "fass",
+   "x": 45.79,
+   "y": 0,
+   "z": -34,
+   "ry": 5.19,
+   "s": 0.98
+  },
+  {
+   "id": "kanalisation-c128-fass",
+   "type": "fass",
+   "x": 28.72,
+   "y": 0,
+   "z": -1.18,
+   "ry": 4.08,
+   "s": 1.01
+  },
+  {
+   "id": "kanalisation-c129-pilze",
+   "type": "pilze",
+   "x": 23.48,
+   "y": 0,
+   "z": -12.84,
+   "ry": 2.34,
+   "s": 1.6
+  },
+  {
+   "id": "kanalisation-c130-pilze",
+   "type": "pilze",
+   "x": -10.98,
+   "y": 0,
+   "z": -18.24,
+   "ry": 4.77,
+   "s": 1.14
+  },
+  {
+   "id": "kanalisation-c131-pilze",
+   "type": "pilze",
+   "x": 51.42,
+   "y": 0,
+   "z": 39.97,
+   "ry": 0.31,
+   "s": 1.48
+  },
+  {
+   "id": "kanalisation-c132-pilze",
+   "type": "pilze",
+   "x": -21.69,
+   "y": 0,
+   "z": 51.81,
+   "ry": 1.99,
+   "s": 1.16
+  },
+  {
+   "id": "kanalisation-c133-pilze",
+   "type": "pilze",
+   "x": 11.96,
+   "y": 0,
+   "z": 8.79,
+   "ry": 3.52,
+   "s": 1.09
+  },
+  {
+   "id": "kanalisation-c134-pilze",
+   "type": "pilze",
+   "x": -2.42,
+   "y": 0,
+   "z": 20.55,
+   "ry": 4.69,
+   "s": 1.13
+  },
+  {
+   "id": "kanalisation-c135-pilze",
+   "type": "pilze",
+   "x": 43.43,
+   "y": 0,
+   "z": 35.57,
+   "ry": 2.28,
+   "s": 1.41
+  },
+  {
+   "id": "kanalisation-c136-pilze",
+   "type": "pilze",
+   "x": -55.23,
+   "y": 0,
+   "z": -24.19,
+   "ry": 1.4,
+   "s": 1.2
+  },
+  {
+   "id": "kanalisation-c137-pilze",
+   "type": "pilze",
+   "x": -30.75,
+   "y": 0,
+   "z": -18.37,
+   "ry": 3.44,
+   "s": 1.4
+  },
+  {
+   "id": "kanalisation-c138-pilze",
+   "type": "pilze",
+   "x": -54.17,
+   "y": 0,
+   "z": -30.97,
+   "ry": 3.7,
+   "s": 1.3
+  },
+  {
+   "id": "kanalisation-c139-pilze",
+   "type": "pilze",
+   "x": 8.64,
+   "y": 0,
+   "z": 15.28,
+   "ry": 1.9,
+   "s": 1.58
+  },
+  {
+   "id": "kanalisation-c140-pilze",
+   "type": "pilze",
+   "x": -3.88,
+   "y": 0,
+   "z": -4.82,
+   "ry": 5.33,
+   "s": 1.27
+  },
+  {
+   "id": "kanalisation-c141-knochen-haufen",
+   "type": "knochen-haufen",
+   "x": -12.44,
+   "y": 0,
+   "z": 33.21,
+   "ry": 5.81,
+   "s": 0.96
+  },
+  {
+   "id": "kanalisation-c142-knochen-haufen",
+   "type": "knochen-haufen",
+   "x": -40.03,
+   "y": 0,
+   "z": -43.26,
+   "ry": 1.32,
+   "s": 1.04
+  },
+  {
+   "id": "kanalisation-c143-knochen-haufen",
+   "type": "knochen-haufen",
+   "x": -52.84,
+   "y": 0,
+   "z": 13.83,
+   "ry": 2.56,
+   "s": 1.02
+  },
+  {
+   "id": "kanalisation-c144-knochen-haufen",
+   "type": "knochen-haufen",
+   "x": 22.05,
+   "y": 0,
+   "z": 2.35,
+   "ry": 4.4,
+   "s": 0.99
+  },
+  {
+   "id": "kanalisation-c145-knochen-haufen",
+   "type": "knochen-haufen",
+   "x": 50.28,
+   "y": 0,
+   "z": 4.12,
+   "ry": 3.62,
+   "s": 1.11
+  },
+  {
+   "id": "kanalisation-c146-knochen-haufen",
+   "type": "knochen-haufen",
+   "x": 37.52,
+   "y": 0,
+   "z": -32.06,
+   "ry": 2.13,
+   "s": 1.03
+  },
+  {
+   "id": "kanalisation-c147-lampe",
+   "type": "lampe",
+   "x": -50,
+   "y": 0,
+   "z": 36,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "kanalisation-c148-lampe",
+   "type": "lampe",
+   "x": 50,
+   "y": 0,
+   "z": 36,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "kanalisation-c149-lampe",
+   "type": "lampe",
+   "x": -50,
+   "y": 0,
+   "z": -36,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "kanalisation-c150-lampe",
+   "type": "lampe",
+   "x": 50,
+   "y": 0,
+   "z": -36,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "kanalisation-c151-lampe",
+   "type": "lampe",
+   "x": 0,
+   "y": 0,
+   "z": 30,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "kanalisation-c152-lampe",
+   "type": "lampe",
+   "x": 0,
+   "y": 0,
+   "z": -30,
+   "ry": 0,
+   "s": 1
+  }
+ ],
+ "npcs": [
+  {
+   "id": "kanalisation-c153-npc",
+   "kind": "gegner",
+   "name": "Kanalratte",
+   "x": -44,
+   "z": 34,
+   "ry": 0,
+   "level": 6,
+   "patrol": 8
+  },
+  {
+   "id": "kanalisation-c154-npc",
+   "kind": "gegner",
+   "name": "Kanalratte",
+   "x": 44,
+   "z": 30,
+   "ry": 0,
+   "level": 7,
+   "patrol": 8
+  },
+  {
+   "id": "kanalisation-c155-npc",
+   "kind": "gegner",
+   "name": "Seuchenratte",
+   "x": -30,
+   "z": 2,
+   "ry": 0,
+   "level": 8,
+   "patrol": 8
+  },
+  {
+   "id": "kanalisation-c156-npc",
+   "kind": "gegner",
+   "name": "Kanalratte",
+   "x": 30,
+   "z": -4,
+   "ry": 0,
+   "level": 6,
+   "patrol": 8
+  },
+  {
+   "id": "kanalisation-c157-npc",
+   "kind": "gegner",
+   "name": "Kanalratte",
+   "x": -48,
+   "z": -34,
+   "ry": 0,
+   "level": 7,
+   "patrol": 8
+  },
+  {
+   "id": "kanalisation-c158-npc",
+   "kind": "gegner",
+   "name": "Seuchenratte",
+   "x": 48,
+   "z": -30,
+   "ry": 0,
+   "level": 8,
+   "patrol": 8
+  },
+  {
+   "id": "kanalisation-c159-npc",
+   "kind": "gegner",
+   "name": "Kanalratte",
+   "x": -16,
+   "z": -38,
+   "ry": 0,
+   "level": 6,
+   "patrol": 8
+  },
+  {
+   "id": "kanalisation-c160-npc",
+   "kind": "gegner",
+   "name": "Kanalratte",
+   "x": 18,
+   "z": -42,
+   "ry": 0,
+   "level": 7,
+   "patrol": 8
+  },
+  {
+   "id": "kanalisation-c161-npc",
+   "kind": "questgeber",
+   "name": "Kanalwärterin Edda",
+   "x": 7,
+   "z": 46,
+   "ry": 0,
+   "level": 5
+  },
+  {
+   "id": "kanalisation-c162-npc",
+   "kind": "gegner",
+   "name": "Rattenkönig Groll (Boss · Loot: Krone aus Kanalgold)",
+   "x": 0,
+   "z": -44,
+   "ry": 0,
+   "level": 10,
+   "patrol": 5
+  }
+ ],
+ "portals": [
+  {
+   "id": "kanalisation-ausgang",
+   "x": 0,
+   "z": 50,
+   "ry": 3.141592653589793,
+   "label": "Hinauf nach Grauwacht",
+   "toMap": "welt",
+   "toPortal": "portal-kanalisation"
+  }
+ ]
+}

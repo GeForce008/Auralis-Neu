@@ -1,0 +1,1363 @@
+{
+ "version": 1,
+ "id": "spinnenhoehle",
+ "name": "Spinnenhöhle",
+ "size": 160,
+ "spawn": {
+  "x": 0,
+  "z": 37,
+  "yaw": 3.141592653589793
+ },
+ "terrain": {
+  "seed": 1102,
+  "heightScale": 0,
+  "texture": "dirt"
+ },
+ "objects": [
+  {
+   "id": "spinnenhoehle-c1-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": -42.73,
+   "y": 0,
+   "z": -47,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "spinnenhoehle-c2-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": -34.18,
+   "y": 0,
+   "z": -47,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "spinnenhoehle-c3-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": -25.64,
+   "y": 0,
+   "z": -47,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "spinnenhoehle-c4-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": -17.09,
+   "y": 0,
+   "z": -47,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "spinnenhoehle-c5-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": -8.55,
+   "y": 0,
+   "z": -47,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "spinnenhoehle-c6-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": 0,
+   "y": 0,
+   "z": -47,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "spinnenhoehle-c7-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": 8.55,
+   "y": 0,
+   "z": -47,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "spinnenhoehle-c8-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": 17.09,
+   "y": 0,
+   "z": -47,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "spinnenhoehle-c9-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": 25.64,
+   "y": 0,
+   "z": -47,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "spinnenhoehle-c10-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": 34.18,
+   "y": 0,
+   "z": -47,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "spinnenhoehle-c11-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": 42.73,
+   "y": 0,
+   "z": -47,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "spinnenhoehle-c12-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": -42.73,
+   "y": 0,
+   "z": 47,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "spinnenhoehle-c13-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": -34.18,
+   "y": 0,
+   "z": 47,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "spinnenhoehle-c14-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": -25.64,
+   "y": 0,
+   "z": 47,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "spinnenhoehle-c15-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": -17.09,
+   "y": 0,
+   "z": 47,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "spinnenhoehle-c16-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": -8.55,
+   "y": 0,
+   "z": 47,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "spinnenhoehle-c17-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": 0,
+   "y": 0,
+   "z": 47,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "spinnenhoehle-c18-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": 8.55,
+   "y": 0,
+   "z": 47,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "spinnenhoehle-c19-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": 17.09,
+   "y": 0,
+   "z": 47,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "spinnenhoehle-c20-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": 25.64,
+   "y": 0,
+   "z": 47,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "spinnenhoehle-c21-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": 34.18,
+   "y": 0,
+   "z": 47,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "spinnenhoehle-c22-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": 42.73,
+   "y": 0,
+   "z": 47,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "spinnenhoehle-c23-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": -47,
+   "y": 0,
+   "z": -42.73,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "spinnenhoehle-c24-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": -47,
+   "y": 0,
+   "z": -34.18,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "spinnenhoehle-c25-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": -47,
+   "y": 0,
+   "z": -25.64,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "spinnenhoehle-c26-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": -47,
+   "y": 0,
+   "z": -17.09,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "spinnenhoehle-c27-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": -47,
+   "y": 0,
+   "z": -8.55,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "spinnenhoehle-c28-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": -47,
+   "y": 0,
+   "z": 0,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "spinnenhoehle-c29-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": -47,
+   "y": 0,
+   "z": 8.55,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "spinnenhoehle-c30-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": -47,
+   "y": 0,
+   "z": 17.09,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "spinnenhoehle-c31-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": -47,
+   "y": 0,
+   "z": 25.64,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "spinnenhoehle-c32-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": -47,
+   "y": 0,
+   "z": 34.18,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "spinnenhoehle-c33-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": -47,
+   "y": 0,
+   "z": 42.73,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "spinnenhoehle-c34-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": 47,
+   "y": 0,
+   "z": -42.73,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "spinnenhoehle-c35-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": 47,
+   "y": 0,
+   "z": -34.18,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "spinnenhoehle-c36-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": 47,
+   "y": 0,
+   "z": -25.64,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "spinnenhoehle-c37-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": 47,
+   "y": 0,
+   "z": -17.09,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "spinnenhoehle-c38-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": 47,
+   "y": 0,
+   "z": -8.55,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "spinnenhoehle-c39-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": 47,
+   "y": 0,
+   "z": 0,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "spinnenhoehle-c40-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": 47,
+   "y": 0,
+   "z": 8.55,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "spinnenhoehle-c41-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": 47,
+   "y": 0,
+   "z": 17.09,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "spinnenhoehle-c42-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": 47,
+   "y": 0,
+   "z": 25.64,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "spinnenhoehle-c43-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": 47,
+   "y": 0,
+   "z": 34.18,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "spinnenhoehle-c44-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": 47,
+   "y": 0,
+   "z": 42.73,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "spinnenhoehle-c45-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": -42.64,
+   "y": 0,
+   "z": 22,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "spinnenhoehle-c46-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": -33.93,
+   "y": 0,
+   "z": 22,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "spinnenhoehle-c47-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": -25.21,
+   "y": 0,
+   "z": 22,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "spinnenhoehle-c48-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": -16.5,
+   "y": 0,
+   "z": 22,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "spinnenhoehle-c49-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": -7.79,
+   "y": 0,
+   "z": 22,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "spinnenhoehle-c50-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": 0.93,
+   "y": 0,
+   "z": 22,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "spinnenhoehle-c51-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": 9.64,
+   "y": 0,
+   "z": 22,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "spinnenhoehle-c52-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": -9.64,
+   "y": 0,
+   "z": -2,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "spinnenhoehle-c53-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": -0.93,
+   "y": 0,
+   "z": -2,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "spinnenhoehle-c54-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": 7.79,
+   "y": 0,
+   "z": -2,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "spinnenhoehle-c55-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": 16.5,
+   "y": 0,
+   "z": -2,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "spinnenhoehle-c56-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": 25.21,
+   "y": 0,
+   "z": -2,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "spinnenhoehle-c57-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": 33.93,
+   "y": 0,
+   "z": -2,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "spinnenhoehle-c58-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": 42.64,
+   "y": 0,
+   "z": -2,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "spinnenhoehle-c59-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": -42.42,
+   "y": 0,
+   "z": -26,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "spinnenhoehle-c60-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": -33.25,
+   "y": 0,
+   "z": -26,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "spinnenhoehle-c61-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": -24.08,
+   "y": 0,
+   "z": -26,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "spinnenhoehle-c62-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": -14.92,
+   "y": 0,
+   "z": -26,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "spinnenhoehle-c63-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": -5.75,
+   "y": 0,
+   "z": -26,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "spinnenhoehle-c64-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": 3.42,
+   "y": 0,
+   "z": -26,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "spinnenhoehle-c65-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": 14,
+   "y": 0,
+   "z": 18,
+   "ry": 1.57,
+   "s": 1
+  },
+  {
+   "id": "spinnenhoehle-c66-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": 14,
+   "y": 0,
+   "z": 2,
+   "ry": 1.57,
+   "s": 1
+  },
+  {
+   "id": "spinnenhoehle-c67-spinnennetz",
+   "type": "spinnennetz",
+   "x": -15.99,
+   "y": 0,
+   "z": -4.04,
+   "ry": 2.64,
+   "s": 1.07
+  },
+  {
+   "id": "spinnenhoehle-c68-spinnennetz",
+   "type": "spinnennetz",
+   "x": -2.9,
+   "y": 0,
+   "z": -26.98,
+   "ry": 1.23,
+   "s": 1.15
+  },
+  {
+   "id": "spinnenhoehle-c69-spinnennetz",
+   "type": "spinnennetz",
+   "x": 25.79,
+   "y": 0,
+   "z": -18.45,
+   "ry": 3.47,
+   "s": 0.91
+  },
+  {
+   "id": "spinnenhoehle-c70-spinnennetz",
+   "type": "spinnennetz",
+   "x": -8.61,
+   "y": 0,
+   "z": -18.87,
+   "ry": 0.53,
+   "s": 1.19
+  },
+  {
+   "id": "spinnenhoehle-c71-spinnennetz",
+   "type": "spinnennetz",
+   "x": -9.83,
+   "y": 0,
+   "z": 12.24,
+   "ry": 2.9,
+   "s": 1.05
+  },
+  {
+   "id": "spinnenhoehle-c72-spinnennetz",
+   "type": "spinnennetz",
+   "x": 4.85,
+   "y": 0,
+   "z": 13.4,
+   "ry": 1.36,
+   "s": 1.18
+  },
+  {
+   "id": "spinnenhoehle-c73-spinnennetz",
+   "type": "spinnennetz",
+   "x": 16.21,
+   "y": 0,
+   "z": 9.19,
+   "ry": 2.77,
+   "s": 1.31
+  },
+  {
+   "id": "spinnenhoehle-c74-spinnennetz",
+   "type": "spinnennetz",
+   "x": -24.71,
+   "y": 0,
+   "z": 40.42,
+   "ry": 0.49,
+   "s": 1.38
+  },
+  {
+   "id": "spinnenhoehle-c75-spinnennetz",
+   "type": "spinnennetz",
+   "x": 41.83,
+   "y": 0,
+   "z": -15.11,
+   "ry": 4.79,
+   "s": 1.37
+  },
+  {
+   "id": "spinnenhoehle-c76-spinnennetz",
+   "type": "spinnennetz",
+   "x": 3.37,
+   "y": 0,
+   "z": 25.77,
+   "ry": 2.62,
+   "s": 1.31
+  },
+  {
+   "id": "spinnenhoehle-c77-spinnennetz",
+   "type": "spinnennetz",
+   "x": 2.8,
+   "y": 0,
+   "z": 26.29,
+   "ry": 0.4,
+   "s": 1.34
+  },
+  {
+   "id": "spinnenhoehle-c78-spinnennetz",
+   "type": "spinnennetz",
+   "x": 18.67,
+   "y": 0,
+   "z": 37.72,
+   "ry": 3.35,
+   "s": 1.49
+  },
+  {
+   "id": "spinnenhoehle-c79-spinnennetz",
+   "type": "spinnennetz",
+   "x": 16.01,
+   "y": 0,
+   "z": -10.86,
+   "ry": 0.31,
+   "s": 1.2
+  },
+  {
+   "id": "spinnenhoehle-c80-spinnennetz",
+   "type": "spinnennetz",
+   "x": 18.11,
+   "y": 0,
+   "z": -11.75,
+   "ry": 5.51,
+   "s": 0.92
+  },
+  {
+   "id": "spinnenhoehle-c81-stalagmit",
+   "type": "stalagmit",
+   "x": -42.04,
+   "y": 0,
+   "z": -4.53,
+   "ry": 3.09,
+   "s": 1.45
+  },
+  {
+   "id": "spinnenhoehle-c82-stalagmit",
+   "type": "stalagmit",
+   "x": 37.45,
+   "y": 0,
+   "z": 7.45,
+   "ry": 6.09,
+   "s": 1.1
+  },
+  {
+   "id": "spinnenhoehle-c83-stalagmit",
+   "type": "stalagmit",
+   "x": 42.45,
+   "y": 0,
+   "z": -29.67,
+   "ry": 3.52,
+   "s": 0.73
+  },
+  {
+   "id": "spinnenhoehle-c84-stalagmit",
+   "type": "stalagmit",
+   "x": 18.23,
+   "y": 0,
+   "z": 24.68,
+   "ry": 3.96,
+   "s": 1.05
+  },
+  {
+   "id": "spinnenhoehle-c85-stalagmit",
+   "type": "stalagmit",
+   "x": 18.27,
+   "y": 0,
+   "z": -16.16,
+   "ry": 2.84,
+   "s": 0.79
+  },
+  {
+   "id": "spinnenhoehle-c86-stalagmit",
+   "type": "stalagmit",
+   "x": 5.63,
+   "y": 0,
+   "z": -16.24,
+   "ry": 3.25,
+   "s": 0.92
+  },
+  {
+   "id": "spinnenhoehle-c87-stalagmit",
+   "type": "stalagmit",
+   "x": -21.53,
+   "y": 0,
+   "z": -38.26,
+   "ry": 2.16,
+   "s": 0.85
+  },
+  {
+   "id": "spinnenhoehle-c88-stalagmit",
+   "type": "stalagmit",
+   "x": -17.65,
+   "y": 0,
+   "z": 29.61,
+   "ry": 6.16,
+   "s": 1.41
+  },
+  {
+   "id": "spinnenhoehle-c89-stalagmit",
+   "type": "stalagmit",
+   "x": 37.76,
+   "y": 0,
+   "z": -41.94,
+   "ry": 4.07,
+   "s": 0.92
+  },
+  {
+   "id": "spinnenhoehle-c90-stalagmit",
+   "type": "stalagmit",
+   "x": 32.39,
+   "y": 0,
+   "z": -33.48,
+   "ry": 1.45,
+   "s": 1.34
+  },
+  {
+   "id": "spinnenhoehle-c91-stalagmit",
+   "type": "stalagmit",
+   "x": -6.61,
+   "y": 0,
+   "z": -39.57,
+   "ry": 3.66,
+   "s": 1.44
+  },
+  {
+   "id": "spinnenhoehle-c92-stalagmit",
+   "type": "stalagmit",
+   "x": -27.54,
+   "y": 0,
+   "z": -30.79,
+   "ry": 5.13,
+   "s": 1.01
+  },
+  {
+   "id": "spinnenhoehle-c93-stalagmit",
+   "type": "stalagmit",
+   "x": 1.85,
+   "y": 0,
+   "z": 1.82,
+   "ry": 0.41,
+   "s": 1.22
+  },
+  {
+   "id": "spinnenhoehle-c94-stalagmit",
+   "type": "stalagmit",
+   "x": -0.92,
+   "y": 0,
+   "z": -33.79,
+   "ry": 2.57,
+   "s": 0.83
+  },
+  {
+   "id": "spinnenhoehle-c95-stalagmit",
+   "type": "stalagmit",
+   "x": 35.54,
+   "y": 0,
+   "z": -23.43,
+   "ry": 5.66,
+   "s": 1.1
+  },
+  {
+   "id": "spinnenhoehle-c96-stalagmit",
+   "type": "stalagmit",
+   "x": 29.71,
+   "y": 0,
+   "z": 17.62,
+   "ry": 5.78,
+   "s": 0.8
+  },
+  {
+   "id": "spinnenhoehle-c97-pilz-gross",
+   "type": "pilz-gross",
+   "x": 10.98,
+   "y": 0,
+   "z": 20.39,
+   "ry": 1.85,
+   "s": 1.16
+  },
+  {
+   "id": "spinnenhoehle-c98-pilz-gross",
+   "type": "pilz-gross",
+   "x": -25.78,
+   "y": 0,
+   "z": -32.02,
+   "ry": 5.66,
+   "s": 0.87
+  },
+  {
+   "id": "spinnenhoehle-c99-pilz-gross",
+   "type": "pilz-gross",
+   "x": -11.24,
+   "y": 0,
+   "z": -4.33,
+   "ry": 4.25,
+   "s": 1.01
+  },
+  {
+   "id": "spinnenhoehle-c100-pilz-gross",
+   "type": "pilz-gross",
+   "x": -12.98,
+   "y": 0,
+   "z": 2.95,
+   "ry": 1.78,
+   "s": 1.03
+  },
+  {
+   "id": "spinnenhoehle-c101-pilz-gross",
+   "type": "pilz-gross",
+   "x": 7.66,
+   "y": 0,
+   "z": -35.79,
+   "ry": 5.24,
+   "s": 0.97
+  },
+  {
+   "id": "spinnenhoehle-c102-pilz-gross",
+   "type": "pilz-gross",
+   "x": 21.75,
+   "y": 0,
+   "z": -23.29,
+   "ry": 2.61,
+   "s": 0.92
+  },
+  {
+   "id": "spinnenhoehle-c103-pilz-gross",
+   "type": "pilz-gross",
+   "x": -1.03,
+   "y": 0,
+   "z": 25.79,
+   "ry": 2.24,
+   "s": 1.11
+  },
+  {
+   "id": "spinnenhoehle-c104-pilze",
+   "type": "pilze",
+   "x": -31.81,
+   "y": 0,
+   "z": -27.27,
+   "ry": 2.63,
+   "s": 0.94
+  },
+  {
+   "id": "spinnenhoehle-c105-pilze",
+   "type": "pilze",
+   "x": 16.22,
+   "y": 0,
+   "z": 39.3,
+   "ry": 2.53,
+   "s": 1.28
+  },
+  {
+   "id": "spinnenhoehle-c106-pilze",
+   "type": "pilze",
+   "x": 21.15,
+   "y": 0,
+   "z": -15.36,
+   "ry": 5.31,
+   "s": 1.28
+  },
+  {
+   "id": "spinnenhoehle-c107-pilze",
+   "type": "pilze",
+   "x": 29.88,
+   "y": 0,
+   "z": -21.42,
+   "ry": 4.81,
+   "s": 1.13
+  },
+  {
+   "id": "spinnenhoehle-c108-pilze",
+   "type": "pilze",
+   "x": 26.4,
+   "y": 0,
+   "z": -19.3,
+   "ry": 4.21,
+   "s": 1.36
+  },
+  {
+   "id": "spinnenhoehle-c109-pilze",
+   "type": "pilze",
+   "x": -41.58,
+   "y": 0,
+   "z": -0.41,
+   "ry": 1.64,
+   "s": 1.25
+  },
+  {
+   "id": "spinnenhoehle-c110-pilze",
+   "type": "pilze",
+   "x": -13.2,
+   "y": 0,
+   "z": 15.49,
+   "ry": 3.57,
+   "s": 1.33
+  },
+  {
+   "id": "spinnenhoehle-c111-pilze",
+   "type": "pilze",
+   "x": 19.53,
+   "y": 0,
+   "z": -33.32,
+   "ry": 2.66,
+   "s": 1.29
+  },
+  {
+   "id": "spinnenhoehle-c112-pilze",
+   "type": "pilze",
+   "x": -35.37,
+   "y": 0,
+   "z": -31.09,
+   "ry": 3.32,
+   "s": 1.08
+  },
+  {
+   "id": "spinnenhoehle-c113-pilze",
+   "type": "pilze",
+   "x": -26.35,
+   "y": 0,
+   "z": 34.23,
+   "ry": 3.24,
+   "s": 1.12
+  },
+  {
+   "id": "spinnenhoehle-c114-knochen-haufen",
+   "type": "knochen-haufen",
+   "x": -30.2,
+   "y": 0,
+   "z": 4.21,
+   "ry": 4.79,
+   "s": 1.15
+  },
+  {
+   "id": "spinnenhoehle-c115-knochen-haufen",
+   "type": "knochen-haufen",
+   "x": 30.21,
+   "y": 0,
+   "z": 14.78,
+   "ry": 5.36,
+   "s": 0.91
+  },
+  {
+   "id": "spinnenhoehle-c116-knochen-haufen",
+   "type": "knochen-haufen",
+   "x": -8.44,
+   "y": 0,
+   "z": -16.66,
+   "ry": 5.91,
+   "s": 0.98
+  },
+  {
+   "id": "spinnenhoehle-c117-knochen-haufen",
+   "type": "knochen-haufen",
+   "x": -16.02,
+   "y": 0,
+   "z": -24.02,
+   "ry": 2.73,
+   "s": 1.22
+  },
+  {
+   "id": "spinnenhoehle-c118-knochen-haufen",
+   "type": "knochen-haufen",
+   "x": 33,
+   "y": 0,
+   "z": 12.74,
+   "ry": 4.56,
+   "s": 0.95
+  },
+  {
+   "id": "spinnenhoehle-c119-knochen-haufen",
+   "type": "knochen-haufen",
+   "x": -11.2,
+   "y": 0,
+   "z": 25.32,
+   "ry": 5.62,
+   "s": 0.99
+  },
+  {
+   "id": "spinnenhoehle-c120-knochen-haufen",
+   "type": "knochen-haufen",
+   "x": 30.26,
+   "y": 0,
+   "z": -33.34,
+   "ry": 3.94,
+   "s": 1.23
+  },
+  {
+   "id": "spinnenhoehle-c121-knochen-haufen",
+   "type": "knochen-haufen",
+   "x": 9.9,
+   "y": 0,
+   "z": 13.78,
+   "ry": 4.77,
+   "s": 1.02
+  },
+  {
+   "id": "spinnenhoehle-c122-fels",
+   "type": "fels",
+   "x": 6.9,
+   "y": 0,
+   "z": 27.52,
+   "ry": 1.1,
+   "s": 1.04
+  },
+  {
+   "id": "spinnenhoehle-c123-fels",
+   "type": "fels",
+   "x": -11.36,
+   "y": 0,
+   "z": -7.65,
+   "ry": 0.12,
+   "s": 0.76
+  },
+  {
+   "id": "spinnenhoehle-c124-fels",
+   "type": "fels",
+   "x": -35.44,
+   "y": 0,
+   "z": -27.75,
+   "ry": 2.45,
+   "s": 0.78
+  },
+  {
+   "id": "spinnenhoehle-c125-fels",
+   "type": "fels",
+   "x": -3.06,
+   "y": 0,
+   "z": -0.57,
+   "ry": 0.1,
+   "s": 0.81
+  },
+  {
+   "id": "spinnenhoehle-c126-fels",
+   "type": "fels",
+   "x": 30.13,
+   "y": 0,
+   "z": -3.95,
+   "ry": 3.62,
+   "s": 1.35
+  },
+  {
+   "id": "spinnenhoehle-c127-fels",
+   "type": "fels",
+   "x": -40.83,
+   "y": 0,
+   "z": -40.67,
+   "ry": 4.01,
+   "s": 0.8
+  },
+  {
+   "id": "spinnenhoehle-c128-fels",
+   "type": "fels",
+   "x": 33.61,
+   "y": 0,
+   "z": -27.19,
+   "ry": 2.67,
+   "s": 1.14
+  },
+  {
+   "id": "spinnenhoehle-c129-fels",
+   "type": "fels",
+   "x": 41.53,
+   "y": 0,
+   "z": -20.85,
+   "ry": 5.23,
+   "s": 0.98
+  },
+  {
+   "id": "spinnenhoehle-c130-fels",
+   "type": "fels",
+   "x": -35.59,
+   "y": 0,
+   "z": -24.18,
+   "ry": 2.75,
+   "s": 1.3
+  },
+  {
+   "id": "spinnenhoehle-c131-fels",
+   "type": "fels",
+   "x": -23.94,
+   "y": 0,
+   "z": -2.96,
+   "ry": 2.65,
+   "s": 1.17
+  },
+  {
+   "id": "spinnenhoehle-c132-fackelstaender",
+   "type": "fackelstaender",
+   "x": 24,
+   "y": 0,
+   "z": 34,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "spinnenhoehle-c133-fackelstaender",
+   "type": "fackelstaender",
+   "x": -24,
+   "y": 0,
+   "z": 10,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "spinnenhoehle-c134-fackelstaender",
+   "type": "fackelstaender",
+   "x": 24,
+   "y": 0,
+   "z": -14,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "spinnenhoehle-c135-fackelstaender",
+   "type": "fackelstaender",
+   "x": -20,
+   "y": 0,
+   "z": -36,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "spinnenhoehle-c136-lagerfeuer",
+   "type": "lagerfeuer",
+   "x": 30,
+   "y": 0,
+   "z": 34,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "spinnenhoehle-c137-zelt",
+   "type": "zelt",
+   "x": 35,
+   "y": 0,
+   "z": 38,
+   "ry": 2.6,
+   "s": 1
+  },
+  {
+   "id": "spinnenhoehle-c138-kiste",
+   "type": "kiste",
+   "x": 27,
+   "y": 0,
+   "z": 38,
+   "ry": 0.5,
+   "s": 1
+  }
+ ],
+ "npcs": [
+  {
+   "id": "spinnenhoehle-c139-npc",
+   "kind": "gegner",
+   "name": "Höhlenspinne",
+   "x": -30,
+   "z": 34,
+   "ry": 0,
+   "level": 7,
+   "patrol": 7
+  },
+  {
+   "id": "spinnenhoehle-c140-npc",
+   "kind": "gegner",
+   "name": "Höhlenspinne",
+   "x": 8,
+   "z": 32,
+   "ry": 0,
+   "level": 8,
+   "patrol": 7
+  },
+  {
+   "id": "spinnenhoehle-c141-npc",
+   "kind": "gegner",
+   "name": "Giftspinne",
+   "x": -34,
+   "z": 10,
+   "ry": 0,
+   "level": 9,
+   "patrol": 7
+  },
+  {
+   "id": "spinnenhoehle-c142-npc",
+   "kind": "gegner",
+   "name": "Höhlenspinne",
+   "x": 30,
+   "z": 8,
+   "ry": 0,
+   "level": 7,
+   "patrol": 7
+  },
+  {
+   "id": "spinnenhoehle-c143-npc",
+   "kind": "gegner",
+   "name": "Höhlenspinne",
+   "x": -6,
+   "z": -14,
+   "ry": 0,
+   "level": 8,
+   "patrol": 7
+  },
+  {
+   "id": "spinnenhoehle-c144-npc",
+   "kind": "gegner",
+   "name": "Giftspinne",
+   "x": 34,
+   "z": -16,
+   "ry": 0,
+   "level": 9,
+   "patrol": 7
+  },
+  {
+   "id": "spinnenhoehle-c145-npc",
+   "kind": "gegner",
+   "name": "Höhlenspinne",
+   "x": -30,
+   "z": -36,
+   "ry": 0,
+   "level": 7,
+   "patrol": 7
+  },
+  {
+   "id": "spinnenhoehle-c146-npc",
+   "kind": "gegner",
+   "name": "Höhlenspinne",
+   "x": 18,
+   "z": -38,
+   "ry": 0,
+   "level": 8,
+   "patrol": 7
+  },
+  {
+   "id": "spinnenhoehle-c147-npc",
+   "kind": "gegner",
+   "name": "Arachna, Mutter der Brut (Boss · Loot: Seidenfaden der Arachna)",
+   "x": -24,
+   "z": -38,
+   "ry": 0,
+   "level": 11,
+   "patrol": 5
+  }
+ ],
+ "portals": [
+  {
+   "id": "spinnenhoehle-ausgang",
+   "x": 0,
+   "z": 41,
+   "ry": 3.141592653589793,
+   "label": "Hinaus in den Eichenwald",
+   "toMap": "welt",
+   "toPortal": "portal-spinnenhoehle"
+  }
+ ]
+}

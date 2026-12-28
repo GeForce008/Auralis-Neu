@@ -144,9 +144,12 @@ export interface CharakterStand {
   x: number;
   z: number;
   yaw: number;
-  quest: { state: QuestStand; kills: number };
-  /** Nur ID + Anzahl; Namen/Hinweise kommen aus dem Spiel. */
-  items: { id: string; count: number }[];
+  /** v1.0.0 Quest-System-Stand oder alter Ratten-Stand (Migration). */
+  quest: unknown;
+  /** v1.0.0 InventarStand oder alte Liste [{id,count}] (Migration). */
+  items: unknown;
+  lager?: unknown;
+  basis?: unknown;
 }
 
 export interface SpielerDokument {
@@ -170,18 +173,10 @@ export function charakterLesen(raw: unknown): CharakterStand | null {
   const c = dok.charakter as Partial<CharakterStand> | undefined;
   if (!c || typeof c !== 'object') return null;
   const maxHp = zahl(c.maxHp, 100, 1, 100_000);
-  const questState = QUEST_STAENDE.includes(c.quest?.state as QuestStand)
-    ? (c.quest!.state as QuestStand)
-    : 'sprich';
-  const items: { id: string; count: number }[] = [];
-  if (Array.isArray(c.items)) {
-    for (const item of c.items) {
-      const i = item as { id?: unknown; count?: unknown };
-      if (typeof i?.id === 'string' && typeof i.count === 'number' && i.count >= 0) {
-        items.push({ id: i.id, count: Math.floor(i.count) });
-      }
-    }
-  }
+  // Quest/Inventar/Lager/Basis defensiv durchreichen: die Game-Systeme
+  // validieren selbst und migrieren alte Stände (v0.9.2 -> v1.0.0).
+  const quest = c.quest && typeof c.quest === 'object' ? c.quest : { state: 'sprich', kills: 0 };
+  const items = c.items && typeof c.items === 'object' ? c.items : [];
   return {
     level: Math.floor(zahl(c.level, 1, 1, 999)),
     xp: zahl(c.xp, 0, 0, 1_000_000),
@@ -192,7 +187,6 @@ export function charakterLesen(raw: unknown): CharakterStand | null {
     x: zahl(c.x, 0, -4096, 4096),
     z: zahl(c.z, 0, -4096, 4096),
     yaw: zahl(c.yaw, Math.PI, -Math.PI * 4, Math.PI * 4),
-    quest: { state: questState, kills: Math.floor(zahl(c.quest?.kills, 0, 0, 999)) },
-    items,
+    quest, items, lager: c.lager, basis: c.basis,
   };
 }

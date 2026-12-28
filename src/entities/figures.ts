@@ -64,12 +64,49 @@ export interface Figure {
   phase: number;
 }
 
+export type HutArt =
+  | 'keiner' | 'kappe' | 'strohhut' | 'spitzhut' | 'helm' | 'kapitaenshut'
+  | 'muetze' | 'krone' | 'kopftuch' | 'federhut';
+export type RuestungsArt = 'keine' | 'leder' | 'kette' | 'platte';
+export type WerkzeugArt =
+  | 'keines' | 'hammer' | 'axt' | 'angel' | 'bogen' | 'stab' | 'speer'
+  | 'dolch' | 'sichel' | 'schaufel' | 'krug' | 'beutel' | 'buch' | 'laterne';
+export type FrisurArt = 'kurz' | 'lang' | 'zopf' | 'dutt' | 'glatze';
+
 export interface FigureStyle {
   skin: number; shirt: number; pants: number; cloak: number;
   hair: number; scale?: number; weapon?: boolean; hood?: boolean;
   /** false = Arme fest in den Rumpf gemergt (3 statt 5 Meshes, v0.9.0
    *  Draw-Call-Budget bei vielen NPCs; Laufanimation über Beine/Körper). */
   arme?: boolean;
+  // v1.0.0 (Strang A): Rollen-Aussehen, alles in vorhandene Meshes gemergt
+  // (keine zusätzlichen Draw Calls außer beweglichen Armen mit Werkzeug).
+  hut?: HutArt;
+  hutFarbe?: number;
+  /** Kapuze (wie hood, neuer Name für Rollen-Stile). */
+  kapuze?: boolean;
+  ruestung?: RuestungsArt;
+  ruestungFarbe?: number;
+  /** Werkzeug/Waffe in der rechten Hand (erzwingt bewegliche Arme). */
+  werkzeug?: WerkzeugArt;
+  werkzeugFarbe?: number;
+  /** Rundschild am linken Arm. */
+  schild?: boolean;
+  schildFarbe?: number;
+  frisur?: FrisurArt;
+  bart?: 'keiner' | 'kurz' | 'lang';
+  bartFarbe?: number;
+  /** Schürze vor dem Rumpf (Schmied/Wirtin/Händler). */
+  schuerze?: boolean;
+  schuerzeFarbe?: number;
+  /** Gesichtsmaske (Bandit). */
+  maske?: boolean;
+  /** Goldkette mit Medaillon (Bürgermeisterin/Händler). */
+  kette?: boolean;
+  /** false = kein Umhang (Arbeiter/Bauern tragen keinen). Standard: true. */
+  umhangAn?: boolean;
+  /** Körperbreite als Faktor (0,9 schmal … 1,18 kräftig). */
+  breite?: number;
 }
 
 export function makeFigure(style: FigureStyle): Figure {
@@ -78,21 +115,120 @@ export function makeFigure(style: FigureStyle): Figure {
   group.add(body);
 
   // Rumpf: Torso (Kapsel-artig aus Zylinder+Kugel), Gürtel, Kopf, Haar/Haube, Umhang
-  const torsoParts = [
+  const torsoParts: THREE.BufferGeometry[] = [
     cyl(0.26, 0.34, 0.78, style.shirt, 0, 1.18, 0),
     sph(0.27, style.shirt, 0, 1.55, 0, 1.15, 0.62, 0.95),          // Schultern
     cyl(0.35, 0.36, 0.16, 0x4a3826, 0, 0.86, 0),                   // Gürtel
     box(0.16, 0.12, 0.06, 0xc9a227, 0, 0.86, 0.35),                // Schnalle
     sph(0.235, style.skin, 0, 1.86, 0),                            // Kopf
     sph(0.05, style.skin, 0, 1.83, 0.23),                          // Nase
-    box(0.72, 1.15, 0.09, style.cloak, 0, 1.05, -0.34, 0.13),      // Umhang
-    box(0.6, 0.18, 0.3, style.cloak, 0, 1.62, -0.16, 0.2),         // Kragen
+    sph(0.032, 0x241a12, -0.085, 1.9, 0.215),                      // Augen
+    sph(0.032, 0x241a12, 0.085, 1.9, 0.215),
   ];
-  if (style.hood) {
+  if (style.umhangAn !== false) {
+    torsoParts.push(
+      box(0.72, 1.15, 0.09, style.cloak, 0, 1.05, -0.34, 0.13),    // Umhang
+      box(0.6, 0.18, 0.3, style.cloak, 0, 1.62, -0.16, 0.2),       // Kragen
+    );
+  }
+  // Rüstung über dem Hemd: Brustpanzer + Schulterstücke
+  if (style.ruestung && style.ruestung !== 'keine') {
+    const rf = style.ruestungFarbe
+      ?? (style.ruestung === 'leder' ? 0x7a5636 : style.ruestung === 'kette' ? 0x8a919c : 0xb9c2cc);
+    torsoParts.push(cyl(0.295, 0.36, 0.62, rf, 0, 1.28, 0));
+    torsoParts.push(sph(0.28, rf, 0, 1.56, 0, 1.22, 0.6, 1.0));
+    if (style.ruestung !== 'leder') {
+      torsoParts.push(sph(0.15, rf, -0.42, 1.56, 0, 1, 0.8, 1));   // Schulterstücke
+      torsoParts.push(sph(0.15, rf, 0.42, 1.56, 0, 1, 0.8, 1));
+    }
+    if (style.ruestung === 'platte') {
+      torsoParts.push(box(0.1, 0.44, 0.05, 0xc9a227, 0, 1.3, 0.32)); // Goldzier
+    }
+  }
+  if (style.schuerze) {
+    const sf = style.schuerzeFarbe ?? 0x9a8a72;
+    torsoParts.push(box(0.44, 0.72, 0.05, sf, 0, 1.12, 0.3, 0.06)); // Schürze
+    torsoParts.push(box(0.46, 0.08, 0.05, sf, 0, 1.5, 0.27));       // Brustlatz
+  }
+  if (style.kette) {
+    torsoParts.push(tor(0.2, 0.028, 0xc9a227, 0, 1.52, 0.1, 1.15)); // Goldkette
+    torsoParts.push(sph(0.07, 0xe8c84a, 0, 1.34, 0.31, 1, 1.2, 0.45)); // Medaillon
+  }
+  if (style.maske) {
+    torsoParts.push(sph(0.24, 0x2e2a26, 0, 1.74, 0.05, 0.95, 0.58, 0.95));
+  }
+  if (style.bart && style.bart !== 'keiner' && !style.maske) {
+    const bf = style.bartFarbe ?? style.hair;
+    if (style.bart === 'lang') {
+      torsoParts.push(cone(0.17, 0.52, bf, 0, 1.48, 0.16, Math.PI - 0.25));
+      torsoParts.push(sph(0.19, bf, 0, 1.72, 0.1, 1, 0.75, 0.9));
+    } else {
+      torsoParts.push(sph(0.2, bf, 0, 1.7, 0.08, 1, 0.72, 0.92));
+    }
+  }
+  const kapuze = style.hood || style.kapuze;
+  const hut = style.hut && style.hut !== 'keiner' ? style.hut : null;
+  if (kapuze) {
     torsoParts.push(sph(0.28, style.cloak, 0, 1.92, -0.05, 1, 1.05, 1));
     torsoParts.push(cone(0.2, 0.4, style.cloak, 0, 2.12, -0.16, -0.5));
   } else {
-    torsoParts.push(sph(0.245, style.hair, 0, 1.93, -0.045, 1, 0.88, 1)); // Haar
+    const frisur = style.frisur ?? 'kurz';
+    if (frisur !== 'glatze' && !hut) {
+      torsoParts.push(sph(0.245, style.hair, 0, 1.93, -0.045, 1, 0.88, 1)); // Haar
+    }
+    if (frisur === 'lang') {
+      torsoParts.push(box(0.4, 0.62, 0.14, style.hair, 0, 1.62, -0.2, 0.08));
+      torsoParts.push(sph(0.245, style.hair, 0, 1.93, -0.045, 1, 0.88, 1));
+    } else if (frisur === 'zopf') {
+      torsoParts.push(seg([0, 1.98, -0.2], [0.06, 1.42, -0.34], 0.075, 0.045, style.hair));
+      torsoParts.push(sph(0.245, style.hair, 0, 1.93, -0.045, 1, 0.88, 1));
+    } else if (frisur === 'dutt') {
+      torsoParts.push(sph(0.13, style.hair, 0, 2.14, -0.08));
+      torsoParts.push(sph(0.245, style.hair, 0, 1.93, -0.045, 1, 0.88, 1));
+    }
+    if (hut) {
+      const hf = style.hutFarbe ?? style.cloak;
+      if (hut === 'kappe') {
+        torsoParts.push(sph(0.25, hf, 0, 1.98, -0.02, 1, 0.72, 1));
+        torsoParts.push(box(0.34, 0.04, 0.24, hf, 0, 1.97, 0.26, 0.15)); // Schirm
+      } else if (hut === 'strohhut') {
+        torsoParts.push(cyl(0.44, 0.46, 0.035, hf, 0, 2.0, 0, 0, 0, 14));
+        torsoParts.push(sph(0.24, hf, 0, 2.04, 0, 1, 0.75, 1));
+      } else if (hut === 'spitzhut') {
+        torsoParts.push(cyl(0.42, 0.44, 0.035, hf, 0, 2.0, 0, 0, 0, 14));
+        torsoParts.push(cone(0.26, 0.78, hf, 0.03, 2.38, -0.03, -0.16, 0.1));
+        torsoParts.push(sph(0.06, 0xe8c84a, 0.1, 2.72, -0.1));     // Spitze
+      } else if (hut === 'helm') {
+        torsoParts.push(sph(0.27, hf, 0, 1.96, -0.02, 1, 0.92, 1));
+        torsoParts.push(cyl(0.28, 0.29, 0.08, hf, 0, 1.94, -0.01, 0, 0, 12));
+        torsoParts.push(box(0.07, 0.22, 0.04, hf, 0, 1.84, 0.24)); // Nasenschutz
+        torsoParts.push(box(0.05, 0.16, 0.5, 0x9c3b32, 0, 2.2, -0.02)); // Helmbusch
+      } else if (hut === 'kapitaenshut') {
+        torsoParts.push(cyl(0.36, 0.38, 0.04, hf, 0, 2.0, 0, 0, 0, 14));
+        torsoParts.push(cyl(0.23, 0.26, 0.22, hf, 0, 2.1, 0, 0, 0, 12));
+        torsoParts.push(cyl(0.265, 0.275, 0.06, 0xc9a227, 0, 2.02, 0, 0, 0, 12));
+        torsoParts.push(sph(0.05, 0xe8c84a, 0, 2.12, 0.25));
+      } else if (hut === 'muetze') {
+        torsoParts.push(sph(0.255, hf, 0, 1.97, -0.02, 1, 0.8, 1));
+        torsoParts.push(cyl(0.26, 0.26, 0.09, hf, 0, 1.93, 0, 0, 0, 12));
+      } else if (hut === 'krone') {
+        torsoParts.push(cyl(0.24, 0.25, 0.14, 0xe8c84a, 0, 2.06, 0, 0, 0, 12));
+        for (let i = 0; i < 6; i++) {
+          const a = (i / 6) * Math.PI * 2;
+          torsoParts.push(cone(0.05, 0.18, 0xe8c84a,
+            Math.cos(a) * 0.21, 2.2, Math.sin(a) * 0.21));
+        }
+        torsoParts.push(sph(0.045, 0xb03030, 0, 2.06, 0.25));      // Edelstein
+      } else if (hut === 'kopftuch') {
+        torsoParts.push(sph(0.26, hf, 0, 1.95, -0.03, 1, 0.95, 1));
+        torsoParts.push(sph(0.09, hf, 0.2, 2.08, -0.05));          // Knoten
+        torsoParts.push(box(0.34, 0.4, 0.08, hf, 0, 1.66, -0.24, 0.1));
+      } else if (hut === 'federhut') {
+        torsoParts.push(cyl(0.4, 0.42, 0.035, hf, 0, 2.0, 0, 0, 0.06, 14));
+        torsoParts.push(sph(0.24, hf, 0, 2.05, 0, 1, 0.8, 1));
+        torsoParts.push(seg([0.2, 2.08, -0.05], [0.42, 2.48, -0.18], 0.045, 0.015, 0xd8d2c2)); // Feder
+      }
+    }
   }
   body.add(mergedMesh(torsoParts));
 
@@ -112,9 +248,12 @@ export function makeFigure(style: FigureStyle): Figure {
     cyl(0.11, 0.09, 0.72, style.pants, 0, -0.36, 0),
     box(0.17, 0.11, 0.3, 0x3d2c1e, 0, -0.76, 0.06),
   ]);
-  // Arme (Pivot an der Schulter) – oder fest gemergt (arme: false)
+  // Arme (Pivot an der Schulter) – oder fest gemergt (arme: false).
+  // Werkzeug/Schild werden in die Arm-Meshes gemergt (kein Extra-Draw-Call),
+  // erzwingen aber bewegliche Arme, damit sie mit der Hand schwingen.
+  const hatWerkzeug = !!style.werkzeug && style.werkzeug !== 'keines';
   let armL: THREE.Group, armR: THREE.Group;
-  if (style.arme === false && !style.weapon) {
+  if (style.arme === false && !style.weapon && !hatWerkzeug && !style.schild) {
     body.add(mergedMesh([
       cyl(0.09, 0.075, 0.62, style.shirt, -0.44, 1.2, 0.04, 0.18, 0.1),
       sph(0.085, style.skin, -0.48, 0.86, 0.1),
@@ -123,14 +262,27 @@ export function makeFigure(style: FigureStyle): Figure {
     ]));
     armL = new THREE.Group(); armR = new THREE.Group(); // leere Pivots
   } else {
-    armL = limb(-0.4, 1.5, [
+    const armLParts: THREE.BufferGeometry[] = [
       cyl(0.09, 0.075, 0.62, style.shirt, 0, -0.3, 0),
       sph(0.085, style.skin, 0, -0.66, 0),
-    ]);
-    armR = limb(0.4, 1.5, [
+    ];
+    if (style.schild) {
+      const sf = style.schildFarbe ?? 0x2e4a7a;
+      armLParts.push(
+        cyl(0.34, 0.34, 0.05, sf, -0.14, -0.5, 0.14, Math.PI / 2, 0, 14),
+        tor(0.34, 0.03, 0x9aa2ac, -0.14, -0.5, 0.17),
+        sph(0.1, 0xb9c2cc, -0.14, -0.5, 0.19, 1, 1, 0.6),          // Buckel
+        box(0.1, 0.52, 0.03, 0xd8d2c2, -0.14, -0.5, 0.18),         // Wappenkreuz
+        box(0.52, 0.1, 0.03, 0xd8d2c2, -0.14, -0.5, 0.18),
+      );
+    }
+    armL = limb(-0.4, 1.5, armLParts);
+    const armRParts: THREE.BufferGeometry[] = [
       cyl(0.09, 0.075, 0.62, style.shirt, 0, -0.3, 0),
       sph(0.085, style.skin, 0, -0.66, 0),
-    ]);
+    ];
+    if (hatWerkzeug) armRParts.push(...werkzeugTeile(style.werkzeug!, style.werkzeugFarbe));
+    armR = limb(0.4, 1.5, armRParts);
   }
 
   let weapon: THREE.Group | null = null;
@@ -148,8 +300,74 @@ export function makeFigure(style: FigureStyle): Figure {
   }
 
   const s = style.scale ?? 1;
-  group.scale.setScalar(s);
+  group.scale.set(s * (style.breite ?? 1), s, s);
   return { group, legL, legR, armL, armR, body, weapon, phase: Math.random() * Math.PI * 2 };
+}
+
+/** Werkzeug in der rechten Hand (lokal zum Arm-Pivot, Hand bei y=-0,66). */
+function werkzeugTeile(art: WerkzeugArt, farbe?: number): THREE.BufferGeometry[] {
+  const holz = 0x7a5a38, eisen = farbe ?? 0x9aa2ac;
+  switch (art) {
+    case 'hammer': return [
+      cyl(0.03, 0.035, 0.52, holz, 0, -0.52, 0.06, 0.35),
+      box(0.13, 0.16, 0.3, eisen, 0, -0.3, 0.15),
+    ];
+    case 'axt': return [
+      cyl(0.03, 0.035, 0.72, holz, 0, -0.48, 0.05, 0.25),
+      box(0.05, 0.24, 0.3, eisen, 0, -0.18, 0.18, 0.25),
+      cone(0.09, 0.2, eisen, 0, -0.18, 0.36, Math.PI / 2),
+    ];
+    case 'angel': return [
+      seg([0, -0.72, 0.02], [0.12, 0.28, 0.72], 0.022, 0.01, holz),
+      seg([0.12, 0.28, 0.72], [0.14, -0.5, 0.78], 0.006, 0.006, 0xd8d2c2, 4),
+      sph(0.035, 0xc23b3b, 0.14, -0.42, 0.78),                     // Schwimmer
+    ];
+    case 'bogen': return [
+      tor(0.52, 0.028, holz, 0, -0.62, 0.22, 0, Math.PI / 2, 0.5),
+      seg([0, -0.14, -0.02], [0, -1.1, 0.44], 0.008, 0.008, 0xd8d2c2, 4), // Sehne
+    ];
+    case 'stab': return [
+      cyl(0.032, 0.04, 1.9, farbe ?? 0x5a3d24, 0, -0.35, 0.08, 0.1),
+      sph(0.11, 0x8a5cff, 0, 0.66, 0.18),                          // Kristall
+      cone(0.07, 0.22, 0xb45cff, 0, 0.82, 0.2),
+    ];
+    case 'speer': return [
+      cyl(0.03, 0.035, 2.3, holz, 0, -0.25, 0.06, 0.06),
+      cone(0.06, 0.34, eisen, 0, 1.05, 0.13),
+      box(0.04, 0.3, 0.16, 0x9c3b32, 0, 0.72, 0.02, 0.3),          // Wimpel
+    ];
+    case 'dolch': return [
+      cyl(0.025, 0.025, 0.18, 0x3d2c1e, 0, -0.64, 0.06, 0.4),
+      box(0.035, 0.4, 0.08, eisen, 0, -0.42, 0.14, 0.4),
+    ];
+    case 'sichel': return [
+      cyl(0.025, 0.03, 0.3, holz, 0, -0.6, 0.05, 0.3),
+      tor(0.2, 0.022, eisen, 0, -0.38, 0.14, 0, Math.PI / 2, 1.2),
+    ];
+    case 'schaufel': return [
+      cyl(0.03, 0.035, 1.05, holz, 0, -0.55, 0.08, 0.3),
+      box(0.24, 0.34, 0.04, eisen, 0, -1.08, 0.24, 0.3),
+    ];
+    case 'krug': return [
+      cyl(0.11, 0.13, 0.26, farbe ?? 0x9a6a44, 0, -0.72, 0.14, 0, 0, 10),
+      tor(0.08, 0.02, farbe ?? 0x9a6a44, 0.13, -0.72, 0.14, 0, Math.PI / 2),
+      sph(0.1, 0xf2ead2, 0, -0.57, 0.14, 1, 0.45, 1),              // Schaum
+    ];
+    case 'beutel': return [
+      sph(0.17, farbe ?? 0x8a6a44, 0, -0.88, 0.08, 1, 1.15, 1),
+      cyl(0.07, 0.1, 0.12, 0x6a4a30, 0, -0.66, 0.08),
+    ];
+    case 'buch': return [
+      box(0.3, 0.4, 0.09, farbe ?? 0x5b3a7a, 0, -0.72, 0.16, 0.5),
+      box(0.26, 0.36, 0.1, 0xf2ead2, 0, -0.72, 0.17, 0.5),
+    ];
+    case 'laterne': return [
+      cyl(0.02, 0.02, 0.22, 0x3d3630, 0, -0.72, 0.08),
+      box(0.2, 0.28, 0.2, 0x4c5058, 0, -0.96, 0.08),
+      sph(0.075, 0xffd75e, 0, -0.96, 0.08),                        // Lichtkern
+    ];
+    default: return [];
+  }
 }
 
 /** Laufanimation: speed in m/s (0 = stehen), swingT 0..1 für Schwertschlag. */
@@ -175,6 +393,187 @@ export function animateFigure(fig: Figure, dt: number, speed: number, swingT = -
     fig.armR.rotation.x = s * 0.8;
     fig.armR.rotation.z = 0;
     fig.body.rotation.y = 0;
+  }
+}
+
+// ---------- NPC-Aussehen nach Rolle (v1.0.0, Strang A) ----------
+// Jeder NPC bekommt ein zur Rolle passendes Aussehen (Kleidung, Hut/Kapuze,
+// Rüstung, Werkzeug/Schild/Stab/Bogen) plus deterministische Variation aus
+// dem Namen: gleicher Name = immer gleicher Look, keine Klone bei
+// gleicher Rolle (Hafenarbeiter Jost ≠ Piet ≠ Enno …).
+
+export type NpcRolle =
+  | 'buergermeisterin' | 'haendler' | 'schmied' | 'wache' | 'bauer' | 'magier'
+  | 'wirtin' | 'jaeger' | 'fischer' | 'kapitaen' | 'matrose' | 'arbeiter'
+  | 'salzarbeiter' | 'holzfaeller' | 'kind' | 'bandit' | 'skelett' | 'buerger';
+
+/** Rolle aus Name + Map-kind erkennen (kind: haendler/questgeber/wache/gegner/tier). */
+export function npcRolle(name: string, kind = ''): NpcRolle {
+  const n = name.toLowerCase();
+  if (n.includes('bürgermeister') || n.includes('buergermeister')) return 'buergermeisterin';
+  if (n.includes('skelett')) return 'skelett';
+  if (n.includes('bandit') || n.includes('räuber') || n.includes('raeuber')) return 'bandit';
+  if (n.includes('magier') || n.includes('zauber') || n.includes('hexe') || n.includes('druide')) return 'magier';
+  if (n.includes('schmied')) return 'schmied';
+  if (n.includes('wirtin') || n.includes('wirt')) return 'wirtin';
+  if (n.includes('kapitän') || n.includes('kapitaen')) return 'kapitaen';
+  if (kind === 'wache' || n.includes('wache')) return 'wache';
+  if (n.includes('jäger') || n.includes('jaeger') || n.includes('förster') || n.includes('foerster')) return 'jaeger';
+  if (n.includes('fischer') || n.includes('fischhändler')) return 'fischer';
+  if (n.includes('holzfäller') || n.includes('holzfaeller')) return 'holzfaeller';
+  if (n.includes('bauer') || n.includes('bäuerin') || n.includes('baeuerin')) return 'bauer';
+  if (n.includes('salzarbeiter') || n.includes('salzsieder')) return 'salzarbeiter';
+  if (n.includes('matrose') || n.includes('matrosin') || n.includes('seemann')) return 'matrose';
+  if (n.includes('hafenarbeiter') || n.includes('träger') || n.includes('traeger')) return 'arbeiter';
+  if (n.includes('kind') || n.includes('junge') || n.includes('mädchen') || n.includes('maedchen')) return 'kind';
+  // Bürger laufen in der Map als kind 'haendler' – Name schlägt kind.
+  if (n.includes('bürger') || n.includes('buerger')) return 'buerger';
+  if (kind === 'haendler' || n.includes('händler') || n.includes('händlerin')
+    || n.includes('marktfrau')) return 'haendler';
+  return 'buerger';
+}
+
+function nameHash(name: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < name.length; i++) {
+    h ^= name.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+
+const HAUTTOENE = [0xe8b48c, 0xdba67e, 0xc99872, 0xf0c39c, 0xb98a64];
+const HAARFARBEN = [0x3a2a1c, 0x1f1a16, 0x7a4a26, 0xa67c44, 0x5c3a26, 0x8a8a8a, 0xd8c8a8];
+
+/**
+ * FigureStyle für einen NPC: Rolle bestimmt Silhouette/Werkzeug,
+ * der Name deterministisch Farben/Haare/Bart/Größe.
+ * Nutzung: makeFigure(npcAussehen(def.name, def.kind)).
+ * Skelette bleiben makeSkeleton() (Knochenmodell), Banditen dürfen
+ * weiter makeBandit() nutzen – der Style hier ist der Fallback-Look.
+ */
+export function npcAussehen(name: string, kind = ''): FigureStyle {
+  const rolle = npcRolle(name, kind);
+  let s = nameHash(name) || 1;
+  const rng = (): number => {
+    s = (s + 0x6d2b79f5) >>> 0;
+    let t = s;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  const wahl = <T,>(liste: readonly T[]): T => liste[Math.floor(rng() * liste.length)];
+  // Weibliche Rollen-Präfixe (…in + Leerzeichen, damit Korbin/Goswin/Alwin
+  // nicht fälschlich zählen) plus bekannte Frauennamen der Welt.
+  const weiblich = /(?:in|frau)\s|wirtin|mädchen|elna|marla|sella|fenja|sigrun|runa|frieda|lina|neele|lotta|gesa|antje|frauke|metta|tale|imke|rieke|edda|hilde|jette|wilma|sanna|gesine|stine|wiebke/i
+    .test(name);
+  const basis: FigureStyle = {
+    skin: wahl(HAUTTOENE),
+    shirt: 0x6b7a52, pants: 0x5c4a33, cloak: 0x55663f,
+    hair: wahl(HAARFARBEN),
+    frisur: weiblich ? wahl(['lang', 'zopf', 'dutt'] as const)
+      : wahl(['kurz', 'kurz', 'kurz', 'glatze'] as const),
+    bart: !weiblich && rng() < 0.45 ? wahl(['kurz', 'lang'] as const) : 'keiner',
+    scale: 0.95 + rng() * 0.1,
+    breite: 0.94 + rng() * 0.14,
+    arme: false,
+  };
+  const farben = (shirts: number[], cloaks: number[], pants?: number[]): Partial<FigureStyle> => ({
+    shirt: wahl(shirts), cloak: wahl(cloaks),
+    ...(pants ? { pants: wahl(pants) } : {}),
+  });
+
+  switch (rolle) {
+    case 'buergermeisterin':
+      return { ...basis, ...farben([0x5b3a7a, 0x4a2e6b], [0x7a4fa3, 0x6b4396], [0x3c2c50]),
+        hair: 0xd8d3c8, frisur: 'dutt', bart: 'keiner', kette: true,
+        hut: rng() < 0.5 ? 'krone' : 'keiner', werkzeug: 'buch', arme: true, scale: 1.02 };
+    case 'haendler':
+      return { ...basis, ...farben([0x7a5a3a, 0x6b4a7a, 0x8e6a3a, 0x5c6b8a], [0x9c6a3a, 0x7a4f6b, 0x6e5a44]),
+        hut: wahl(['federhut', 'kappe', 'keiner'] as const), kette: rng() < 0.5,
+        schuerze: weiblich, schuerzeFarbe: 0xd8cdb4,
+        werkzeug: wahl(['beutel', 'buch'] as const), arme: true };
+    case 'schmied':
+      return { ...basis, ...farben([0x6e4a33, 0x5c4030], [0x3d332a], [0x453729, 0x3a2e22]),
+        hair: wahl([0x1f1a16, 0x2a2018]), bart: weiblich ? 'keiner' : wahl(['kurz', 'lang'] as const),
+        schuerze: true, schuerzeFarbe: 0x4a3826, umhangAn: false,
+        werkzeug: 'hammer', breite: 1.12 + rng() * 0.08, arme: true };
+    case 'wache':
+      return { ...basis, ...farben([0x5a6470, 0x4c5866], [0x2e4a7a, 0x8e2f35], [0x3a4048]),
+        hut: 'helm', hutFarbe: 0x9aa2ac, ruestung: wahl(['kette', 'platte'] as const),
+        weapon: true, schild: true, schildFarbe: wahl([0x2e4a7a, 0x8e2f35, 0x3d5a3a]),
+        bart: weiblich ? 'keiner' : basis.bart, arme: true, scale: 1.0 + rng() * 0.06 };
+    case 'bauer':
+      return { ...basis, ...farben([0xa67c52, 0x8a9a5c, 0xb85c3a, 0x7a8a6a], [0x8a6a4a], [0x6b543a, 0x5c4a33]),
+        hut: weiblich ? 'kopftuch' : 'strohhut', hutFarbe: weiblich ? wahl([0xc2544a, 0x5c7c9c, 0xd8a84a]) : 0xd8b86a,
+        schuerze: weiblich, schuerzeFarbe: 0xe8e0cc, umhangAn: false,
+        werkzeug: wahl(['sichel', 'schaufel'] as const), arme: true };
+    case 'magier':
+      return { ...basis, ...farben([0x3d2e6b, 0x2e4a6b, 0x5b2e5b], [0x4a3a8c, 0x2e3a7a, 0x6b3a7a], [0x2e2a4a]),
+        hut: 'spitzhut', hutFarbe: wahl([0x3d2e6b, 0x2e4a6b, 0x5b2e5b]),
+        bart: weiblich ? 'keiner' : 'lang', bartFarbe: 0xd8d3c8,
+        werkzeug: 'stab', arme: true };
+    case 'wirtin':
+      return { ...basis, ...farben([0x8e3b3b, 0x7a4a6b, 0x9c5c3a], [0xa6533a], [0x5c4038]),
+        frisur: wahl(['dutt', 'zopf'] as const), bart: 'keiner',
+        schuerze: true, schuerzeFarbe: 0xf0e8da, umhangAn: false,
+        werkzeug: 'krug', arme: true };
+    case 'jaeger':
+      return { ...basis, ...farben([0x4a5c3a, 0x3d5230, 0x5c6b3a], [0x3d4a3a, 0x2f3a2c], [0x4a4030]),
+        kapuze: rng() < 0.6, hut: rng() < 0.4 ? 'kappe' : 'keiner', hutFarbe: 0x4a5c3a,
+        ruestung: 'leder', werkzeug: 'bogen', arme: true };
+    case 'fischer':
+      return { ...basis, ...farben([0x3d6b6b, 0x5c7c8a, 0x8a9a7a], [0x5c7c5c], [0x4a4038, 0x3a4a5c]),
+        hut: wahl(['strohhut', 'muetze'] as const),
+        hutFarbe: wahl([0xd8b86a, 0x3d6b6b, 0x8e3b3b]),
+        schuerze: true, schuerzeFarbe: 0x6b7a72, umhangAn: false,
+        werkzeug: 'angel', arme: true };
+    case 'kapitaen':
+      return { ...basis, ...farben([0x2e4a7a, 0x243a63], [0x8e2f35, 0x2e4a7a], [0x2b3442]),
+        hut: 'kapitaenshut', hutFarbe: 0x243a63, kette: true,
+        werkzeug: 'buch', arme: true, scale: 1.02 };
+    case 'matrose':
+      return { ...basis, ...farben([0xd8d3c8, 0xb8c4cc, 0x9cb4c4], [0x2e5f7a], [0x3a4a5c, 0x2b3442]),
+        hut: 'muetze', hutFarbe: wahl([0x2e5f7a, 0x8e3b3b, 0xd8d3c8]),
+        umhangAn: false, werkzeug: rng() < 0.5 ? 'beutel' : 'keines', arme: true };
+    case 'arbeiter':
+      return { ...basis, ...farben([0x9c7c4c, 0x8a6a44, 0xa88a5c], [0x6e5a44], [0x5c4a33, 0x4a4038]),
+        hut: wahl(['kappe', 'muetze', 'keiner'] as const),
+        hutFarbe: wahl([0x6e5a44, 0x8e3b3b, 0x3d5a7a]),
+        umhangAn: false, breite: 1.05 + rng() * 0.12,
+        werkzeug: wahl(['beutel', 'schaufel', 'keines'] as const), arme: true };
+    case 'salzarbeiter':
+      return { ...basis, ...farben([0xe8e0cc, 0xd8cdb4, 0xcfc4ae], [0xb8a888], [0x8a7a5e, 0x7a6a52]),
+        hut: weiblich ? 'kopftuch' : 'strohhut',
+        hutFarbe: weiblich ? wahl([0xe8e0cc, 0xc2544a]) : 0xd8b86a,
+        schuerze: true, schuerzeFarbe: 0xf4efe2, umhangAn: false,
+        werkzeug: wahl(['schaufel', 'beutel'] as const), arme: true };
+    case 'holzfaeller':
+      return { ...basis, ...farben([0x8e3b3b, 0x6b7a3a, 0x7a5230], [0x4a4030], [0x4a4038]),
+        hut: 'muetze', hutFarbe: wahl([0x8e3b3b, 0x3d5a3a]),
+        ruestung: 'leder', umhangAn: false, breite: 1.08 + rng() * 0.1,
+        werkzeug: 'axt', arme: true };
+    case 'kind':
+      return { ...basis, ...farben([0xc2544a, 0x4a7ac2, 0xd8a84a, 0x6bb85c], [0xd86a5a, 0x5c8ac2], [0x5c6b7a]),
+        bart: 'keiner', scale: 0.7 + rng() * 0.08, breite: 0.88, arme: true };
+    case 'bandit':
+      return { ...basis, ...farben([0x4a5540, 0x3d362c, 0x55443a], [0x2f3a2c, 0x2a2620], [0x3d362c]),
+        kapuze: true, maske: true, bart: 'keiner', ruestung: 'leder',
+        werkzeug: wahl(['dolch', 'bogen'] as const), arme: true };
+    case 'skelett':
+      // Fallback-Look; echtes Knochenmodell bleibt makeSkeleton().
+      return { ...basis, skin: 0xe2d8c2, shirt: 0x6a6f76, pants: 0xcabfa2,
+        cloak: 0x3d3630, hair: 0xe2d8c2, frisur: 'glatze', bart: 'keiner',
+        hut: 'helm', hutFarbe: 0x6a6f76, weapon: true, schild: true,
+        schildFarbe: 0x6a4a30, arme: true };
+    default: // buerger / questgeber ohne erkennbare Rolle
+      return { ...basis,
+        ...farben([0x4d7c3a, 0x7a6a8c, 0x9c7c4c, 0x5c7c9c, 0xa65c4a],
+          [0x6b8f45, 0x5c4a6b, 0x8a6a4a], [0x5c4a33, 0x4a4038]),
+        hut: wahl(['keiner', 'keiner', 'kappe', 'kopftuch'] as const),
+        hutFarbe: wahl([0x8e3b3b, 0x3d5a7a, 0xd8a84a]),
+        werkzeug: rng() < 0.35 ? wahl(['beutel', 'laterne'] as const) : 'keines',
+        arme: true };
   }
 }
 

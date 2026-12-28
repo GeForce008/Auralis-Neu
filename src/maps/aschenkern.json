@@ -1,0 +1,1292 @@
+{
+ "version": 1,
+ "id": "aschenkern",
+ "name": "Aschenkern",
+ "size": 192,
+ "spawn": {
+  "x": 0,
+  "z": 54,
+  "yaw": 3.141592653589793
+ },
+ "terrain": {
+  "seed": 1109,
+  "heightScale": 0,
+  "texture": "dirt"
+ },
+ "objects": [
+  {
+   "id": "aschenkern-c1-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": -51.69,
+   "y": 0,
+   "z": -64,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "aschenkern-c2-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": -43.08,
+   "y": 0,
+   "z": -64,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "aschenkern-c3-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": -34.46,
+   "y": 0,
+   "z": -64,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "aschenkern-c4-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": -25.85,
+   "y": 0,
+   "z": -64,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "aschenkern-c5-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": -17.23,
+   "y": 0,
+   "z": -64,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "aschenkern-c6-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": -8.62,
+   "y": 0,
+   "z": -64,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "aschenkern-c7-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": 0,
+   "y": 0,
+   "z": -64,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "aschenkern-c8-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": 8.62,
+   "y": 0,
+   "z": -64,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "aschenkern-c9-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": 17.23,
+   "y": 0,
+   "z": -64,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "aschenkern-c10-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": 25.85,
+   "y": 0,
+   "z": -64,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "aschenkern-c11-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": 34.46,
+   "y": 0,
+   "z": -64,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "aschenkern-c12-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": 43.08,
+   "y": 0,
+   "z": -64,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "aschenkern-c13-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": 51.69,
+   "y": 0,
+   "z": -64,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "aschenkern-c14-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": -51.69,
+   "y": 0,
+   "z": 64,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "aschenkern-c15-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": -43.08,
+   "y": 0,
+   "z": 64,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "aschenkern-c16-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": -34.46,
+   "y": 0,
+   "z": 64,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "aschenkern-c17-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": -25.85,
+   "y": 0,
+   "z": 64,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "aschenkern-c18-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": -17.23,
+   "y": 0,
+   "z": 64,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "aschenkern-c19-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": -8.62,
+   "y": 0,
+   "z": 64,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "aschenkern-c20-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": 0,
+   "y": 0,
+   "z": 64,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "aschenkern-c21-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": 8.62,
+   "y": 0,
+   "z": 64,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "aschenkern-c22-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": 17.23,
+   "y": 0,
+   "z": 64,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "aschenkern-c23-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": 25.85,
+   "y": 0,
+   "z": 64,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "aschenkern-c24-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": 34.46,
+   "y": 0,
+   "z": 64,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "aschenkern-c25-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": 43.08,
+   "y": 0,
+   "z": 64,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "aschenkern-c26-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": 51.69,
+   "y": 0,
+   "z": 64,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "aschenkern-c27-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": -56,
+   "y": 0,
+   "z": -59.73,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "aschenkern-c28-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": -56,
+   "y": 0,
+   "z": -51.2,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "aschenkern-c29-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": -56,
+   "y": 0,
+   "z": -42.67,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "aschenkern-c30-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": -56,
+   "y": 0,
+   "z": -34.13,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "aschenkern-c31-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": -56,
+   "y": 0,
+   "z": -25.6,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "aschenkern-c32-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": -56,
+   "y": 0,
+   "z": -17.07,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "aschenkern-c33-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": -56,
+   "y": 0,
+   "z": -8.53,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "aschenkern-c34-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": -56,
+   "y": 0,
+   "z": 0,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "aschenkern-c35-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": -56,
+   "y": 0,
+   "z": 8.53,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "aschenkern-c36-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": -56,
+   "y": 0,
+   "z": 17.07,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "aschenkern-c37-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": -56,
+   "y": 0,
+   "z": 25.6,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "aschenkern-c38-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": -56,
+   "y": 0,
+   "z": 34.13,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "aschenkern-c39-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": -56,
+   "y": 0,
+   "z": 42.67,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "aschenkern-c40-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": -56,
+   "y": 0,
+   "z": 51.2,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "aschenkern-c41-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": -56,
+   "y": 0,
+   "z": 59.73,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "aschenkern-c42-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": 56,
+   "y": 0,
+   "z": -59.73,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "aschenkern-c43-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": 56,
+   "y": 0,
+   "z": -51.2,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "aschenkern-c44-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": 56,
+   "y": 0,
+   "z": -42.67,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "aschenkern-c45-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": 56,
+   "y": 0,
+   "z": -34.13,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "aschenkern-c46-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": 56,
+   "y": 0,
+   "z": -25.6,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "aschenkern-c47-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": 56,
+   "y": 0,
+   "z": -17.07,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "aschenkern-c48-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": 56,
+   "y": 0,
+   "z": -8.53,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "aschenkern-c49-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": 56,
+   "y": 0,
+   "z": 0,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "aschenkern-c50-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": 56,
+   "y": 0,
+   "z": 8.53,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "aschenkern-c51-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": 56,
+   "y": 0,
+   "z": 17.07,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "aschenkern-c52-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": 56,
+   "y": 0,
+   "z": 25.6,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "aschenkern-c53-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": 56,
+   "y": 0,
+   "z": 34.13,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "aschenkern-c54-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": 56,
+   "y": 0,
+   "z": 42.67,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "aschenkern-c55-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": 56,
+   "y": 0,
+   "z": 51.2,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "aschenkern-c56-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": 56,
+   "y": 0,
+   "z": 59.73,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "aschenkern-c57-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": -51.5,
+   "y": 0,
+   "z": 24,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "aschenkern-c58-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": -42.5,
+   "y": 0,
+   "z": 24,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "aschenkern-c59-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": -33.5,
+   "y": 0,
+   "z": 24,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "aschenkern-c60-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": -6.5,
+   "y": 0,
+   "z": 24,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "aschenkern-c61-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": 2.5,
+   "y": 0,
+   "z": 24,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "aschenkern-c62-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": 11.5,
+   "y": 0,
+   "z": 24,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "aschenkern-c63-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": -11.5,
+   "y": 0,
+   "z": -12,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "aschenkern-c64-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": -2.5,
+   "y": 0,
+   "z": -12,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "aschenkern-c65-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": 6.5,
+   "y": 0,
+   "z": -12,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "aschenkern-c66-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": 33.5,
+   "y": 0,
+   "z": -12,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "aschenkern-c67-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": 42.5,
+   "y": 0,
+   "z": -12,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "aschenkern-c68-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": 51.5,
+   "y": 0,
+   "z": -12,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "aschenkern-c69-lava-fluss",
+   "type": "lava-fluss",
+   "x": -48,
+   "y": 0,
+   "z": -34,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "aschenkern-c70-lava-fluss",
+   "type": "lava-fluss",
+   "x": -39.4,
+   "y": 0,
+   "z": -34,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "aschenkern-c71-lava-fluss",
+   "type": "lava-fluss",
+   "x": -30.8,
+   "y": 0,
+   "z": -34,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "aschenkern-c72-lava-fluss",
+   "type": "lava-fluss",
+   "x": -22.2,
+   "y": 0,
+   "z": -34,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "aschenkern-c73-lava-fluss",
+   "type": "lava-fluss",
+   "x": -13.6,
+   "y": 0,
+   "z": -34,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "aschenkern-c74-lava-fluss",
+   "type": "lava-fluss",
+   "x": 12.2,
+   "y": 0,
+   "z": -34,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "aschenkern-c75-lava-fluss",
+   "type": "lava-fluss",
+   "x": 20.8,
+   "y": 0,
+   "z": -34,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "aschenkern-c76-lava-fluss",
+   "type": "lava-fluss",
+   "x": 29.4,
+   "y": 0,
+   "z": -34,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "aschenkern-c77-lava-fluss",
+   "type": "lava-fluss",
+   "x": 38,
+   "y": 0,
+   "z": -34,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "aschenkern-c78-lava-fluss",
+   "type": "lava-fluss",
+   "x": 46.6,
+   "y": 0,
+   "z": -34,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "aschenkern-c79-bruecke",
+   "type": "bruecke",
+   "x": 0,
+   "y": 0,
+   "z": -34,
+   "ry": 0,
+   "s": 1.2
+  },
+  {
+   "id": "aschenkern-c80-lava-see",
+   "type": "lava-see",
+   "x": -34,
+   "y": 0,
+   "z": -52,
+   "ry": 0,
+   "s": 1.6
+  },
+  {
+   "id": "aschenkern-c81-lava-see",
+   "type": "lava-see",
+   "x": 34,
+   "y": 0,
+   "z": -52,
+   "ry": 1,
+   "s": 1.6
+  },
+  {
+   "id": "aschenkern-c82-steinkreis",
+   "type": "steinkreis",
+   "x": 0,
+   "y": 0,
+   "z": -52,
+   "ry": 0,
+   "s": 1.15
+  },
+  {
+   "id": "aschenkern-c83-feuer-schale",
+   "type": "feuer-schale",
+   "x": -13,
+   "y": 0,
+   "z": -52,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "aschenkern-c84-feuer-schale",
+   "type": "feuer-schale",
+   "x": 13,
+   "y": 0,
+   "z": -52,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "aschenkern-c85-obsidian-fels",
+   "type": "obsidian-fels",
+   "x": 29.28,
+   "y": 0,
+   "z": -7.69,
+   "ry": 5.36,
+   "s": 0.98
+  },
+  {
+   "id": "aschenkern-c86-obsidian-fels",
+   "type": "obsidian-fels",
+   "x": 18.96,
+   "y": 0,
+   "z": -53.9,
+   "ry": 5.48,
+   "s": 1.27
+  },
+  {
+   "id": "aschenkern-c87-obsidian-fels",
+   "type": "obsidian-fels",
+   "x": -8.7,
+   "y": 0,
+   "z": 37.43,
+   "ry": 5.82,
+   "s": 1
+  },
+  {
+   "id": "aschenkern-c88-obsidian-fels",
+   "type": "obsidian-fels",
+   "x": 24.65,
+   "y": 0,
+   "z": -13.74,
+   "ry": 5.77,
+   "s": 1.28
+  },
+  {
+   "id": "aschenkern-c89-obsidian-fels",
+   "type": "obsidian-fels",
+   "x": -31.96,
+   "y": 0,
+   "z": -29.63,
+   "ry": 5.53,
+   "s": 0.95
+  },
+  {
+   "id": "aschenkern-c90-obsidian-fels",
+   "type": "obsidian-fels",
+   "x": 8.25,
+   "y": 0,
+   "z": 52.25,
+   "ry": 1.41,
+   "s": 1.29
+  },
+  {
+   "id": "aschenkern-c91-obsidian-fels",
+   "type": "obsidian-fels",
+   "x": -9.92,
+   "y": 0,
+   "z": 2.71,
+   "ry": 5.87,
+   "s": 1.67
+  },
+  {
+   "id": "aschenkern-c92-obsidian-fels",
+   "type": "obsidian-fels",
+   "x": 28.9,
+   "y": 0,
+   "z": -5.99,
+   "ry": 4.5,
+   "s": 1.42
+  },
+  {
+   "id": "aschenkern-c93-obsidian-fels",
+   "type": "obsidian-fels",
+   "x": -20.46,
+   "y": 0,
+   "z": -3.14,
+   "ry": 2.47,
+   "s": 1.28
+  },
+  {
+   "id": "aschenkern-c94-obsidian-fels",
+   "type": "obsidian-fels",
+   "x": -49.38,
+   "y": 0,
+   "z": 36.07,
+   "ry": 0.12,
+   "s": 1.32
+  },
+  {
+   "id": "aschenkern-c95-obsidian-fels",
+   "type": "obsidian-fels",
+   "x": -21.66,
+   "y": 0,
+   "z": 9.16,
+   "ry": 3.25,
+   "s": 0.81
+  },
+  {
+   "id": "aschenkern-c96-obsidian-fels",
+   "type": "obsidian-fels",
+   "x": -1.23,
+   "y": 0,
+   "z": 4.78,
+   "ry": 5.31,
+   "s": 1.1
+  },
+  {
+   "id": "aschenkern-c97-obsidian-fels",
+   "type": "obsidian-fels",
+   "x": -17.18,
+   "y": 0,
+   "z": -0.82,
+   "ry": 5.89,
+   "s": 1.01
+  },
+  {
+   "id": "aschenkern-c98-obsidian-fels",
+   "type": "obsidian-fels",
+   "x": 22.75,
+   "y": 0,
+   "z": 41.7,
+   "ry": 6.05,
+   "s": 0.85
+  },
+  {
+   "id": "aschenkern-c99-obsidian-fels",
+   "type": "obsidian-fels",
+   "x": -15.46,
+   "y": 0,
+   "z": -18.7,
+   "ry": 4.07,
+   "s": 1.32
+  },
+  {
+   "id": "aschenkern-c100-obsidian-fels",
+   "type": "obsidian-fels",
+   "x": -35.08,
+   "y": 0,
+   "z": 19.35,
+   "ry": 4.38,
+   "s": 1.28
+  },
+  {
+   "id": "aschenkern-c101-obsidian-fels",
+   "type": "obsidian-fels",
+   "x": 17.34,
+   "y": 0,
+   "z": 38.54,
+   "ry": 3.47,
+   "s": 0.88
+  },
+  {
+   "id": "aschenkern-c102-obsidian-fels",
+   "type": "obsidian-fels",
+   "x": 35.81,
+   "y": 0,
+   "z": -20.87,
+   "ry": 0.15,
+   "s": 1.04
+  },
+  {
+   "id": "aschenkern-c103-obsidian-fels",
+   "type": "obsidian-fels",
+   "x": 10.69,
+   "y": 0,
+   "z": -33.42,
+   "ry": 3.59,
+   "s": 1.64
+  },
+  {
+   "id": "aschenkern-c104-obsidian-fels",
+   "type": "obsidian-fels",
+   "x": -4.43,
+   "y": 0,
+   "z": -32.5,
+   "ry": 1.29,
+   "s": 1.58
+  },
+  {
+   "id": "aschenkern-c105-asche-haufen",
+   "type": "asche-haufen",
+   "x": 49.22,
+   "y": 0,
+   "z": 56.15,
+   "ry": 2.06,
+   "s": 1.01
+  },
+  {
+   "id": "aschenkern-c106-asche-haufen",
+   "type": "asche-haufen",
+   "x": 41.67,
+   "y": 0,
+   "z": -33.55,
+   "ry": 6.24,
+   "s": 1.38
+  },
+  {
+   "id": "aschenkern-c107-asche-haufen",
+   "type": "asche-haufen",
+   "x": 38.57,
+   "y": 0,
+   "z": -2.43,
+   "ry": 2.32,
+   "s": 1.41
+  },
+  {
+   "id": "aschenkern-c108-asche-haufen",
+   "type": "asche-haufen",
+   "x": 2.81,
+   "y": 0,
+   "z": 34.2,
+   "ry": 2.54,
+   "s": 1.44
+  },
+  {
+   "id": "aschenkern-c109-asche-haufen",
+   "type": "asche-haufen",
+   "x": -22.53,
+   "y": 0,
+   "z": -32.45,
+   "ry": 6.14,
+   "s": 1.6
+  },
+  {
+   "id": "aschenkern-c110-asche-haufen",
+   "type": "asche-haufen",
+   "x": 39.18,
+   "y": 0,
+   "z": -39.89,
+   "ry": 0.26,
+   "s": 1.07
+  },
+  {
+   "id": "aschenkern-c111-asche-haufen",
+   "type": "asche-haufen",
+   "x": 36.02,
+   "y": 0,
+   "z": -45.72,
+   "ry": 3.29,
+   "s": 1.12
+  },
+  {
+   "id": "aschenkern-c112-asche-haufen",
+   "type": "asche-haufen",
+   "x": 48.84,
+   "y": 0,
+   "z": 57.91,
+   "ry": 6.25,
+   "s": 1.47
+  },
+  {
+   "id": "aschenkern-c113-asche-haufen",
+   "type": "asche-haufen",
+   "x": 40.29,
+   "y": 0,
+   "z": -11.23,
+   "ry": 2.47,
+   "s": 0.95
+  },
+  {
+   "id": "aschenkern-c114-asche-haufen",
+   "type": "asche-haufen",
+   "x": -19.57,
+   "y": 0,
+   "z": -34.87,
+   "ry": 1.82,
+   "s": 1.41
+  },
+  {
+   "id": "aschenkern-c115-asche-haufen",
+   "type": "asche-haufen",
+   "x": -36.87,
+   "y": 0,
+   "z": 6.38,
+   "ry": 2.99,
+   "s": 0.93
+  },
+  {
+   "id": "aschenkern-c116-asche-haufen",
+   "type": "asche-haufen",
+   "x": -47.83,
+   "y": 0,
+   "z": -27.19,
+   "ry": 5.69,
+   "s": 0.91
+  },
+  {
+   "id": "aschenkern-c117-asche-haufen",
+   "type": "asche-haufen",
+   "x": 21.26,
+   "y": 0,
+   "z": 34.66,
+   "ry": 1.33,
+   "s": 1.58
+  },
+  {
+   "id": "aschenkern-c118-asche-haufen",
+   "type": "asche-haufen",
+   "x": -23.03,
+   "y": 0,
+   "z": 13.41,
+   "ry": 2.28,
+   "s": 0.9
+  },
+  {
+   "id": "aschenkern-c119-lava-see",
+   "type": "lava-see",
+   "x": -20.58,
+   "y": 0,
+   "z": 19.09,
+   "ry": 1.24,
+   "s": 0.75
+  },
+  {
+   "id": "aschenkern-c120-lava-see",
+   "type": "lava-see",
+   "x": -5.82,
+   "y": 0,
+   "z": 23.82,
+   "ry": 5.37,
+   "s": 0.61
+  },
+  {
+   "id": "aschenkern-c121-lava-see",
+   "type": "lava-see",
+   "x": -42.57,
+   "y": 0,
+   "z": 39.98,
+   "ry": 2.33,
+   "s": 0.81
+  },
+  {
+   "id": "aschenkern-c122-lava-see",
+   "type": "lava-see",
+   "x": 5.82,
+   "y": 0,
+   "z": 28.09,
+   "ry": 6.04,
+   "s": 0.68
+  },
+  {
+   "id": "aschenkern-c123-lava-see",
+   "type": "lava-see",
+   "x": 43.91,
+   "y": 0,
+   "z": -14.59,
+   "ry": 4.65,
+   "s": 0.62
+  },
+  {
+   "id": "aschenkern-c124-feuer-schale",
+   "type": "feuer-schale",
+   "x": -10,
+   "y": 0,
+   "z": 44,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "aschenkern-c125-feuer-schale",
+   "type": "feuer-schale",
+   "x": 10,
+   "y": 0,
+   "z": 44,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "aschenkern-c126-feuer-schale",
+   "type": "feuer-schale",
+   "x": -30,
+   "y": 0,
+   "z": 8,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "aschenkern-c127-feuer-schale",
+   "type": "feuer-schale",
+   "x": 30,
+   "y": 0,
+   "z": 8,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "aschenkern-c128-feuer-schale",
+   "type": "feuer-schale",
+   "x": -10,
+   "y": 0,
+   "z": -22,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "aschenkern-c129-feuer-schale",
+   "type": "feuer-schale",
+   "x": 10,
+   "y": 0,
+   "z": -22,
+   "ry": 0,
+   "s": 1
+  }
+ ],
+ "npcs": [
+  {
+   "id": "aschenkern-c130-npc",
+   "kind": "gegner",
+   "name": "Aschenkultist",
+   "x": -34,
+   "z": 38,
+   "ry": 0,
+   "level": 13,
+   "patrol": 7
+  },
+  {
+   "id": "aschenkern-c131-npc",
+   "kind": "gegner",
+   "name": "Aschenkultist",
+   "x": 34,
+   "z": 34,
+   "ry": 0,
+   "level": 13,
+   "patrol": 7
+  },
+  {
+   "id": "aschenkern-c132-npc",
+   "kind": "gegner",
+   "name": "Aschenkultist",
+   "x": -38,
+   "z": -2,
+   "ry": 0,
+   "level": 13,
+   "patrol": 7
+  },
+  {
+   "id": "aschenkern-c133-npc",
+   "kind": "gegner",
+   "name": "Aschenkultist",
+   "x": 38,
+   "z": -24,
+   "ry": 0,
+   "level": 13,
+   "patrol": 7
+  },
+  {
+   "id": "aschenkern-c134-npc",
+   "kind": "gegner",
+   "name": "Glutbestie",
+   "x": -22,
+   "z": 12,
+   "ry": 0,
+   "level": 14,
+   "patrol": 8
+  },
+  {
+   "id": "aschenkern-c135-npc",
+   "kind": "gegner",
+   "name": "Glutbestie",
+   "x": 24,
+   "z": -20,
+   "ry": 0,
+   "level": 14,
+   "patrol": 8
+  },
+  {
+   "id": "aschenkern-c136-npc",
+   "kind": "gegner",
+   "name": "Glutbestie",
+   "x": -26,
+   "z": -26,
+   "ry": 0,
+   "level": 14,
+   "patrol": 8
+  },
+  {
+   "id": "aschenkern-c137-npc",
+   "kind": "gegner",
+   "name": "Lavaelementar",
+   "x": -20,
+   "z": -48,
+   "ry": 0,
+   "level": 15,
+   "patrol": 4
+  },
+  {
+   "id": "aschenkern-c138-npc",
+   "kind": "gegner",
+   "name": "Lavaelementar",
+   "x": 20,
+   "z": -48,
+   "ry": 0,
+   "level": 15,
+   "patrol": 4
+  },
+  {
+   "id": "aschenkern-c139-npc",
+   "kind": "gegner",
+   "name": "Aschenfürst Malachar (Finalboss · Loot: Die Aschekrone)",
+   "x": 0,
+   "z": -54,
+   "ry": 0,
+   "level": 18,
+   "patrol": 4
+  }
+ ],
+ "portals": [
+  {
+   "id": "aschenkern-ausgang",
+   "x": 0,
+   "z": 58,
+   "ry": 3.141592653589793,
+   "label": "Zurück ins Aschenreich",
+   "toMap": "aschenreich",
+   "toPortal": "portal-aschenkern"
+  }
+ ]
+}

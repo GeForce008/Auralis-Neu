@@ -1839,7 +1839,7 @@ export const CATALOG: Record<string, CatalogEntry> = {
     name: 'Wellenbrecher', category: 'Hafen', footprint: 2.6, height: 2.0,
     build() {
       const p = new Parts();
-      // Reihe aus Felsblöcken entlang X
+      // Reihe aus Felsbloecken entlang X
       const stellen: [number, number, number][] = [[-3.2, 0.2, 1.25], [-1.7, -0.35, 1.5], [-0.1, 0.3, 1.65], [1.55, -0.3, 1.45], [3.1, 0.25, 1.2]];
       for (const [x, z, r] of stellen) {
         const g = new THREE.IcosahedronGeometry(r, 0);
@@ -3714,6 +3714,402 @@ export const CATALOG: Record<string, CatalogEntry> = {
       p.sph(0.2, 'emissive', 0xffd9a0, 0, 2.55, 0);
       p.cone(0.3, 0.32, 'plain', 0x2b2e33, 0, 2.85, 0, 4, { ry: Math.PI / 4 });
       return p.list;
+    },
+  },
+
+  // ---------- v1.0.0 Strang C: Dungeons, Aschenreich, Handelsstadt, Dörfer ----------
+  // Alle Typen nutzen vorhandene Textur-Sets bzw. plain/emissive/glas,
+  // keine neuen Binärdateien. Kollision wie üblich aus Colliders/Fußabdruck.
+  'dungeon-wand': {
+    name: 'Dungeonwand (Segment)', category: 'Ruinen', footprint: 2.2, height: 5.6,
+    verbindbar: 8.6,
+    build() {
+      const p = new Parts();
+      p.box(8.62, 5.6, 1.2, 'stone', 0x6e6a66, 0, 2.8, 0);
+      p.box(8.62, 0.5, 1.5, 'stone', 0x59554f, 0, 0.25, 0);            // Sockel
+      p.box(8.62, 0.45, 1.45, 'stone', 0x7d7972, 0, 5.38, 0);          // Gesims
+      for (const sx of [-1, 1])                                        // Pilaster
+        p.box(0.7, 5.6, 1.55, 'stone', 0x7d7972, sx * 3.95, 2.8, 0);
+      p.box(8.62, 0.22, 1.34, 'stone', 0x59554f, 0, 3.6, 0);           // Zierband
+      p.colliders.push({ x: 0, z: 0, w: 8.62, d: 1.55 });
+      return ende(p, 'dungeon-wand');
+    },
+  },
+  'hoehlen-wand': {
+    name: 'Höhlenwand (Segment)', category: 'Natur', footprint: 2.4, height: 6.2,
+    verbindbar: 8.6,
+    build() {
+      const p = new Parts();
+      const bloecke: [number, number, number][] = [
+        [-3.4, 2.5, 2.2], [-1.2, 3.1, 2.5], [1.1, 2.8, 2.3], [3.4, 2.4, 2.1],
+      ];
+      bloecke.forEach(([x, r, y], i) =>
+        felsBlock(p, r, 'stone', i % 2 ? 0x6b655c : 0x756e63, x, y, 0,
+                  1.05, 1.25, 0.72, i * 1.1, 401 + i * 13));
+      schutt(p, -2.4, 1.5, 6, 1.5, 419);
+      schutt(p, 2.6, 1.4, 5, 1.3, 421);
+      p.colliders.push({ x: 0, z: 0, w: 8.62, d: 2.6 });
+      return ende(p, 'hoehlen-wand');
+    },
+  },
+  'eis-wand': {
+    name: 'Eiswand (Segment)', category: 'Natur', footprint: 2.2, height: 5.8,
+    verbindbar: 8.6,
+    build() {
+      const p = new Parts();
+      p.box(8.62, 5.8, 1.3, 'plain', 0xa9c9dc, 0, 2.9, 0);
+      p.box(8.62, 0.7, 1.6, 'plain', 0xdcecf4, 0, 5.5, 0);             // Schneekappe
+      for (let i = 0; i < 7; i++) {                                    // Eiszapfen vorn
+        const x = -3.6 + i * 1.2, h = 0.9 + ((i * 37) % 4) * 0.32;
+        p.cone(0.17, h, 'plain', 0xcfe6f2, x, 5.15 - h / 2, 0.78, 7, { rx: Math.PI });
+      }
+      for (const sx of [-1, 1])
+        stein(p, 0.85, 'plain', 0xbfd9e8, sx * 3.6, 0.55, 0.85, 1.2, 0.75, 1, sx, 431);
+      p.colliders.push({ x: 0, z: 0, w: 8.62, d: 1.7 });
+      return ende(p, 'eis-wand');
+    },
+  },
+  'lava-see': {
+    name: 'Lava-See', category: 'Natur', footprint: 3.4, height: 0.5,
+    build() {
+      const p = new Parts();
+      p.cyl(3.5, 3.7, 0.34, 'plain', 0x2a2320, 0, 0.17, 0, 18);        // Krustenrand
+      p.cyl(3.15, 3.15, 0.3, 'emissive', 0xff5a1a, 0, 0.3, 0, 18);     // Lava
+      p.cyl(1.7, 1.7, 0.34, 'emissive', 0xffa02a, 0.5, 0.32, -0.4, 14); // Glutkern
+      for (let i = 0; i < 6; i++) {                                    // Krustenplatten
+        const a = i * 1.13;
+        p.box(1.15, 0.16, 0.85, 'plain', 0x35302c,
+              Math.sin(a) * 2.15, 0.42, Math.cos(a) * 2.15, { ry: a + 0.4 });
+      }
+      for (let i = 0; i < 8; i++) {                                    // Obsidian-Rand
+        const a = (i / 8) * Math.PI * 2 + 0.3;
+        stein(p, 0.55, 'plain', 0x1e2028, Math.sin(a) * 3.65, 0.35,
+              Math.cos(a) * 3.65, 1.15, 0.8, 1, a, 433 + i);
+      }
+      p.colliders.push({ x: 0, z: 0, r: 3.45 });
+      return ende(p, 'lava-see');
+    },
+  },
+  'lava-fluss': {
+    name: 'Lava-Fluss (Segment)', category: 'Natur', footprint: 2.0, height: 0.6,
+    verbindbar: 8.6,
+    build() {
+      const p = new Parts();
+      p.box(8.62, 0.3, 3.3, 'plain', 0x2a2320, 0, 0.15, 0);            // Bett
+      p.box(8.62, 0.34, 2.5, 'emissive', 0xff5a1a, 0, 0.26, 0);        // Lava
+      p.box(8.62, 0.38, 1.15, 'emissive', 0xffa02a, 0, 0.28, 0.15);    // Glutstrom
+      for (let i = 0; i < 5; i++)
+        p.box(1.0, 0.15, 0.7, 'plain', 0x35302c,
+              -3.4 + i * 1.7, 0.45, (i % 2 ? 0.75 : -0.8), { ry: i * 0.7 });
+      for (const sz of [-1, 1]) for (let i = 0; i < 4; i++)
+        stein(p, 0.5, 'plain', 0x23252e, -3.2 + i * 2.15, 0.32, sz * 1.85,
+              1.2, 0.75, 1, i + sz, 443 + i);
+      p.colliders.push({ x: 0, z: 0, w: 8.62, d: 3.3 });
+      return ende(p, 'lava-fluss');
+    },
+  },
+  'obsidian-fels': {
+    name: 'Obsidian-Fels', category: 'Natur', footprint: 1.7, height: 3.4,
+    build() {
+      const p = new Parts();
+      felsBlock(p, 1.75, 'plain', 0x1e2028, 0, 1.45, 0, 1, 1.25, 0.9, 0.4, 449);
+      felsBlock(p, 1.0, 'plain', 0x262a36, 1.25, 0.8, 0.55, 1, 1.1, 0.9, 2.1, 457);
+      for (let i = 0; i < 3; i++)                                      // Glutrisse
+        p.box(0.09, 1.5 - i * 0.3, 0.09, 'emissive', 0xff7a2a,
+              -0.55 + i * 0.55, 1.25, 1.32 - i * 0.16, { rz: 0.22 - i * 0.18 });
+      schutt(p, 0, 1.7, 5, 1.2, 461, 'plain', 0x2c2f38);
+      return p.list;
+    },
+  },
+  'asche-haufen': {
+    name: 'Aschehaufen', category: 'Natur', footprint: 1.15, height: 1.0,
+    build() {
+      const p = new Parts();
+      stein(p, 1.15, 'plain', 0x8d8880, 0, 0.34, 0, 1.25, 0.5, 1.1, 0.3, 463);
+      stein(p, 0.7, 'plain', 0x6e6a66, 0.85, 0.26, 0.45, 1.15, 0.5, 1, 1.4, 467);
+      for (let i = 0; i < 4; i++)
+        p.sph(0.11, 'emissive', 0xff8c3a, -0.5 + i * 0.34, 0.62, 0.3 - (i % 2) * 0.5);
+      return p.list;
+    },
+  },
+  'eis-kristall': {
+    name: 'Eis-Kristall', category: 'Natur', footprint: 1.0, height: 2.9,
+    build() {
+      const p = new Parts();
+      stein(p, 0.85, 'plain', 0xdcecf4, 0, 0.3, 0, 1.3, 0.55, 1.15, 0.2, 469);
+      const spitze = (x: number, z: number, h: number, r: number, rz: number) => {
+        const g = new THREE.OctahedronGeometry(r, 0);
+        g.scale(1, h / (2 * r), 1);
+        p.add(g, 'plain', 0xbfe0f2, x, h / 2 + 0.15, z, { rz });
+        const kern = new THREE.OctahedronGeometry(r * 0.42, 0);
+        kern.scale(1, h / (2 * r) * 0.8, 1);
+        p.add(kern, 'emissive', 0x9ad4ff, x, h / 2 + 0.15, z, { rz });
+      };
+      spitze(0, 0, 2.9, 0.42, 0.08);
+      spitze(0.62, 0.3, 1.8, 0.3, 0.42);
+      spitze(-0.58, -0.22, 1.45, 0.26, -0.38);
+      return p.list;
+    },
+  },
+  sarkophag: {
+    name: 'Sarkophag', category: 'Ruinen', footprint: 1.35, height: 1.25,
+    build() {
+      const p = new Parts();
+      p.box(2.6, 0.32, 1.35, 'stone', 0x7d7972, 0, 0.16, 0);           // Sockel
+      p.box(2.35, 0.72, 1.12, 'stone', 0x8d8880, 0, 0.66, 0);          // Kasten
+      p.box(2.5, 0.2, 1.26, 'stone', 0x9a958c, 0, 1.1, 0);             // Deckel
+      p.box(0.16, 0.1, 0.85, 'plain', 0xc9a227, 0.55, 1.24, 0);        // Goldkreuz
+      p.box(0.55, 0.1, 0.16, 'plain', 0xc9a227, 0.55, 1.24, 0);
+      for (const sz of [-1, 1]) for (let i = 0; i < 3; i++)            // Reliefplatten
+        p.box(0.55, 0.45, 0.07, 'brick', 0xa88a76, -0.75 + i * 0.75, 0.66, sz * 0.58);
+      p.colliders.push({ x: 0, z: 0, w: 2.6, d: 1.35 });
+      return ende(p, 'sarkophag');
+    },
+  },
+  'knochen-haufen': {
+    name: 'Knochenhaufen', category: 'Ruinen', footprint: 0.85, height: 0.8,
+    build() {
+      const p = new Parts();
+      for (let i = 0; i < 6; i++)
+        p.cyl(0.05, 0.065, 0.95, 'plain', 0xe2dcc8,
+              (i % 3 - 1) * 0.34, 0.14 + Math.floor(i / 3) * 0.16,
+              (i % 2 ? 0.28 : -0.24), 6, { rz: Math.PI / 2, ry: i * 0.62 });
+      stein(p, 0.3, 'plain', 0xe8e2d2, 0.55, 0.3, 0.42, 0.9, 0.85, 1.05, 0.5, 479);
+      for (const sx of [-1, 1])                                        // Augenhöhlen
+        p.sph(0.07, 'plain', 0x1c1a18, 0.55 + sx * 0.13, 0.36, 0.68);
+      return p.list;
+    },
+  },
+  'kanal-rohr': {
+    name: 'Kanalrohr', category: 'Deko', footprint: 1.85, height: 3.6,
+    build() {
+      const p = new Parts();
+      p.cyl(1.65, 1.65, 6.2, 'brick', 0x8a7462, 0, 1.7, -0.6, 16, { rx: Math.PI / 2 });
+      p.cyl(1.85, 1.85, 0.55, 'stone', 0x7d7972, 0, 1.7, 2.45, 16, { rx: Math.PI / 2 });
+      p.cyl(1.42, 1.42, 0.2, 'plain', 0x14181a, 0, 1.7, 2.62, 16, { rx: Math.PI / 2 });
+      p.box(2.2, 0.14, 1.7, 'emissive', 0x4a7a3a, 0, 0.16, 3.1);       // Giftbrühe
+      moosFleck(p, -1.45, 2.5, 1.6, 0.7, -0.7, 487);
+      moosFleck(p, 1.5, 1.1, 0.9, 0.6, 0.8, 491);
+      p.colliders.push({ x: 0, z: -0.4, w: 3.4, d: 6.4 });
+      return ende(p, 'kanal-rohr');
+    },
+  },
+  'kanal-einstieg': {
+    name: 'Kanaleinstieg (Gitter)', category: 'Deko', footprint: 0, height: 0.35,
+    build() {
+      const p = new Parts();
+      p.cyl(1.65, 1.8, 0.3, 'stone', 0x8d8880, 0, 0.15, 0, 16);
+      p.cyl(1.32, 1.32, 0.34, 'plain', 0x14181a, 0, 0.17, 0, 16);      // dunkler Schacht
+      for (let i = -2; i <= 2; i++)                                    // Gitterstäbe
+        p.box(2.5, 0.09, 0.14, 'plain', 0x3c4046, 0, 0.36, i * 0.5);
+      p.box(0.14, 0.09, 2.5, 'plain', 0x3c4046, 0, 0.4, 0);
+      return p.list;
+    },
+  },
+  'gift-lache': {
+    name: 'Giftlache', category: 'Natur', footprint: 1.55, height: 0.35,
+    build() {
+      const p = new Parts();
+      p.cyl(1.6, 1.75, 0.22, 'moss', 0x4d6b3a, 0, 0.11, 0, 14);
+      p.cyl(1.38, 1.38, 0.24, 'emissive', 0x5da83a, 0, 0.16, 0, 14);
+      for (let i = 0; i < 5; i++)
+        p.sph(0.16 + (i % 3) * 0.06, 'emissive', 0x8fd45a,
+              Math.sin(i * 2.2) * 0.8, 0.3, Math.cos(i * 2.2) * 0.8, 1, 0.62, 1);
+      p.colliders.push({ x: 0, z: 0, r: 1.5 });
+      return ende(p, 'gift-lache');
+    },
+  },
+  'erz-ader': {
+    name: 'Erzader (Gold/Kupfer)', category: 'Natur', footprint: 1.45, height: 2.3,
+    build() {
+      const p = new Parts();
+      felsBlock(p, 1.5, 'stone', 0x6e675e, 0, 0.95, 0, 1.1, 1.05, 0.9, 0.6, 499);
+      kristall(p, -0.55, 1.15, 1.05, 1.05, 0.24, 0xd8a83a, 0.35, 0.4); // Gold
+      kristall(p, 0.45, 0.85, 1.18, 0.85, 0.2, 0xb87333, -0.3, 1.2);   // Kupfer
+      kristall(p, 0.05, 1.75, 0.95, 0.7, 0.16, 0xe8c85a, 0.1, 2.0);
+      schutt(p, 0, 1.8, 5, 1.1, 503);
+      return p.list;
+    },
+  },
+  spinnennetz: {
+    name: 'Spinnennetz', category: 'Deko', footprint: 0, height: 3.4,
+    build() {
+      const p = new Parts();
+      for (let i = 0; i < 3; i++)                                      // Netzflächen
+        p.box(3.3 - i * 0.55, 2.9 - i * 0.45, 0.025, 'glas', 0xf2f0e8,
+              0, 1.75, 0, { ry: i * Math.PI / 3 });
+      for (let i = 0; i < 6; i++) {                                    // Speichen
+        const a = (i / 6) * Math.PI;
+        p.box(0.035, 3.1, 0.035, 'plain', 0xe8e4da, 0, 1.75, 0, { rz: a });
+      }
+      p.sph(0.17, 'plain', 0x3a3430, 0.7, 1.55, 0.12, 1, 0.85, 1.25);  // Spinne
+      for (const sx of [-1, 1]) for (let i = 0; i < 3; i++)
+        p.box(0.04, 0.62, 0.04, 'plain', 0x3a3430,
+              0.7 + sx * 0.28, 1.42, 0.12 + (i - 1) * 0.16, { rz: sx * 0.95 });
+      return p.list;
+    },
+  },
+  stalagmit: {
+    name: 'Stalagmit', category: 'Natur', footprint: 0.95, height: 3.6,
+    build() {
+      const p = new Parts();
+      p.cone(0.85, 3.6, 'stone', 0x7d766c, 0, 1.8, 0, 9);
+      p.cone(0.55, 2.2, 'stone', 0x8d867c, 0.85, 1.1, 0.4, 8, { rz: -0.1 });
+      p.cone(0.42, 1.5, 'stone', 0x6e675e, -0.75, 0.75, -0.3, 8, { rz: 0.12 });
+      schutt(p, 0, 0.9, 4, 0.9, 509);
+      return p.list;
+    },
+  },
+  'feuer-schale': {
+    name: 'Feuerschale', category: 'Deko', footprint: 0.85, height: 1.9,
+    build() {
+      const p = new Parts();
+      for (let i = 0; i < 3; i++) {
+        const a = (i / 3) * Math.PI * 2;
+        p.box(0.11, 1.15, 0.11, 'plain', 0x2e2a26,
+              Math.sin(a) * 0.5, 0.55, Math.cos(a) * 0.5, { ry: a, rz: 0.28 });
+      }
+      p.cyl(0.92, 0.55, 0.42, 'stone', 0x6e6a66, 0, 1.22, 0, 12);      // Schale
+      p.cyl(0.78, 0.78, 0.14, 'emissive', 0xff7a2a, 0, 1.42, 0, 12);   // Glut
+      p.cone(0.42, 0.95, 'emissive', 0xff8c3a, 0, 1.9, 0, 8);          // Flamme
+      p.cone(0.22, 0.68, 'emissive', 0xffd23a, 0.08, 1.82, 0.05, 7);
+      p.colliders.push({ x: 0, z: 0, r: 0.8 });
+      return ende(p, 'feuer-schale');
+    },
+  },
+  auktionshaus: {
+    name: 'Auktionshaus', category: 'Gebäude', footprint: 6.6, height: 11.5,
+    enterable: true, raum: { w: 13, d: 9 }, interiorLight: [0, 2.4, 0],
+    build() {
+      const p = new Parts();
+      schale(p, {
+        w: 13, d: 9, wandTop: 5.6, mat: 'brick', hex: 0xc0a184, t: 0.42,
+        tuer: { at: 0, w: 3.2, h: 3.8 },
+        fensterVorn: [{ at: -4.8, y: 3.3, w: 1.0, h: 1.9 }, { at: 4.8, y: 3.3, w: 1.0, h: 1.9 }],
+        fensterHinten: [{ at: -4, y: 3.3 }, { at: 0, y: 3.3 }, { at: 4, y: 3.3 }],
+        fensterLinks: [{ at: -2, y: 3.3 }, { at: 2, y: 3.3 }],
+        fensterRechts: [{ at: -2, y: 3.3 }, { at: 2, y: 3.3 }],
+        sockel: { h: 0.65, mat: 'stone', hex: 0x87827a },
+        boden: { mat: 'cobble', hex: 0xa39d94 },
+      });
+      p.prism(14.8, 4.6, 10.8, 'roof', 0x44586e, 0, 5.6, 0);           // Schieferdach
+      p.box(0.36, 0.28, 10.9, 'planks', HOLZ_DUNKEL, 0, 10.28, 0);
+      // Säulen-Vorhalle + Giebel + Goldmünzen-Schild
+      for (const sx of [-5.4, -2.7, 2.7, 5.4]) {
+        p.cyl(0.42, 0.5, 5.2, 'stone', 0xb5aea2, sx, 2.6, 6.1, 12);
+        p.box(1.15, 0.4, 1.15, 'stone', 0x9a958c, sx, 0.2, 6.1);
+        p.box(1.15, 0.4, 1.15, 'stone', 0x9a958c, sx, 5.4, 6.1);
+        p.colliders.push({ x: sx, z: 6.1, r: 0.55 });
+      }
+      p.box(13.4, 0.55, 2.6, 'stone', 0xa8a195, 0, 5.85, 5.6);         // Architrav
+      p.prism(8.6, 2.0, 2.4, 'stone', 0xb5aea2, 0, 6.12, 5.6);         // Giebel
+      p.cyl(0.95, 0.95, 0.18, 'emissive', 0xffd23a, 0, 6.85, 6.95, 18,
+            { rx: Math.PI / 2 });                                       // Goldmünze
+      p.box(5.4, 0.85, 0.14, 'planks', 0x5d4030, 0, 4.75, 4.62);       // Schild
+      p.box(4.6, 0.2, 0.16, 'plain', 0xffd23a, 0, 4.75, 4.64);
+      tuerDoppelOffen(p, 0, 4.5, 0, 3.2, 3.8, 0x4c3520);
+      fenster(p, -4.8, 3.3, 4.52, 0, 1.0, 1.9); fenster(p, 4.8, 3.3, 4.52, 0, 1.0, 1.9);
+      fenster(p, -4, 3.3, -4.52, Math.PI); fenster(p, 0, 3.3, -4.52, Math.PI);
+      fenster(p, 4, 3.3, -4.52, Math.PI);
+      fenster(p, 6.52, 3.3, -2, Math.PI / 2); fenster(p, 6.52, 3.3, 2, Math.PI / 2);
+      fenster(p, -6.52, 3.3, -2, -Math.PI / 2); fenster(p, -6.52, 3.3, 2, -Math.PI / 2);
+      wandLaterne(p, -2.4, 3.6, 4.8); wandLaterne(p, 2.4, 3.6, 4.8);
+      p.box(6.4, 0.22, 2.4, 'stone', 0xa39d94, 0, 0.11, 5.6);          // Treppenpodest
+      // Innen: Auktionstisch, Bieterbänke, Regale, Truhen
+      deckenbalken(p, 0, 0, 13, 9, 5.32);
+      theke(p, 0, -3.35, 0, 6.4);
+      regal(p, -5.9, -1.5, Math.PI / 2, 3.6);
+      regal(p, 5.9, -1.5, -Math.PI / 2, 3.6);
+      for (const z of [0.6, 2.3]) { bank(p, -2.6, z, 0, 3.4); bank(p, 2.6, z, 0, 3.4); }
+      truhe(p, -4.9, -3.6, 0.15); truhe(p, 4.9, -3.6, -0.1);
+      kisteInnen(p, -5.4, 3.5, 0.3, 0.9); kisteInnen(p, 5.4, 3.5, -0.2, 0.9);
+      teppich(p, 0, 0.9, 0, 2.4, 6.4, 0x6e3a4a);
+      return ende(p, 'auktionshaus');
+    },
+  },
+  saegewerk: {
+    name: 'Sägewerk', category: 'Gebäude', footprint: 4.4, height: 5.6,
+    build() {
+      const p = new Parts();
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) {            // Pfosten
+        p.box(0.32, 3.9, 0.32, 'planks', HOLZ_DUNKEL, sx * 4.3, 1.95, sz * 2.9);
+        p.colliders.push({ x: sx * 4.3, z: sz * 2.9, r: 0.26 });
+      }
+      p.box(9.2, 3.4, 0.24, 'planks', 0x8a6a4e, 0, 1.7, -2.95);        // Rückwand
+      p.colliders.push({ x: 0, z: -2.95, w: 9.2, d: 0.3 });
+      p.prism(10.2, 2.1, 7.6, 'thatch', 0xb09a6a, 0, 3.9, 0);          // Dach
+      p.box(0.3, 0.24, 7.7, 'planks', HOLZ_DUNKEL, 0, 6.04, 0);
+      // Sägetisch mit Kreissägeblatt + Stamm
+      p.box(4.6, 0.85, 1.5, 'planks', 0x7d5c3d, 0, 0.45, 0.2);
+      p.box(4.9, 0.14, 1.8, 'planks', 0xa87f57, 0, 0.95, 0.2);
+      p.cyl(0.95, 0.95, 0.09, 'plain', 0xb8bcc2, 0, 1.45, 0.2, 22, { rx: Math.PI / 2 });
+      p.cyl(0.2, 0.2, 0.2, 'plain', 0x3c4046, 0, 1.45, 0.2, 10, { rx: Math.PI / 2 });
+      for (let i = 0; i < 12; i++) {                                   // Zähne
+        const a = (i / 12) * Math.PI * 2;
+        p.box(0.13, 0.22, 0.09, 'plain', 0x9aa0a8,
+              Math.cos(a) * 0.98, 1.45 + Math.sin(a) * 0.98, 0.2, { rz: a });
+      }
+      p.cyl(0.34, 0.38, 4.2, 'planks', 0x8a6844, -1.6, 1.32, 0.95, 10,
+            { rz: Math.PI / 2 });                                       // Stamm auf dem Tisch
+      p.colliders.push({ x: 0, z: 0.2, w: 4.9, d: 1.9 });
+      holzStapel(p, -3.4, 2.2, 0.2);
+      holzStapel(p, 3.5, 2.1, -0.15);
+      p.colliders.push({ x: -3.4, z: 2.2, r: 1.0 }, { x: 3.5, z: 2.1, r: 1.0 });
+      for (let i = 0; i < 4; i++)                                      // Bretterstapel
+        p.box(3.4, 0.13, 0.85, 'planks', i % 2 ? 0xb08c5e : 0xa87f57,
+              3.1, 0.16 + i * 0.17, -1.9, { ry: 0.06 * (i - 1) });
+      p.colliders.push({ x: 3.1, z: -1.9, w: 3.4, d: 0.95 });
+      stein(p, 0.8, 'plain', 0xd8c49a, -3.2, 0.3, -1.8, 1.3, 0.55, 1.1, 0.4, 521); // Sägemehl
+      return ende(p, 'saegewerk');
+    },
+  },
+  'marktstand-stoff': {
+    name: 'Marktstand (Stoffe)', category: 'Deko', footprint: 2.1, height: 3.1,
+    build() {
+      const p = new Parts();
+      p.box(3.6, 1.05, 1.5, 'planks', HOLZ, 0, 0.53, 0.35);
+      p.box(3.8, 0.12, 1.7, 'planks', 0xb08c5e, 0, 1.12, 0.35);
+      for (const sx of [-1, 1]) for (const sz of [-1, 1])
+        p.box(0.16, 2.9, 0.16, 'planks', HOLZ_DUNKEL, sx * 1.85, 1.45, sz * 1.05);
+      for (let i = 0; i < 6; i++)                                      // grün/goldene Markise
+        p.box(0.72, 0.07, 2.9, 'plain', i % 2 ? 0xe8d9a8 : 0x3f6e4e,
+              -1.8 + i * 0.72, 3.05, 0, { rx: 0.18 });
+      p.box(4.3, 0.34, 0.06, 'plain', 0x3f6e4e, 0, 2.72, 1.42);
+      const stoffe = [0x7a4a8e, 0x3f5e78, 0xc2546a, 0xe0b84a, 0x5c8a4a];
+      stoffe.forEach((hex, i) =>                                       // Stoffballen
+        p.cyl(0.19, 0.19, 1.25, 'plain', hex, -1.35 + i * 0.68, 1.42, 0.35, 9,
+              { rx: Math.PI / 2 }));
+      p.box(0.9, 0.5, 0.7, 'planks', 0xb08c5e, 2.3, 0.25, 0.8, { ry: 0.3 });
+      p.colliders.push({ x: 0, z: 0.35, w: 3.6, d: 1.5 });
+      for (const sx of [-1, 1]) for (const sz of [-1, 1])
+        p.colliders.push({ x: sx * 1.85, z: sz * 1.05, r: 0.14 });
+      return ende(p, 'marktstand-stoff');
+    },
+  },
+  'marktstand-fisch': {
+    name: 'Marktstand (Fisch)', category: 'Hafen', footprint: 2.1, height: 3.1,
+    build() {
+      const p = new Parts();
+      p.box(3.6, 1.05, 1.5, 'planks', 0x8a7a62, 0, 0.53, 0.35);
+      p.box(3.8, 0.12, 1.7, 'planks', 0xb8a888, 0, 1.12, 0.35);
+      for (const sx of [-1, 1]) for (const sz of [-1, 1])
+        p.box(0.16, 2.9, 0.16, 'planks', HOLZ_DUNKEL, sx * 1.85, 1.45, sz * 1.05);
+      for (let i = 0; i < 6; i++)                                      // blau/weiße Markise
+        p.box(0.72, 0.07, 2.9, 'plain', i % 2 ? 0xf0f2ee : 0x3a6e8e,
+              -1.8 + i * 0.72, 3.05, 0, { rx: 0.18 });
+      p.box(4.3, 0.34, 0.06, 'plain', 0x3a6e8e, 0, 2.72, 1.42);
+      for (let k = 0; k < 3; k++) {                                    // Fischkisten
+        p.box(0.95, 0.32, 0.8, 'planks', 0xa8906c, -1.25 + k * 1.25, 1.34, 0.35);
+        for (let i = 0; i < 3; i++)
+          p.sph(0.13, 'plain', i % 2 ? 0xb8c8cc : 0x8fb0c0,
+                -1.5 + k * 1.25 + i * 0.28, 1.56, 0.3 + (i % 2) * 0.22, 1.9, 0.55, 0.7);
+      }
+      p.cyl(0.36, 0.3, 0.78, 'planks', 0x7d6a4e, -2.3, 0.39, 0.85, 10); // Salzfass
+      p.colliders.push({ x: 0, z: 0.35, w: 3.6, d: 1.5 });
+      for (const sx of [-1, 1]) for (const sz of [-1, 1])
+        p.colliders.push({ x: sx * 1.85, z: sz * 1.05, r: 0.14 });
+      p.colliders.push({ x: -2.3, z: 0.85, r: 0.4 });
+      return ende(p, 'marktstand-fisch');
     },
   },
 };

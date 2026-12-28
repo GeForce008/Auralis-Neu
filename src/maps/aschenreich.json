@@ -1,0 +1,2399 @@
+{
+ "version": 1,
+ "id": "aschenreich",
+ "name": "Aschenreich",
+ "size": 384,
+ "spawn": {
+  "x": 0,
+  "z": 154,
+  "yaw": 3.141592653589793
+ },
+ "terrain": {
+  "seed": 1107,
+  "heightScale": 4,
+  "texture": "dirt",
+  "flatten": [
+   {
+    "x": 0,
+    "z": 118,
+    "r": 62
+   },
+   {
+    "x": 0,
+    "z": -138,
+    "r": 46
+   },
+   {
+    "x": 0,
+    "z": 20,
+    "r": 30
+   }
+  ]
+ },
+ "objects": [
+  {
+   "id": "aschenreich-c1-klippe",
+   "type": "klippe",
+   "x": 0,
+   "y": 0,
+   "z": 178,
+   "ry": 0.4,
+   "s": 1.7
+  },
+  {
+   "id": "aschenreich-c2-klippe",
+   "type": "klippe",
+   "x": 25.33,
+   "y": 0,
+   "z": 176.19,
+   "ry": 0.54,
+   "s": 1.95
+  },
+  {
+   "id": "aschenreich-c3-klippe",
+   "type": "klippe",
+   "x": 50.15,
+   "y": 0,
+   "z": 170.79,
+   "ry": 0.69,
+   "s": 2.2
+  },
+  {
+   "id": "aschenreich-c4-klippe",
+   "type": "klippe",
+   "x": 73.94,
+   "y": 0,
+   "z": 161.91,
+   "ry": 0.83,
+   "s": 1.7
+  },
+  {
+   "id": "aschenreich-c5-klippe",
+   "type": "klippe",
+   "x": 96.23,
+   "y": 0,
+   "z": 149.74,
+   "ry": 0.97,
+   "s": 1.95
+  },
+  {
+   "id": "aschenreich-c6-klippe",
+   "type": "klippe",
+   "x": 116.57,
+   "y": 0,
+   "z": 134.52,
+   "ry": 1.11,
+   "s": 2.2
+  },
+  {
+   "id": "aschenreich-c7-klippe",
+   "type": "klippe",
+   "x": 134.52,
+   "y": 0,
+   "z": 116.57,
+   "ry": 1.26,
+   "s": 1.7
+  },
+  {
+   "id": "aschenreich-c8-klippe",
+   "type": "klippe",
+   "x": 149.74,
+   "y": 0,
+   "z": 96.23,
+   "ry": 1.4,
+   "s": 1.95
+  },
+  {
+   "id": "aschenreich-c9-klippe",
+   "type": "klippe",
+   "x": 161.91,
+   "y": 0,
+   "z": 73.94,
+   "ry": 1.54,
+   "s": 2.2
+  },
+  {
+   "id": "aschenreich-c10-klippe",
+   "type": "klippe",
+   "x": 170.79,
+   "y": 0,
+   "z": 50.15,
+   "ry": 1.69,
+   "s": 1.7
+  },
+  {
+   "id": "aschenreich-c11-klippe",
+   "type": "klippe",
+   "x": 176.19,
+   "y": 0,
+   "z": 25.33,
+   "ry": 1.83,
+   "s": 1.95
+  },
+  {
+   "id": "aschenreich-c12-klippe",
+   "type": "klippe",
+   "x": 178,
+   "y": 0,
+   "z": 0,
+   "ry": 1.97,
+   "s": 2.2
+  },
+  {
+   "id": "aschenreich-c13-klippe",
+   "type": "klippe",
+   "x": 176.19,
+   "y": 0,
+   "z": -25.33,
+   "ry": 2.11,
+   "s": 1.7
+  },
+  {
+   "id": "aschenreich-c14-klippe",
+   "type": "klippe",
+   "x": 170.79,
+   "y": 0,
+   "z": -50.15,
+   "ry": 2.26,
+   "s": 1.95
+  },
+  {
+   "id": "aschenreich-c15-klippe",
+   "type": "klippe",
+   "x": 161.91,
+   "y": 0,
+   "z": -73.94,
+   "ry": 2.4,
+   "s": 2.2
+  },
+  {
+   "id": "aschenreich-c16-klippe",
+   "type": "klippe",
+   "x": 149.74,
+   "y": 0,
+   "z": -96.23,
+   "ry": 2.54,
+   "s": 1.7
+  },
+  {
+   "id": "aschenreich-c17-klippe",
+   "type": "klippe",
+   "x": 134.52,
+   "y": 0,
+   "z": -116.57,
+   "ry": 2.68,
+   "s": 1.95
+  },
+  {
+   "id": "aschenreich-c18-klippe",
+   "type": "klippe",
+   "x": 116.57,
+   "y": 0,
+   "z": -134.52,
+   "ry": 2.83,
+   "s": 2.2
+  },
+  {
+   "id": "aschenreich-c19-klippe",
+   "type": "klippe",
+   "x": 96.23,
+   "y": 0,
+   "z": -149.74,
+   "ry": 2.97,
+   "s": 1.7
+  },
+  {
+   "id": "aschenreich-c20-klippe",
+   "type": "klippe",
+   "x": 73.94,
+   "y": 0,
+   "z": -161.91,
+   "ry": 3.11,
+   "s": 1.95
+  },
+  {
+   "id": "aschenreich-c21-klippe",
+   "type": "klippe",
+   "x": 50.15,
+   "y": 0,
+   "z": -170.79,
+   "ry": 3.26,
+   "s": 2.2
+  },
+  {
+   "id": "aschenreich-c22-klippe",
+   "type": "klippe",
+   "x": 25.33,
+   "y": 0,
+   "z": -176.19,
+   "ry": 3.4,
+   "s": 1.7
+  },
+  {
+   "id": "aschenreich-c23-klippe",
+   "type": "klippe",
+   "x": 0,
+   "y": 0,
+   "z": -178,
+   "ry": 3.54,
+   "s": 1.95
+  },
+  {
+   "id": "aschenreich-c24-klippe",
+   "type": "klippe",
+   "x": -25.33,
+   "y": 0,
+   "z": -176.19,
+   "ry": 3.68,
+   "s": 2.2
+  },
+  {
+   "id": "aschenreich-c25-klippe",
+   "type": "klippe",
+   "x": -50.15,
+   "y": 0,
+   "z": -170.79,
+   "ry": 3.83,
+   "s": 1.7
+  },
+  {
+   "id": "aschenreich-c26-klippe",
+   "type": "klippe",
+   "x": -73.94,
+   "y": 0,
+   "z": -161.91,
+   "ry": 3.97,
+   "s": 1.95
+  },
+  {
+   "id": "aschenreich-c27-klippe",
+   "type": "klippe",
+   "x": -96.23,
+   "y": 0,
+   "z": -149.74,
+   "ry": 4.11,
+   "s": 2.2
+  },
+  {
+   "id": "aschenreich-c28-klippe",
+   "type": "klippe",
+   "x": -116.57,
+   "y": 0,
+   "z": -134.52,
+   "ry": 4.26,
+   "s": 1.7
+  },
+  {
+   "id": "aschenreich-c29-klippe",
+   "type": "klippe",
+   "x": -134.52,
+   "y": 0,
+   "z": -116.57,
+   "ry": 4.4,
+   "s": 1.95
+  },
+  {
+   "id": "aschenreich-c30-klippe",
+   "type": "klippe",
+   "x": -149.74,
+   "y": 0,
+   "z": -96.23,
+   "ry": 4.54,
+   "s": 2.2
+  },
+  {
+   "id": "aschenreich-c31-klippe",
+   "type": "klippe",
+   "x": -161.91,
+   "y": 0,
+   "z": -73.94,
+   "ry": 4.68,
+   "s": 1.7
+  },
+  {
+   "id": "aschenreich-c32-klippe",
+   "type": "klippe",
+   "x": -170.79,
+   "y": 0,
+   "z": -50.15,
+   "ry": 4.83,
+   "s": 1.95
+  },
+  {
+   "id": "aschenreich-c33-klippe",
+   "type": "klippe",
+   "x": -176.19,
+   "y": 0,
+   "z": -25.33,
+   "ry": 4.97,
+   "s": 2.2
+  },
+  {
+   "id": "aschenreich-c34-klippe",
+   "type": "klippe",
+   "x": -178,
+   "y": 0,
+   "z": 0,
+   "ry": 5.11,
+   "s": 1.7
+  },
+  {
+   "id": "aschenreich-c35-klippe",
+   "type": "klippe",
+   "x": -176.19,
+   "y": 0,
+   "z": 25.33,
+   "ry": 5.26,
+   "s": 1.95
+  },
+  {
+   "id": "aschenreich-c36-klippe",
+   "type": "klippe",
+   "x": -170.79,
+   "y": 0,
+   "z": 50.15,
+   "ry": 5.4,
+   "s": 2.2
+  },
+  {
+   "id": "aschenreich-c37-klippe",
+   "type": "klippe",
+   "x": -161.91,
+   "y": 0,
+   "z": 73.94,
+   "ry": 5.54,
+   "s": 1.7
+  },
+  {
+   "id": "aschenreich-c38-klippe",
+   "type": "klippe",
+   "x": -149.74,
+   "y": 0,
+   "z": 96.23,
+   "ry": 5.68,
+   "s": 1.95
+  },
+  {
+   "id": "aschenreich-c39-klippe",
+   "type": "klippe",
+   "x": -134.52,
+   "y": 0,
+   "z": 116.57,
+   "ry": 5.83,
+   "s": 2.2
+  },
+  {
+   "id": "aschenreich-c40-klippe",
+   "type": "klippe",
+   "x": -116.57,
+   "y": 0,
+   "z": 134.52,
+   "ry": 5.97,
+   "s": 1.7
+  },
+  {
+   "id": "aschenreich-c41-klippe",
+   "type": "klippe",
+   "x": -96.23,
+   "y": 0,
+   "z": 149.74,
+   "ry": 6.11,
+   "s": 1.95
+  },
+  {
+   "id": "aschenreich-c42-klippe",
+   "type": "klippe",
+   "x": -73.94,
+   "y": 0,
+   "z": 161.91,
+   "ry": 6.25,
+   "s": 2.2
+  },
+  {
+   "id": "aschenreich-c43-klippe",
+   "type": "klippe",
+   "x": -50.15,
+   "y": 0,
+   "z": 170.79,
+   "ry": 6.4,
+   "s": 1.7
+  },
+  {
+   "id": "aschenreich-c44-klippe",
+   "type": "klippe",
+   "x": -25.33,
+   "y": 0,
+   "z": 176.19,
+   "ry": 6.54,
+   "s": 1.95
+  },
+  {
+   "id": "aschenreich-c45-lava-fluss",
+   "type": "lava-fluss",
+   "x": -146,
+   "y": 0,
+   "z": 24.57,
+   "ry": -0.06,
+   "s": 1
+  },
+  {
+   "id": "aschenreich-c46-lava-fluss",
+   "type": "lava-fluss",
+   "x": -137.4,
+   "y": 0,
+   "z": 23.92,
+   "ry": -0.09,
+   "s": 1
+  },
+  {
+   "id": "aschenreich-c47-lava-fluss",
+   "type": "lava-fluss",
+   "x": -128.8,
+   "y": 0,
+   "z": 23.01,
+   "ry": -0.11,
+   "s": 1
+  },
+  {
+   "id": "aschenreich-c48-lava-fluss",
+   "type": "lava-fluss",
+   "x": -120.2,
+   "y": 0,
+   "z": 21.92,
+   "ry": -0.13,
+   "s": 1
+  },
+  {
+   "id": "aschenreich-c49-lava-fluss",
+   "type": "lava-fluss",
+   "x": -111.6,
+   "y": 0,
+   "z": 20.7,
+   "ry": -0.14,
+   "s": 1
+  },
+  {
+   "id": "aschenreich-c50-lava-fluss",
+   "type": "lava-fluss",
+   "x": -103,
+   "y": 0,
+   "z": 19.44,
+   "ry": -0.14,
+   "s": 1
+  },
+  {
+   "id": "aschenreich-c51-lava-fluss",
+   "type": "lava-fluss",
+   "x": -94.4,
+   "y": 0,
+   "z": 18.21,
+   "ry": -0.13,
+   "s": 1
+  },
+  {
+   "id": "aschenreich-c52-lava-fluss",
+   "type": "lava-fluss",
+   "x": -85.8,
+   "y": 0,
+   "z": 17.1,
+   "ry": -0.11,
+   "s": 1
+  },
+  {
+   "id": "aschenreich-c53-lava-fluss",
+   "type": "lava-fluss",
+   "x": -77.2,
+   "y": 0,
+   "z": 16.18,
+   "ry": -0.09,
+   "s": 1
+  },
+  {
+   "id": "aschenreich-c54-lava-fluss",
+   "type": "lava-fluss",
+   "x": -68.6,
+   "y": 0,
+   "z": 15.49,
+   "ry": -0.06,
+   "s": 1
+  },
+  {
+   "id": "aschenreich-c55-lava-fluss",
+   "type": "lava-fluss",
+   "x": -60,
+   "y": 0,
+   "z": 15.09,
+   "ry": -0.03,
+   "s": 1
+  },
+  {
+   "id": "aschenreich-c56-lava-fluss",
+   "type": "lava-fluss",
+   "x": -51.4,
+   "y": 0,
+   "z": 15.01,
+   "ry": 0.01,
+   "s": 1
+  },
+  {
+   "id": "aschenreich-c57-lava-fluss",
+   "type": "lava-fluss",
+   "x": -42.8,
+   "y": 0,
+   "z": 15.24,
+   "ry": 0.04,
+   "s": 1
+  },
+  {
+   "id": "aschenreich-c58-lava-fluss",
+   "type": "lava-fluss",
+   "x": -34.2,
+   "y": 0,
+   "z": 15.78,
+   "ry": 0.07,
+   "s": 1
+  },
+  {
+   "id": "aschenreich-c59-lava-fluss",
+   "type": "lava-fluss",
+   "x": -25.6,
+   "y": 0,
+   "z": 16.58,
+   "ry": 0.1,
+   "s": 1
+  },
+  {
+   "id": "aschenreich-c60-lava-fluss",
+   "type": "lava-fluss",
+   "x": -17,
+   "y": 0,
+   "z": 17.6,
+   "ry": 0.12,
+   "s": 1
+  },
+  {
+   "id": "aschenreich-c61-lava-fluss",
+   "type": "lava-fluss",
+   "x": 17.4,
+   "y": 0,
+   "z": 22.45,
+   "ry": 0.12,
+   "s": 1
+  },
+  {
+   "id": "aschenreich-c62-lava-fluss",
+   "type": "lava-fluss",
+   "x": 26,
+   "y": 0,
+   "z": 23.46,
+   "ry": 0.1,
+   "s": 1
+  },
+  {
+   "id": "aschenreich-c63-lava-fluss",
+   "type": "lava-fluss",
+   "x": 34.6,
+   "y": 0,
+   "z": 24.25,
+   "ry": 0.07,
+   "s": 1
+  },
+  {
+   "id": "aschenreich-c64-lava-fluss",
+   "type": "lava-fluss",
+   "x": 43.2,
+   "y": 0,
+   "z": 24.78,
+   "ry": 0.04,
+   "s": 1
+  },
+  {
+   "id": "aschenreich-c65-lava-fluss",
+   "type": "lava-fluss",
+   "x": 51.8,
+   "y": 0,
+   "z": 24.99,
+   "ry": 0.01,
+   "s": 1
+  },
+  {
+   "id": "aschenreich-c66-lava-fluss",
+   "type": "lava-fluss",
+   "x": 60.4,
+   "y": 0,
+   "z": 24.89,
+   "ry": -0.03,
+   "s": 1
+  },
+  {
+   "id": "aschenreich-c67-lava-fluss",
+   "type": "lava-fluss",
+   "x": 69,
+   "y": 0,
+   "z": 24.48,
+   "ry": -0.06,
+   "s": 1
+  },
+  {
+   "id": "aschenreich-c68-lava-fluss",
+   "type": "lava-fluss",
+   "x": 77.6,
+   "y": 0,
+   "z": 23.79,
+   "ry": -0.09,
+   "s": 1
+  },
+  {
+   "id": "aschenreich-c69-lava-fluss",
+   "type": "lava-fluss",
+   "x": 86.2,
+   "y": 0,
+   "z": 22.85,
+   "ry": -0.12,
+   "s": 1
+  },
+  {
+   "id": "aschenreich-c70-lava-fluss",
+   "type": "lava-fluss",
+   "x": 94.8,
+   "y": 0,
+   "z": 21.73,
+   "ry": -0.13,
+   "s": 1
+  },
+  {
+   "id": "aschenreich-c71-lava-fluss",
+   "type": "lava-fluss",
+   "x": 103.4,
+   "y": 0,
+   "z": 20.5,
+   "ry": -0.14,
+   "s": 1
+  },
+  {
+   "id": "aschenreich-c72-lava-fluss",
+   "type": "lava-fluss",
+   "x": 112,
+   "y": 0,
+   "z": 19.24,
+   "ry": -0.14,
+   "s": 1
+  },
+  {
+   "id": "aschenreich-c73-lava-fluss",
+   "type": "lava-fluss",
+   "x": 120.6,
+   "y": 0,
+   "z": 18.03,
+   "ry": -0.13,
+   "s": 1
+  },
+  {
+   "id": "aschenreich-c74-lava-fluss",
+   "type": "lava-fluss",
+   "x": 129.2,
+   "y": 0,
+   "z": 16.94,
+   "ry": -0.11,
+   "s": 1
+  },
+  {
+   "id": "aschenreich-c75-lava-fluss",
+   "type": "lava-fluss",
+   "x": 137.8,
+   "y": 0,
+   "z": 16.05,
+   "ry": -0.09,
+   "s": 1
+  },
+  {
+   "id": "aschenreich-c76-bruecke",
+   "type": "bruecke",
+   "x": 0,
+   "y": 0,
+   "z": 20,
+   "ry": 0,
+   "s": 1.35
+  },
+  {
+   "id": "aschenreich-c77-lava-see",
+   "type": "lava-see",
+   "x": -72,
+   "y": 0,
+   "z": -64,
+   "ry": 0,
+   "s": 2.3
+  },
+  {
+   "id": "aschenreich-c78-lava-see",
+   "type": "lava-see",
+   "x": 78,
+   "y": 0,
+   "z": -78,
+   "ry": 1,
+   "s": 2
+  },
+  {
+   "id": "aschenreich-c79-lava-see",
+   "type": "lava-see",
+   "x": -118,
+   "y": 0,
+   "z": 34,
+   "ry": 2,
+   "s": 1.6
+  },
+  {
+   "id": "aschenreich-c80-lava-see",
+   "type": "lava-see",
+   "x": 122,
+   "y": 0,
+   "z": 44,
+   "ry": 0.5,
+   "s": 1.7
+  },
+  {
+   "id": "aschenreich-c81-lava-see",
+   "type": "lava-see",
+   "x": -44,
+   "y": 0,
+   "z": -132,
+   "ry": 0,
+   "s": 1.5
+  },
+  {
+   "id": "aschenreich-c82-lava-see",
+   "type": "lava-see",
+   "x": 46,
+   "y": 0,
+   "z": -132,
+   "ry": 0,
+   "s": 1.5
+  },
+  {
+   "id": "aschenreich-c83-lava-see",
+   "type": "lava-see",
+   "x": -96,
+   "y": 0,
+   "z": 118,
+   "ry": 0,
+   "s": 1.4
+  },
+  {
+   "id": "aschenreich-c84-lava-see",
+   "type": "lava-see",
+   "x": 102,
+   "y": 0,
+   "z": 108,
+   "ry": 0,
+   "s": 1.3
+  },
+  {
+   "id": "aschenreich-c85-haus-holzhuette",
+   "type": "haus-holzhuette",
+   "x": -24,
+   "y": 0,
+   "z": 104,
+   "ry": 0.9,
+   "s": 1
+  },
+  {
+   "id": "aschenreich-c86-haus-holzhuette",
+   "type": "haus-holzhuette",
+   "x": 24,
+   "y": 0,
+   "z": 102,
+   "ry": -0.9,
+   "s": 1
+  },
+  {
+   "id": "aschenreich-c87-haus-stein",
+   "type": "haus-stein",
+   "x": -30,
+   "y": 0,
+   "z": 132,
+   "ry": 2.4,
+   "s": 1
+  },
+  {
+   "id": "aschenreich-c88-zelt",
+   "type": "zelt",
+   "x": 30,
+   "y": 0,
+   "z": 130,
+   "ry": -2.5,
+   "s": 1
+  },
+  {
+   "id": "aschenreich-c89-schmiede",
+   "type": "schmiede",
+   "x": 17,
+   "y": 0,
+   "z": 122,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "aschenreich-c90-marktstand",
+   "type": "marktstand",
+   "x": -13,
+   "y": 0,
+   "z": 120,
+   "ry": 1.57,
+   "s": 1
+  },
+  {
+   "id": "aschenreich-c91-lagerfeuer",
+   "type": "lagerfeuer",
+   "x": 0,
+   "y": 0,
+   "z": 112,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "aschenreich-c92-feuer-schale",
+   "type": "feuer-schale",
+   "x": -7,
+   "y": 0,
+   "z": 146,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "aschenreich-c93-feuer-schale",
+   "type": "feuer-schale",
+   "x": 7,
+   "y": 0,
+   "z": 146,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "aschenreich-c94-felsbogen",
+   "type": "felsbogen",
+   "x": 0,
+   "y": 0,
+   "z": 156,
+   "ry": 0,
+   "s": 1.25
+  },
+  {
+   "id": "aschenreich-c95-kiste",
+   "type": "kiste",
+   "x": 10.52,
+   "y": 0,
+   "z": 135.9,
+   "ry": 2.79,
+   "s": 1.18
+  },
+  {
+   "id": "aschenreich-c96-kiste",
+   "type": "kiste",
+   "x": -20.6,
+   "y": 0,
+   "z": 132.37,
+   "ry": 0.68,
+   "s": 1.05
+  },
+  {
+   "id": "aschenreich-c97-kiste",
+   "type": "kiste",
+   "x": -7.97,
+   "y": 0,
+   "z": 139.86,
+   "ry": 5.15,
+   "s": 0.95
+  },
+  {
+   "id": "aschenreich-c98-kiste",
+   "type": "kiste",
+   "x": -19.16,
+   "y": 0,
+   "z": 118.73,
+   "ry": 4.27,
+   "s": 1.06
+  },
+  {
+   "id": "aschenreich-c99-kiste",
+   "type": "kiste",
+   "x": 1.63,
+   "y": 0,
+   "z": 119.09,
+   "ry": 5.68,
+   "s": 1
+  },
+  {
+   "id": "aschenreich-c100-kiste",
+   "type": "kiste",
+   "x": -24.02,
+   "y": 0,
+   "z": 135.9,
+   "ry": 0.5,
+   "s": 1.14
+  },
+  {
+   "id": "aschenreich-c101-kiste",
+   "type": "kiste",
+   "x": -30.21,
+   "y": 0,
+   "z": 101.49,
+   "ry": 4.98,
+   "s": 0.91
+  },
+  {
+   "id": "aschenreich-c102-kiste",
+   "type": "kiste",
+   "x": -11.11,
+   "y": 0,
+   "z": 117.06,
+   "ry": 1.56,
+   "s": 1.16
+  },
+  {
+   "id": "aschenreich-c103-fass",
+   "type": "fass",
+   "x": -9.98,
+   "y": 0,
+   "z": 115.74,
+   "ry": 4.93,
+   "s": 0.96
+  },
+  {
+   "id": "aschenreich-c104-fass",
+   "type": "fass",
+   "x": 5.94,
+   "y": 0,
+   "z": 139.82,
+   "ry": 2.63,
+   "s": 0.96
+  },
+  {
+   "id": "aschenreich-c105-fass",
+   "type": "fass",
+   "x": 28.98,
+   "y": 0,
+   "z": 125.71,
+   "ry": 5.13,
+   "s": 0.96
+  },
+  {
+   "id": "aschenreich-c106-fass",
+   "type": "fass",
+   "x": -5.99,
+   "y": 0,
+   "z": 126.25,
+   "ry": 2.06,
+   "s": 1.01
+  },
+  {
+   "id": "aschenreich-c107-fass",
+   "type": "fass",
+   "x": 14.79,
+   "y": 0,
+   "z": 117.07,
+   "ry": 6.09,
+   "s": 1
+  },
+  {
+   "id": "aschenreich-c108-fass",
+   "type": "fass",
+   "x": 24.95,
+   "y": 0,
+   "z": 109.26,
+   "ry": 3.2,
+   "s": 1
+  },
+  {
+   "id": "aschenreich-c109-obsidian-fels",
+   "type": "obsidian-fels",
+   "x": 153.17,
+   "y": 0,
+   "z": -90.09,
+   "ry": 0.2,
+   "s": 1.62
+  },
+  {
+   "id": "aschenreich-c110-obsidian-fels",
+   "type": "obsidian-fels",
+   "x": 146.93,
+   "y": 0,
+   "z": -141.07,
+   "ry": 3.97,
+   "s": 1.08
+  },
+  {
+   "id": "aschenreich-c111-obsidian-fels",
+   "type": "obsidian-fels",
+   "x": 40.27,
+   "y": 0,
+   "z": -1.36,
+   "ry": 0.79,
+   "s": 0.89
+  },
+  {
+   "id": "aschenreich-c112-obsidian-fels",
+   "type": "obsidian-fels",
+   "x": 10.1,
+   "y": 0,
+   "z": -109.64,
+   "ry": 5.73,
+   "s": 1.52
+  },
+  {
+   "id": "aschenreich-c113-obsidian-fels",
+   "type": "obsidian-fels",
+   "x": -49.07,
+   "y": 0,
+   "z": 102.94,
+   "ry": 2.48,
+   "s": 1.13
+  },
+  {
+   "id": "aschenreich-c114-obsidian-fels",
+   "type": "obsidian-fels",
+   "x": 137.16,
+   "y": 0,
+   "z": -36.7,
+   "ry": 3.64,
+   "s": 1.12
+  },
+  {
+   "id": "aschenreich-c115-obsidian-fels",
+   "type": "obsidian-fels",
+   "x": -143.31,
+   "y": 0,
+   "z": 119.3,
+   "ry": 4.78,
+   "s": 1.68
+  },
+  {
+   "id": "aschenreich-c116-obsidian-fels",
+   "type": "obsidian-fels",
+   "x": 126,
+   "y": 0,
+   "z": -82.85,
+   "ry": 2.63,
+   "s": 1.17
+  },
+  {
+   "id": "aschenreich-c117-obsidian-fels",
+   "type": "obsidian-fels",
+   "x": -150.54,
+   "y": 0,
+   "z": 137.65,
+   "ry": 4.61,
+   "s": 1.01
+  },
+  {
+   "id": "aschenreich-c118-obsidian-fels",
+   "type": "obsidian-fels",
+   "x": -52.14,
+   "y": 0,
+   "z": -61.5,
+   "ry": 2.23,
+   "s": 1.74
+  },
+  {
+   "id": "aschenreich-c119-obsidian-fels",
+   "type": "obsidian-fels",
+   "x": 33.93,
+   "y": 0,
+   "z": 32.11,
+   "ry": 1.84,
+   "s": 1.98
+  },
+  {
+   "id": "aschenreich-c120-obsidian-fels",
+   "type": "obsidian-fels",
+   "x": -125.35,
+   "y": 0,
+   "z": -70.35,
+   "ry": 2.1,
+   "s": 1.93
+  },
+  {
+   "id": "aschenreich-c121-obsidian-fels",
+   "type": "obsidian-fels",
+   "x": 105.94,
+   "y": 0,
+   "z": -29.89,
+   "ry": 5.31,
+   "s": 1.86
+  },
+  {
+   "id": "aschenreich-c122-obsidian-fels",
+   "type": "obsidian-fels",
+   "x": 155.27,
+   "y": 0,
+   "z": -51.85,
+   "ry": 5.69,
+   "s": 1.74
+  },
+  {
+   "id": "aschenreich-c123-obsidian-fels",
+   "type": "obsidian-fels",
+   "x": -128.74,
+   "y": 0,
+   "z": 40.48,
+   "ry": 0.19,
+   "s": 1.21
+  },
+  {
+   "id": "aschenreich-c124-obsidian-fels",
+   "type": "obsidian-fels",
+   "x": -27.43,
+   "y": 0,
+   "z": -11.3,
+   "ry": 2.67,
+   "s": 1.42
+  },
+  {
+   "id": "aschenreich-c125-obsidian-fels",
+   "type": "obsidian-fels",
+   "x": -94.53,
+   "y": 0,
+   "z": 97.38,
+   "ry": 2.09,
+   "s": 1.55
+  },
+  {
+   "id": "aschenreich-c126-obsidian-fels",
+   "type": "obsidian-fels",
+   "x": -56.78,
+   "y": 0,
+   "z": 112.71,
+   "ry": 3.96,
+   "s": 1.26
+  },
+  {
+   "id": "aschenreich-c127-obsidian-fels",
+   "type": "obsidian-fels",
+   "x": -68.85,
+   "y": 0,
+   "z": -63.72,
+   "ry": 2.13,
+   "s": 0.96
+  },
+  {
+   "id": "aschenreich-c128-obsidian-fels",
+   "type": "obsidian-fels",
+   "x": 146.64,
+   "y": 0,
+   "z": 30.2,
+   "ry": 2.38,
+   "s": 1.23
+  },
+  {
+   "id": "aschenreich-c129-obsidian-fels",
+   "type": "obsidian-fels",
+   "x": 151.57,
+   "y": 0,
+   "z": 59.7,
+   "ry": 1.89,
+   "s": 1.03
+  },
+  {
+   "id": "aschenreich-c130-obsidian-fels",
+   "type": "obsidian-fels",
+   "x": -43.85,
+   "y": 0,
+   "z": 72.17,
+   "ry": 1.84,
+   "s": 1.99
+  },
+  {
+   "id": "aschenreich-c131-obsidian-fels",
+   "type": "obsidian-fels",
+   "x": -134.64,
+   "y": 0,
+   "z": 116.14,
+   "ry": 3.75,
+   "s": 1.07
+  },
+  {
+   "id": "aschenreich-c132-obsidian-fels",
+   "type": "obsidian-fels",
+   "x": 47.55,
+   "y": 0,
+   "z": 145.09,
+   "ry": 5.57,
+   "s": 1.35
+  },
+  {
+   "id": "aschenreich-c133-obsidian-fels",
+   "type": "obsidian-fels",
+   "x": 82.71,
+   "y": 0,
+   "z": -51.82,
+   "ry": 4.53,
+   "s": 1.9
+  },
+  {
+   "id": "aschenreich-c134-obsidian-fels",
+   "type": "obsidian-fels",
+   "x": 162.62,
+   "y": 0,
+   "z": 41.12,
+   "ry": 3.57,
+   "s": 1.49
+  },
+  {
+   "id": "aschenreich-c135-obsidian-fels",
+   "type": "obsidian-fels",
+   "x": 44.05,
+   "y": 0,
+   "z": -114.55,
+   "ry": 4.01,
+   "s": 1.3
+  },
+  {
+   "id": "aschenreich-c136-obsidian-fels",
+   "type": "obsidian-fels",
+   "x": -43.61,
+   "y": 0,
+   "z": -98.16,
+   "ry": 4.11,
+   "s": 1.55
+  },
+  {
+   "id": "aschenreich-c137-obsidian-fels",
+   "type": "obsidian-fels",
+   "x": 119.75,
+   "y": 0,
+   "z": -53.49,
+   "ry": 2.5,
+   "s": 1.35
+  },
+  {
+   "id": "aschenreich-c138-obsidian-fels",
+   "type": "obsidian-fels",
+   "x": 94.93,
+   "y": 0,
+   "z": -15.11,
+   "ry": 3.03,
+   "s": 1.91
+  },
+  {
+   "id": "aschenreich-c139-obsidian-fels",
+   "type": "obsidian-fels",
+   "x": 148.34,
+   "y": 0,
+   "z": 119.81,
+   "ry": 2.08,
+   "s": 1.49
+  },
+  {
+   "id": "aschenreich-c140-obsidian-fels",
+   "type": "obsidian-fels",
+   "x": -146,
+   "y": 0,
+   "z": 153.37,
+   "ry": 3.73,
+   "s": 0.9
+  },
+  {
+   "id": "aschenreich-c141-obsidian-fels",
+   "type": "obsidian-fels",
+   "x": 84.21,
+   "y": 0,
+   "z": 78.97,
+   "ry": 1.99,
+   "s": 1.51
+  },
+  {
+   "id": "aschenreich-c142-obsidian-fels",
+   "type": "obsidian-fels",
+   "x": 108.72,
+   "y": 0,
+   "z": -68.8,
+   "ry": 1.66,
+   "s": 0.95
+  },
+  {
+   "id": "aschenreich-c143-obsidian-fels",
+   "type": "obsidian-fels",
+   "x": -131.42,
+   "y": 0,
+   "z": -95.95,
+   "ry": 6.08,
+   "s": 1.89
+  },
+  {
+   "id": "aschenreich-c144-obsidian-fels",
+   "type": "obsidian-fels",
+   "x": -61.98,
+   "y": 0,
+   "z": 133.18,
+   "ry": 0.67,
+   "s": 0.8
+  },
+  {
+   "id": "aschenreich-c145-obsidian-fels",
+   "type": "obsidian-fels",
+   "x": 27.35,
+   "y": 0,
+   "z": 157.52,
+   "ry": 4.89,
+   "s": 1.76
+  },
+  {
+   "id": "aschenreich-c146-obsidian-fels",
+   "type": "obsidian-fels",
+   "x": 33.39,
+   "y": 0,
+   "z": -16.53,
+   "ry": 2.37,
+   "s": 1.03
+  },
+  {
+   "id": "aschenreich-c147-obsidian-fels",
+   "type": "obsidian-fels",
+   "x": 136.38,
+   "y": 0,
+   "z": 137.56,
+   "ry": 0.96,
+   "s": 1.69
+  },
+  {
+   "id": "aschenreich-c148-obsidian-fels",
+   "type": "obsidian-fels",
+   "x": 154.63,
+   "y": 0,
+   "z": 155.73,
+   "ry": 4.1,
+   "s": 1.02
+  },
+  {
+   "id": "aschenreich-c149-obsidian-fels",
+   "type": "obsidian-fels",
+   "x": 100.94,
+   "y": 0,
+   "z": -9.84,
+   "ry": 3.88,
+   "s": 0.9
+  },
+  {
+   "id": "aschenreich-c150-obsidian-fels",
+   "type": "obsidian-fels",
+   "x": 7.13,
+   "y": 0,
+   "z": -13.21,
+   "ry": 0.4,
+   "s": 1.43
+  },
+  {
+   "id": "aschenreich-c151-asche-haufen",
+   "type": "asche-haufen",
+   "x": 131.56,
+   "y": 0,
+   "z": 115.77,
+   "ry": 3.64,
+   "s": 0.93
+  },
+  {
+   "id": "aschenreich-c152-asche-haufen",
+   "type": "asche-haufen",
+   "x": 135.43,
+   "y": 0,
+   "z": -88.75,
+   "ry": 0.61,
+   "s": 1.12
+  },
+  {
+   "id": "aschenreich-c153-asche-haufen",
+   "type": "asche-haufen",
+   "x": 102.07,
+   "y": 0,
+   "z": -120.46,
+   "ry": 4.17,
+   "s": 1.74
+  },
+  {
+   "id": "aschenreich-c154-asche-haufen",
+   "type": "asche-haufen",
+   "x": -103.92,
+   "y": 0,
+   "z": -138.1,
+   "ry": 6.02,
+   "s": 1.35
+  },
+  {
+   "id": "aschenreich-c155-asche-haufen",
+   "type": "asche-haufen",
+   "x": -120.51,
+   "y": 0,
+   "z": 138.47,
+   "ry": 3.79,
+   "s": 1.7
+  },
+  {
+   "id": "aschenreich-c156-asche-haufen",
+   "type": "asche-haufen",
+   "x": -11.45,
+   "y": 0,
+   "z": -64.12,
+   "ry": 3.08,
+   "s": 1.48
+  },
+  {
+   "id": "aschenreich-c157-asche-haufen",
+   "type": "asche-haufen",
+   "x": 15.75,
+   "y": 0,
+   "z": -76.11,
+   "ry": 4.35,
+   "s": 1.48
+  },
+  {
+   "id": "aschenreich-c158-asche-haufen",
+   "type": "asche-haufen",
+   "x": -137.78,
+   "y": 0,
+   "z": 6.14,
+   "ry": 4.17,
+   "s": 1.35
+  },
+  {
+   "id": "aschenreich-c159-asche-haufen",
+   "type": "asche-haufen",
+   "x": -114.66,
+   "y": 0,
+   "z": 109.9,
+   "ry": 5.08,
+   "s": 1.67
+  },
+  {
+   "id": "aschenreich-c160-asche-haufen",
+   "type": "asche-haufen",
+   "x": -53.19,
+   "y": 0,
+   "z": -80.05,
+   "ry": 3.92,
+   "s": 0.91
+  },
+  {
+   "id": "aschenreich-c161-asche-haufen",
+   "type": "asche-haufen",
+   "x": 5.87,
+   "y": 0,
+   "z": -18.54,
+   "ry": 6.2,
+   "s": 1.44
+  },
+  {
+   "id": "aschenreich-c162-asche-haufen",
+   "type": "asche-haufen",
+   "x": 62.99,
+   "y": 0,
+   "z": -43,
+   "ry": 1.91,
+   "s": 1.09
+  },
+  {
+   "id": "aschenreich-c163-asche-haufen",
+   "type": "asche-haufen",
+   "x": -101.27,
+   "y": 0,
+   "z": 142.55,
+   "ry": 3.58,
+   "s": 1.14
+  },
+  {
+   "id": "aschenreich-c164-asche-haufen",
+   "type": "asche-haufen",
+   "x": 93.02,
+   "y": 0,
+   "z": -52.42,
+   "ry": 3.74,
+   "s": 1.31
+  },
+  {
+   "id": "aschenreich-c165-asche-haufen",
+   "type": "asche-haufen",
+   "x": 129.7,
+   "y": 0,
+   "z": -75.74,
+   "ry": 5.68,
+   "s": 1.49
+  },
+  {
+   "id": "aschenreich-c166-asche-haufen",
+   "type": "asche-haufen",
+   "x": 31.37,
+   "y": 0,
+   "z": -69.35,
+   "ry": 0.55,
+   "s": 1.79
+  },
+  {
+   "id": "aschenreich-c167-asche-haufen",
+   "type": "asche-haufen",
+   "x": -110.42,
+   "y": 0,
+   "z": -147.04,
+   "ry": 3.86,
+   "s": 1.37
+  },
+  {
+   "id": "aschenreich-c168-asche-haufen",
+   "type": "asche-haufen",
+   "x": 55.33,
+   "y": 0,
+   "z": 111.98,
+   "ry": 2.31,
+   "s": 1.67
+  },
+  {
+   "id": "aschenreich-c169-asche-haufen",
+   "type": "asche-haufen",
+   "x": 34.83,
+   "y": 0,
+   "z": -101.62,
+   "ry": 2.71,
+   "s": 1.22
+  },
+  {
+   "id": "aschenreich-c170-asche-haufen",
+   "type": "asche-haufen",
+   "x": 120.91,
+   "y": 0,
+   "z": -132.54,
+   "ry": 4.48,
+   "s": 1.07
+  },
+  {
+   "id": "aschenreich-c171-asche-haufen",
+   "type": "asche-haufen",
+   "x": 27.05,
+   "y": 0,
+   "z": -15.57,
+   "ry": 2.89,
+   "s": 1.73
+  },
+  {
+   "id": "aschenreich-c172-asche-haufen",
+   "type": "asche-haufen",
+   "x": -51.1,
+   "y": 0,
+   "z": -96,
+   "ry": 1.95,
+   "s": 1.19
+  },
+  {
+   "id": "aschenreich-c173-asche-haufen",
+   "type": "asche-haufen",
+   "x": 81.84,
+   "y": 0,
+   "z": -49.46,
+   "ry": 6.27,
+   "s": 1.37
+  },
+  {
+   "id": "aschenreich-c174-asche-haufen",
+   "type": "asche-haufen",
+   "x": 78.66,
+   "y": 0,
+   "z": -148.32,
+   "ry": 2.06,
+   "s": 1.39
+  },
+  {
+   "id": "aschenreich-c175-asche-haufen",
+   "type": "asche-haufen",
+   "x": 31.76,
+   "y": 0,
+   "z": 17,
+   "ry": 2.11,
+   "s": 1.21
+  },
+  {
+   "id": "aschenreich-c176-asche-haufen",
+   "type": "asche-haufen",
+   "x": 128.21,
+   "y": 0,
+   "z": 123.24,
+   "ry": 3.35,
+   "s": 1.17
+  },
+  {
+   "id": "aschenreich-c177-asche-haufen",
+   "type": "asche-haufen",
+   "x": 102.52,
+   "y": 0,
+   "z": 31.2,
+   "ry": 2.39,
+   "s": 1
+  },
+  {
+   "id": "aschenreich-c178-asche-haufen",
+   "type": "asche-haufen",
+   "x": -49.12,
+   "y": 0,
+   "z": -122.77,
+   "ry": 5.14,
+   "s": 1.23
+  },
+  {
+   "id": "aschenreich-c179-asche-haufen",
+   "type": "asche-haufen",
+   "x": -80.24,
+   "y": 0,
+   "z": -46.47,
+   "ry": 6.25,
+   "s": 0.93
+  },
+  {
+   "id": "aschenreich-c180-asche-haufen",
+   "type": "asche-haufen",
+   "x": 68.48,
+   "y": 0,
+   "z": -159.65,
+   "ry": 5.6,
+   "s": 1.6
+  },
+  {
+   "id": "aschenreich-c181-toter-baum",
+   "type": "toter-baum",
+   "x": 132.13,
+   "y": 0,
+   "z": 138.88,
+   "ry": 2.76,
+   "s": 1.28
+  },
+  {
+   "id": "aschenreich-c182-toter-baum",
+   "type": "toter-baum",
+   "x": -138.43,
+   "y": 0,
+   "z": 44.02,
+   "ry": 0.02,
+   "s": 1.28
+  },
+  {
+   "id": "aschenreich-c183-toter-baum",
+   "type": "toter-baum",
+   "x": 149.15,
+   "y": 0,
+   "z": -1.85,
+   "ry": 4.3,
+   "s": 1.3
+  },
+  {
+   "id": "aschenreich-c184-toter-baum",
+   "type": "toter-baum",
+   "x": -76.67,
+   "y": 0,
+   "z": -17.66,
+   "ry": 0.74,
+   "s": 1.17
+  },
+  {
+   "id": "aschenreich-c185-toter-baum",
+   "type": "toter-baum",
+   "x": -45.18,
+   "y": 0,
+   "z": 0.44,
+   "ry": 3.35,
+   "s": 1.23
+  },
+  {
+   "id": "aschenreich-c186-toter-baum",
+   "type": "toter-baum",
+   "x": 72.77,
+   "y": 0,
+   "z": -43.5,
+   "ry": 0.52,
+   "s": 1.02
+  },
+  {
+   "id": "aschenreich-c187-toter-baum",
+   "type": "toter-baum",
+   "x": -92.43,
+   "y": 0,
+   "z": -37.51,
+   "ry": 4.48,
+   "s": 1.24
+  },
+  {
+   "id": "aschenreich-c188-toter-baum",
+   "type": "toter-baum",
+   "x": 26.29,
+   "y": 0,
+   "z": 15.34,
+   "ry": 0.59,
+   "s": 1.32
+  },
+  {
+   "id": "aschenreich-c189-toter-baum",
+   "type": "toter-baum",
+   "x": 94.3,
+   "y": 0,
+   "z": -79.84,
+   "ry": 2.28,
+   "s": 1.07
+  },
+  {
+   "id": "aschenreich-c190-toter-baum",
+   "type": "toter-baum",
+   "x": 74.32,
+   "y": 0,
+   "z": 103.78,
+   "ry": 4.46,
+   "s": 1.05
+  },
+  {
+   "id": "aschenreich-c191-toter-baum",
+   "type": "toter-baum",
+   "x": -133.2,
+   "y": 0,
+   "z": 111.21,
+   "ry": 1.51,
+   "s": 1.39
+  },
+  {
+   "id": "aschenreich-c192-toter-baum",
+   "type": "toter-baum",
+   "x": -22.71,
+   "y": 0,
+   "z": -84.61,
+   "ry": 5.66,
+   "s": 1.13
+  },
+  {
+   "id": "aschenreich-c193-toter-baum",
+   "type": "toter-baum",
+   "x": -0.64,
+   "y": 0,
+   "z": -78.17,
+   "ry": 3.42,
+   "s": 1.29
+  },
+  {
+   "id": "aschenreich-c194-toter-baum",
+   "type": "toter-baum",
+   "x": 102.11,
+   "y": 0,
+   "z": 47.99,
+   "ry": 3.94,
+   "s": 1
+  },
+  {
+   "id": "aschenreich-c195-toter-baum",
+   "type": "toter-baum",
+   "x": 14.47,
+   "y": 0,
+   "z": -11.08,
+   "ry": 5.68,
+   "s": 1.37
+  },
+  {
+   "id": "aschenreich-c196-toter-baum",
+   "type": "toter-baum",
+   "x": -65.02,
+   "y": 0,
+   "z": -87.15,
+   "ry": 5.15,
+   "s": 0.91
+  },
+  {
+   "id": "aschenreich-c197-fels",
+   "type": "fels",
+   "x": -133.23,
+   "y": 0,
+   "z": -153.92,
+   "ry": 5.09,
+   "s": 1.54
+  },
+  {
+   "id": "aschenreich-c198-fels",
+   "type": "fels",
+   "x": -85.99,
+   "y": 0,
+   "z": 48.18,
+   "ry": 1.21,
+   "s": 0.92
+  },
+  {
+   "id": "aschenreich-c199-fels",
+   "type": "fels",
+   "x": -64.88,
+   "y": 0,
+   "z": 140.28,
+   "ry": 3.05,
+   "s": 1.67
+  },
+  {
+   "id": "aschenreich-c200-fels",
+   "type": "fels",
+   "x": 163.11,
+   "y": 0,
+   "z": 13.54,
+   "ry": 2.15,
+   "s": 1.08
+  },
+  {
+   "id": "aschenreich-c201-fels",
+   "type": "fels",
+   "x": -14.72,
+   "y": 0,
+   "z": -33.45,
+   "ry": 0.95,
+   "s": 1.24
+  },
+  {
+   "id": "aschenreich-c202-fels",
+   "type": "fels",
+   "x": -132.89,
+   "y": 0,
+   "z": -12.73,
+   "ry": 2.71,
+   "s": 1.04
+  },
+  {
+   "id": "aschenreich-c203-fels",
+   "type": "fels",
+   "x": -108.22,
+   "y": 0,
+   "z": 101.67,
+   "ry": 3.42,
+   "s": 1.23
+  },
+  {
+   "id": "aschenreich-c204-fels",
+   "type": "fels",
+   "x": 140.57,
+   "y": 0,
+   "z": 128.18,
+   "ry": 3.87,
+   "s": 0.99
+  },
+  {
+   "id": "aschenreich-c205-fels",
+   "type": "fels",
+   "x": 68,
+   "y": 0,
+   "z": -0.48,
+   "ry": 4.75,
+   "s": 1.36
+  },
+  {
+   "id": "aschenreich-c206-fels",
+   "type": "fels",
+   "x": -30.71,
+   "y": 0,
+   "z": -21.93,
+   "ry": 3.25,
+   "s": 1.18
+  },
+  {
+   "id": "aschenreich-c207-fels",
+   "type": "fels",
+   "x": -1.09,
+   "y": 0,
+   "z": -109.36,
+   "ry": 1.29,
+   "s": 0.97
+  },
+  {
+   "id": "aschenreich-c208-fels",
+   "type": "fels",
+   "x": 86.64,
+   "y": 0,
+   "z": -34.26,
+   "ry": 5.32,
+   "s": 1.07
+  },
+  {
+   "id": "aschenreich-c209-fels",
+   "type": "fels",
+   "x": -109.9,
+   "y": 0,
+   "z": -0.6,
+   "ry": 4.92,
+   "s": 1.68
+  },
+  {
+   "id": "aschenreich-c210-fels",
+   "type": "fels",
+   "x": -15.02,
+   "y": 0,
+   "z": -72.42,
+   "ry": 1.25,
+   "s": 1.3
+  },
+  {
+   "id": "aschenreich-c211-fels",
+   "type": "fels",
+   "x": -32.84,
+   "y": 0,
+   "z": 16.11,
+   "ry": 0.4,
+   "s": 1.68
+  },
+  {
+   "id": "aschenreich-c212-fels",
+   "type": "fels",
+   "x": 112.82,
+   "y": 0,
+   "z": -48.67,
+   "ry": 1.79,
+   "s": 1.06
+  },
+  {
+   "id": "aschenreich-c213-fels",
+   "type": "fels",
+   "x": 125.69,
+   "y": 0,
+   "z": 157.29,
+   "ry": 0.41,
+   "s": 1.11
+  },
+  {
+   "id": "aschenreich-c214-fels",
+   "type": "fels",
+   "x": 132.69,
+   "y": 0,
+   "z": -162.2,
+   "ry": 4.62,
+   "s": 1.12
+  },
+  {
+   "id": "aschenreich-c215-fels",
+   "type": "fels",
+   "x": -68.03,
+   "y": 0,
+   "z": -145.99,
+   "ry": 3.69,
+   "s": 1.42
+  },
+  {
+   "id": "aschenreich-c216-fels",
+   "type": "fels",
+   "x": -160.38,
+   "y": 0,
+   "z": 150.91,
+   "ry": 2.88,
+   "s": 0.91
+  },
+  {
+   "id": "aschenreich-c217-fels",
+   "type": "fels",
+   "x": -35.8,
+   "y": 0,
+   "z": 8.46,
+   "ry": 0.62,
+   "s": 1.4
+  },
+  {
+   "id": "aschenreich-c218-fels",
+   "type": "fels",
+   "x": 100.16,
+   "y": 0,
+   "z": -94.31,
+   "ry": 3.56,
+   "s": 1.14
+  },
+  {
+   "id": "aschenreich-c219-fels",
+   "type": "fels",
+   "x": -125.59,
+   "y": 0,
+   "z": -91.49,
+   "ry": 1.22,
+   "s": 1.63
+  },
+  {
+   "id": "aschenreich-c220-fels",
+   "type": "fels",
+   "x": -147.86,
+   "y": 0,
+   "z": 134.49,
+   "ry": 5.4,
+   "s": 1.48
+  },
+  {
+   "id": "aschenreich-c221-feuer-schale",
+   "type": "feuer-schale",
+   "x": -7,
+   "y": 0,
+   "z": 84,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "aschenreich-c222-feuer-schale",
+   "type": "feuer-schale",
+   "x": 8,
+   "y": 0,
+   "z": 52,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "aschenreich-c223-feuer-schale",
+   "type": "feuer-schale",
+   "x": -8,
+   "y": 0,
+   "z": -12,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "aschenreich-c224-feuer-schale",
+   "type": "feuer-schale",
+   "x": 9,
+   "y": 0,
+   "z": -52,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "aschenreich-c225-feuer-schale",
+   "type": "feuer-schale",
+   "x": -7,
+   "y": 0,
+   "z": -92,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "aschenreich-c226-feuer-schale",
+   "type": "feuer-schale",
+   "x": 8,
+   "y": 0,
+   "z": -116,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "aschenreich-c227-steinkreis",
+   "type": "steinkreis",
+   "x": 0,
+   "y": 0,
+   "z": -138,
+   "ry": 0,
+   "s": 1.1
+  },
+  {
+   "id": "aschenreich-c228-felsbogen",
+   "type": "felsbogen",
+   "x": 0,
+   "y": 0,
+   "z": -152,
+   "ry": 0,
+   "s": 1.3
+  },
+  {
+   "id": "aschenreich-c229-feuer-schale",
+   "type": "feuer-schale",
+   "x": -13,
+   "y": 0,
+   "z": -138,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "aschenreich-c230-feuer-schale",
+   "type": "feuer-schale",
+   "x": 13,
+   "y": 0,
+   "z": -138,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "aschenreich-c231-steinkreis",
+   "type": "steinkreis",
+   "x": -38,
+   "y": 0,
+   "z": 118,
+   "ry": 0,
+   "s": 0.55
+  },
+  {
+   "id": "aschenreich-c232-feuer-schale",
+   "type": "feuer-schale",
+   "x": -38,
+   "y": 0,
+   "z": 110,
+   "ry": 0,
+   "s": 1
+  }
+ ],
+ "npcs": [
+  {
+   "id": "aschenreich-c233-npc",
+   "kind": "questgeber",
+   "name": "Aschenpriesterin Nyra",
+   "x": -36,
+   "z": 114,
+   "ry": 0,
+   "level": 12
+  },
+  {
+   "id": "aschenreich-c234-npc",
+   "kind": "haendler",
+   "name": "Gluthändler Vex (Obsidian 25 Gold · Feuertrank 60 Gold)",
+   "x": -10,
+   "z": 118,
+   "ry": 0,
+   "level": 10
+  },
+  {
+   "id": "aschenreich-c235-npc",
+   "kind": "questgeber",
+   "name": "Glutschmiedin Yara",
+   "x": 13,
+   "z": 120,
+   "ry": 0,
+   "level": 11
+  },
+  {
+   "id": "aschenreich-c236-npc",
+   "kind": "questgeber",
+   "name": "Bergführerin Talia",
+   "x": 6,
+   "z": 126,
+   "ry": 0,
+   "level": 10
+  },
+  {
+   "id": "aschenreich-c237-npc",
+   "kind": "wache",
+   "name": "Siedlungswache Bram",
+   "x": -4,
+   "z": 132,
+   "ry": 0,
+   "level": 12,
+   "patrol": 6
+  },
+  {
+   "id": "aschenreich-c238-npc",
+   "kind": "tier",
+   "name": "Aschenkatze",
+   "x": 8,
+   "z": 106,
+   "ry": 0,
+   "level": 1,
+   "patrol": 5
+  },
+  {
+   "id": "aschenreich-c239-npc",
+   "kind": "gegner",
+   "name": "Glutgeist",
+   "x": -34,
+   "z": 62,
+   "ry": 0,
+   "level": 12,
+   "patrol": 9
+  },
+  {
+   "id": "aschenreich-c240-npc",
+   "kind": "gegner",
+   "name": "Glutgeist",
+   "x": 36,
+   "z": 48,
+   "ry": 0,
+   "level": 12,
+   "patrol": 9
+  },
+  {
+   "id": "aschenreich-c241-npc",
+   "kind": "gegner",
+   "name": "Glutgeist",
+   "x": -52,
+   "z": -18,
+   "ry": 0,
+   "level": 12,
+   "patrol": 9
+  },
+  {
+   "id": "aschenreich-c242-npc",
+   "kind": "gegner",
+   "name": "Glutgeist",
+   "x": 54,
+   "z": -30,
+   "ry": 0,
+   "level": 12,
+   "patrol": 9
+  },
+  {
+   "id": "aschenreich-c243-npc",
+   "kind": "gegner",
+   "name": "Glutgeist",
+   "x": -30,
+   "z": -84,
+   "ry": 0,
+   "level": 12,
+   "patrol": 9
+  },
+  {
+   "id": "aschenreich-c244-npc",
+   "kind": "gegner",
+   "name": "Glutgeist",
+   "x": 34,
+   "z": -96,
+   "ry": 0,
+   "level": 12,
+   "patrol": 9
+  },
+  {
+   "id": "aschenreich-c245-npc",
+   "kind": "gegner",
+   "name": "Glutbestie",
+   "x": -70,
+   "z": 76,
+   "ry": 0,
+   "level": 12,
+   "patrol": 10
+  },
+  {
+   "id": "aschenreich-c246-npc",
+   "kind": "gegner",
+   "name": "Glutbestie",
+   "x": 74,
+   "z": 66,
+   "ry": 0,
+   "level": 12,
+   "patrol": 10
+  },
+  {
+   "id": "aschenreich-c247-npc",
+   "kind": "gegner",
+   "name": "Glutbestie",
+   "x": -84,
+   "z": -44,
+   "ry": 0,
+   "level": 12,
+   "patrol": 10
+  },
+  {
+   "id": "aschenreich-c248-npc",
+   "kind": "gegner",
+   "name": "Glutbestie",
+   "x": 88,
+   "z": -52,
+   "ry": 0,
+   "level": 12,
+   "patrol": 10
+  },
+  {
+   "id": "aschenreich-c249-npc",
+   "kind": "gegner",
+   "name": "Lavaelementar Pyroth (Boss · Loot: Pyroths Glutkrone)",
+   "x": 0,
+   "z": -132,
+   "ry": 0,
+   "level": 15,
+   "patrol": 5
+  }
+ ],
+ "portals": [
+  {
+   "id": "portal-aschenkern",
+   "x": 0,
+   "z": -148,
+   "ry": 0,
+   "label": "Aschenkern betreten",
+   "toMap": "aschenkern",
+   "toPortal": "aschenkern-ausgang"
+  },
+  {
+   "id": "aschenreich-ausgang",
+   "x": 0,
+   "z": 158,
+   "ry": 3.141592653589793,
+   "label": "Hinauf an die Oberfläche",
+   "toMap": "welt",
+   "toPortal": "portal-aschenreich"
+  }
+ ],
+ "regions": [
+  {
+   "id": "vulkan",
+   "name": "Aschenreich",
+   "art": "dungeon",
+   "beschreibung": "Vulkan-Unterwelt: Lavaflüsse, Obsidian und das Dorf Aschenwacht. Im Norden führt ein Tor in den Aschenkern.",
+   "x": 0,
+   "z": 118,
+   "yaw": 3.141592653589793,
+   "r": 190
+  }
+ ],
+ "paths": [
+  {
+   "id": "weg-aschenreich",
+   "name": "Aschepfad",
+   "kind": "sandweg",
+   "width": 3.6,
+   "points": [
+    {
+     "x": 0,
+     "z": 158
+    },
+    {
+     "x": -6,
+     "z": 110
+    },
+    {
+     "x": 4,
+     "z": 60
+    },
+    {
+     "x": 0,
+     "z": 20
+    },
+    {
+     "x": -8,
+     "z": -40
+    },
+    {
+     "x": 6,
+     "z": -96
+    },
+    {
+     "x": 0,
+     "z": -128
+    }
+   ]
+  }
+ ],
+ "groundPaint": [
+  {
+   "x": 0,
+   "z": 118,
+   "r": 52,
+   "kind": "dirt"
+  },
+  {
+   "x": -90,
+   "z": -60,
+   "r": 60,
+   "kind": "fels"
+  },
+  {
+   "x": 95,
+   "z": -70,
+   "r": 62,
+   "kind": "fels"
+  },
+  {
+   "x": 0,
+   "z": -140,
+   "r": 44,
+   "kind": "fels"
+  },
+  {
+   "x": -110,
+   "z": 80,
+   "r": 55,
+   "kind": "dirt"
+  },
+  {
+   "x": 115,
+   "z": 70,
+   "r": 55,
+   "kind": "dirt"
+  }
+ ]
+}

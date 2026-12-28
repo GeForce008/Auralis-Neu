@@ -7,6 +7,21 @@ Map, Keller als Dungeon) – noch kein fertiges Spiel, kein
 Server, kein Multiplayer. Ehrlich gesagt, damit du weisst,
 was du vor dir hast.
 
+NEU IN v1.0.0 MMORPG-KERN:
+- Hauptstory "Die Aschekrone" + Nebenquests, Questlog J,
+  Leitfaden oben links zeigt immer den naechsten Schritt
+- Inventar I (Waffen/Ruestung ausruesten), Loot-Beam am
+  Boden mit E aufheben, Seltenheit grau bis orange
+- Material sammeln mit E (Baum/Fels/Erz), Hausbau mit B
+  auf dem Grundstueck oestlich von Grauwacht (86,86):
+  Tab = Bauteil, R = drehen, Klick = bauen, X = entfernen
+- Lager: G = Materialien einlagern, H = entnehmen.
+  Stadtlager nur in der Stadt, Hauslager nur im Haus/Basis,
+  strikt getrennt. Bauen nimmt zuerst Inventar, dann Hauslager
+- Neue Orte: Handelsstadt Goldmarkt, Doerfer Seebrueck/
+  Steinfall/Fichtenhain, 8 Dungeons + Vulkan Aschenreich
+  (Eingaenge in der Welt, Karte/Gebiete-Menue M hilft)
+
 NEU IN v0.4.0:
 - Eine Welt: von Grauwacht zu Fuss in den Eichenwald oder
   zur Salzbucht laufen, Wege + Fluss Salzach mit Bruecken

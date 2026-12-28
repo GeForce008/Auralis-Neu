@@ -1,0 +1,1560 @@
+{
+ "version": 1,
+ "id": "mine",
+ "name": "Silbermine der Banditen",
+ "size": 192,
+ "spawn": {
+  "x": 0,
+  "z": 54,
+  "yaw": 3.141592653589793
+ },
+ "terrain": {
+  "seed": 1103,
+  "heightScale": 0,
+  "texture": "dirt"
+ },
+ "objects": [
+  {
+   "id": "mine-c1-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": -55.71,
+   "y": 0,
+   "z": -64,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "mine-c2-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": -47.14,
+   "y": 0,
+   "z": -64,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "mine-c3-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": -38.57,
+   "y": 0,
+   "z": -64,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "mine-c4-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": -30,
+   "y": 0,
+   "z": -64,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "mine-c5-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": -21.43,
+   "y": 0,
+   "z": -64,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "mine-c6-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": -12.86,
+   "y": 0,
+   "z": -64,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "mine-c7-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": -4.29,
+   "y": 0,
+   "z": -64,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "mine-c8-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": 4.29,
+   "y": 0,
+   "z": -64,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "mine-c9-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": 12.86,
+   "y": 0,
+   "z": -64,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "mine-c10-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": 21.43,
+   "y": 0,
+   "z": -64,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "mine-c11-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": 30,
+   "y": 0,
+   "z": -64,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "mine-c12-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": 38.57,
+   "y": 0,
+   "z": -64,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "mine-c13-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": 47.14,
+   "y": 0,
+   "z": -64,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "mine-c14-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": 55.71,
+   "y": 0,
+   "z": -64,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "mine-c15-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": -55.71,
+   "y": 0,
+   "z": 64,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "mine-c16-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": -47.14,
+   "y": 0,
+   "z": 64,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "mine-c17-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": -38.57,
+   "y": 0,
+   "z": 64,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "mine-c18-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": -30,
+   "y": 0,
+   "z": 64,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "mine-c19-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": -21.43,
+   "y": 0,
+   "z": 64,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "mine-c20-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": -12.86,
+   "y": 0,
+   "z": 64,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "mine-c21-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": -4.29,
+   "y": 0,
+   "z": 64,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "mine-c22-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": 4.29,
+   "y": 0,
+   "z": 64,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "mine-c23-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": 12.86,
+   "y": 0,
+   "z": 64,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "mine-c24-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": 21.43,
+   "y": 0,
+   "z": 64,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "mine-c25-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": 30,
+   "y": 0,
+   "z": 64,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "mine-c26-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": 38.57,
+   "y": 0,
+   "z": 64,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "mine-c27-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": 47.14,
+   "y": 0,
+   "z": 64,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "mine-c28-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": 55.71,
+   "y": 0,
+   "z": 64,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "mine-c29-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": -60,
+   "y": 0,
+   "z": -59.73,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "mine-c30-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": -60,
+   "y": 0,
+   "z": -51.2,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "mine-c31-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": -60,
+   "y": 0,
+   "z": -42.67,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "mine-c32-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": -60,
+   "y": 0,
+   "z": -34.13,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "mine-c33-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": -60,
+   "y": 0,
+   "z": -25.6,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "mine-c34-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": -60,
+   "y": 0,
+   "z": -17.07,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "mine-c35-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": -60,
+   "y": 0,
+   "z": -8.53,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "mine-c36-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": -60,
+   "y": 0,
+   "z": 0,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "mine-c37-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": -60,
+   "y": 0,
+   "z": 8.53,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "mine-c38-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": -60,
+   "y": 0,
+   "z": 17.07,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "mine-c39-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": -60,
+   "y": 0,
+   "z": 25.6,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "mine-c40-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": -60,
+   "y": 0,
+   "z": 34.13,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "mine-c41-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": -60,
+   "y": 0,
+   "z": 42.67,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "mine-c42-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": -60,
+   "y": 0,
+   "z": 51.2,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "mine-c43-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": -60,
+   "y": 0,
+   "z": 59.73,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "mine-c44-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": 60,
+   "y": 0,
+   "z": -59.73,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "mine-c45-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": 60,
+   "y": 0,
+   "z": -51.2,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "mine-c46-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": 60,
+   "y": 0,
+   "z": -42.67,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "mine-c47-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": 60,
+   "y": 0,
+   "z": -34.13,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "mine-c48-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": 60,
+   "y": 0,
+   "z": -25.6,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "mine-c49-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": 60,
+   "y": 0,
+   "z": -17.07,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "mine-c50-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": 60,
+   "y": 0,
+   "z": -8.53,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "mine-c51-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": 60,
+   "y": 0,
+   "z": 0,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "mine-c52-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": 60,
+   "y": 0,
+   "z": 8.53,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "mine-c53-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": 60,
+   "y": 0,
+   "z": 17.07,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "mine-c54-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": 60,
+   "y": 0,
+   "z": 25.6,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "mine-c55-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": 60,
+   "y": 0,
+   "z": 34.13,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "mine-c56-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": 60,
+   "y": 0,
+   "z": 42.67,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "mine-c57-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": 60,
+   "y": 0,
+   "z": 51.2,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "mine-c58-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": 60,
+   "y": 0,
+   "z": 59.73,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "mine-c59-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": -20,
+   "y": 0,
+   "z": -59.73,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "mine-c60-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": -20,
+   "y": 0,
+   "z": -51.2,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "mine-c61-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": -20,
+   "y": 0,
+   "z": -42.67,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "mine-c62-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": -20,
+   "y": 0,
+   "z": -17.07,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "mine-c63-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": -20,
+   "y": 0,
+   "z": -8.53,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "mine-c64-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": -20,
+   "y": 0,
+   "z": 0,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "mine-c65-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": -20,
+   "y": 0,
+   "z": 8.53,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "mine-c66-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": -20,
+   "y": 0,
+   "z": 17.07,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "mine-c67-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": -20,
+   "y": 0,
+   "z": 34.13,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "mine-c68-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": -20,
+   "y": 0,
+   "z": 42.67,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "mine-c69-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": -20,
+   "y": 0,
+   "z": 51.2,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "mine-c70-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": -20,
+   "y": 0,
+   "z": 59.73,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "mine-c71-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": 20,
+   "y": 0,
+   "z": -59.73,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "mine-c72-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": 20,
+   "y": 0,
+   "z": -51.2,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "mine-c73-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": 20,
+   "y": 0,
+   "z": -42.67,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "mine-c74-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": 20,
+   "y": 0,
+   "z": -34.13,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "mine-c75-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": 20,
+   "y": 0,
+   "z": -25.6,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "mine-c76-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": 20,
+   "y": 0,
+   "z": -17.07,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "mine-c77-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": 20,
+   "y": 0,
+   "z": 0,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "mine-c78-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": 20,
+   "y": 0,
+   "z": 8.53,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "mine-c79-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": 20,
+   "y": 0,
+   "z": 17.07,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "mine-c80-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": 20,
+   "y": 0,
+   "z": 25.6,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "mine-c81-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": 20,
+   "y": 0,
+   "z": 34.13,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "mine-c82-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": 20,
+   "y": 0,
+   "z": 51.2,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "mine-c83-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": 20,
+   "y": 0,
+   "z": 59.73,
+   "ry": -1.57,
+   "s": 1
+  },
+  {
+   "id": "mine-c84-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": -56,
+   "y": 0,
+   "z": 0,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "mine-c85-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": -48,
+   "y": 0,
+   "z": 0,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "mine-c86-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": -32,
+   "y": 0,
+   "z": 0,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "mine-c87-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": -24,
+   "y": 0,
+   "z": 0,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "mine-c88-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": 24,
+   "y": 0,
+   "z": -34,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "mine-c89-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": 32,
+   "y": 0,
+   "z": -34,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "mine-c90-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": 48,
+   "y": 0,
+   "z": -34,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "mine-c91-hoehlen-wand",
+   "type": "hoehlen-wand",
+   "x": 56,
+   "y": 0,
+   "z": -34,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "mine-c92-erz-ader",
+   "type": "erz-ader",
+   "x": -55,
+   "y": 0,
+   "z": -52,
+   "ry": 1.57,
+   "s": 0.9
+  },
+  {
+   "id": "mine-c93-erz-ader",
+   "type": "erz-ader",
+   "x": 51,
+   "y": 0,
+   "z": -42.5,
+   "ry": -1.57,
+   "s": 1.1
+  },
+  {
+   "id": "mine-c94-erz-ader",
+   "type": "erz-ader",
+   "x": -47,
+   "y": 0,
+   "z": -33,
+   "ry": 1.57,
+   "s": 1.3
+  },
+  {
+   "id": "mine-c95-erz-ader",
+   "type": "erz-ader",
+   "x": 55,
+   "y": 0,
+   "z": -23.5,
+   "ry": -1.57,
+   "s": 0.9
+  },
+  {
+   "id": "mine-c96-erz-ader",
+   "type": "erz-ader",
+   "x": -51,
+   "y": 0,
+   "z": -14,
+   "ry": 1.57,
+   "s": 1.1
+  },
+  {
+   "id": "mine-c97-erz-ader",
+   "type": "erz-ader",
+   "x": 47,
+   "y": 0,
+   "z": -4.5,
+   "ry": -1.57,
+   "s": 1.3
+  },
+  {
+   "id": "mine-c98-erz-ader",
+   "type": "erz-ader",
+   "x": -55,
+   "y": 0,
+   "z": 5,
+   "ry": 1.57,
+   "s": 0.9
+  },
+  {
+   "id": "mine-c99-erz-ader",
+   "type": "erz-ader",
+   "x": 51,
+   "y": 0,
+   "z": 14.5,
+   "ry": -1.57,
+   "s": 1.1
+  },
+  {
+   "id": "mine-c100-erz-ader",
+   "type": "erz-ader",
+   "x": -47,
+   "y": 0,
+   "z": 24,
+   "ry": 1.57,
+   "s": 1.3
+  },
+  {
+   "id": "mine-c101-erz-ader",
+   "type": "erz-ader",
+   "x": 55,
+   "y": 0,
+   "z": 33.5,
+   "ry": -1.57,
+   "s": 0.9
+  },
+  {
+   "id": "mine-c102-erz-ader",
+   "type": "erz-ader",
+   "x": -51,
+   "y": 0,
+   "z": 43,
+   "ry": 1.57,
+   "s": 1.1
+  },
+  {
+   "id": "mine-c103-erz-ader",
+   "type": "erz-ader",
+   "x": 47,
+   "y": 0,
+   "z": 52.5,
+   "ry": -1.57,
+   "s": 1.3
+  },
+  {
+   "id": "mine-c104-lagerfeuer",
+   "type": "lagerfeuer",
+   "x": 40,
+   "y": 0,
+   "z": 18,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "mine-c105-zelt",
+   "type": "zelt",
+   "x": 48,
+   "y": 0,
+   "z": 26,
+   "ry": -2.2,
+   "s": 1
+  },
+  {
+   "id": "mine-c106-zelt",
+   "type": "zelt",
+   "x": 33,
+   "y": 0,
+   "z": 28,
+   "ry": 2.9,
+   "s": 1
+  },
+  {
+   "id": "mine-c107-karren",
+   "type": "karren",
+   "x": 44,
+   "y": 0,
+   "z": 8,
+   "ry": 0.7,
+   "s": 1
+  },
+  {
+   "id": "mine-c108-kiste",
+   "type": "kiste",
+   "x": -13.11,
+   "y": 0,
+   "z": 27.26,
+   "ry": 3.93,
+   "s": 1.04
+  },
+  {
+   "id": "mine-c109-kiste",
+   "type": "kiste",
+   "x": -31.12,
+   "y": 0,
+   "z": -23.06,
+   "ry": 3.63,
+   "s": 1.05
+  },
+  {
+   "id": "mine-c110-kiste",
+   "type": "kiste",
+   "x": -19.21,
+   "y": 0,
+   "z": -33.07,
+   "ry": 3.8,
+   "s": 0.92
+  },
+  {
+   "id": "mine-c111-kiste",
+   "type": "kiste",
+   "x": -36.54,
+   "y": 0,
+   "z": 25.41,
+   "ry": 1.28,
+   "s": 1.07
+  },
+  {
+   "id": "mine-c112-kiste",
+   "type": "kiste",
+   "x": -31.2,
+   "y": 0,
+   "z": -56.03,
+   "ry": 5.97,
+   "s": 1.13
+  },
+  {
+   "id": "mine-c113-kiste",
+   "type": "kiste",
+   "x": -24.24,
+   "y": 0,
+   "z": 23.33,
+   "ry": 4.95,
+   "s": 1.02
+  },
+  {
+   "id": "mine-c114-kiste",
+   "type": "kiste",
+   "x": -14.53,
+   "y": 0,
+   "z": -21.88,
+   "ry": 3.21,
+   "s": 0.95
+  },
+  {
+   "id": "mine-c115-kiste",
+   "type": "kiste",
+   "x": -7.34,
+   "y": 0,
+   "z": -2.72,
+   "ry": 1.96,
+   "s": 0.97
+  },
+  {
+   "id": "mine-c116-kiste",
+   "type": "kiste",
+   "x": -3.35,
+   "y": 0,
+   "z": -18.34,
+   "ry": 3.56,
+   "s": 0.91
+  },
+  {
+   "id": "mine-c117-kiste",
+   "type": "kiste",
+   "x": 26.96,
+   "y": 0,
+   "z": -30.63,
+   "ry": 1.37,
+   "s": 1.23
+  },
+  {
+   "id": "mine-c118-kiste",
+   "type": "kiste",
+   "x": -31.11,
+   "y": 0,
+   "z": 32.42,
+   "ry": 2.61,
+   "s": 0.97
+  },
+  {
+   "id": "mine-c119-kiste",
+   "type": "kiste",
+   "x": -25.9,
+   "y": 0,
+   "z": 45.33,
+   "ry": 1.84,
+   "s": 1.06
+  },
+  {
+   "id": "mine-c120-fass",
+   "type": "fass",
+   "x": -0.44,
+   "y": 0,
+   "z": -12.98,
+   "ry": 0.21,
+   "s": 1.02
+  },
+  {
+   "id": "mine-c121-fass",
+   "type": "fass",
+   "x": -38.24,
+   "y": 0,
+   "z": -41.09,
+   "ry": 3.8,
+   "s": 1.08
+  },
+  {
+   "id": "mine-c122-fass",
+   "type": "fass",
+   "x": -32.21,
+   "y": 0,
+   "z": -57.62,
+   "ry": 5.03,
+   "s": 1.08
+  },
+  {
+   "id": "mine-c123-fass",
+   "type": "fass",
+   "x": 4.04,
+   "y": 0,
+   "z": 44.53,
+   "ry": 3.16,
+   "s": 1.05
+  },
+  {
+   "id": "mine-c124-fass",
+   "type": "fass",
+   "x": 2.08,
+   "y": 0,
+   "z": 37.49,
+   "ry": 1.72,
+   "s": 0.96
+  },
+  {
+   "id": "mine-c125-fass",
+   "type": "fass",
+   "x": 40.57,
+   "y": 0,
+   "z": 42.12,
+   "ry": 4.31,
+   "s": 0.99
+  },
+  {
+   "id": "mine-c126-fass",
+   "type": "fass",
+   "x": 36.74,
+   "y": 0,
+   "z": -56.6,
+   "ry": 0.26,
+   "s": 1.09
+  },
+  {
+   "id": "mine-c127-fass",
+   "type": "fass",
+   "x": 36.24,
+   "y": 0,
+   "z": 26.3,
+   "ry": 2.07,
+   "s": 0.96
+  },
+  {
+   "id": "mine-c128-stalagmit",
+   "type": "stalagmit",
+   "x": -32.16,
+   "y": 0,
+   "z": 13.97,
+   "ry": 3.94,
+   "s": 1.14
+  },
+  {
+   "id": "mine-c129-stalagmit",
+   "type": "stalagmit",
+   "x": 34.96,
+   "y": 0,
+   "z": -20.97,
+   "ry": 1.68,
+   "s": 0.94
+  },
+  {
+   "id": "mine-c130-stalagmit",
+   "type": "stalagmit",
+   "x": -15.68,
+   "y": 0,
+   "z": 35.19,
+   "ry": 2.92,
+   "s": 0.64
+  },
+  {
+   "id": "mine-c131-stalagmit",
+   "type": "stalagmit",
+   "x": 52.61,
+   "y": 0,
+   "z": -17.85,
+   "ry": 1.61,
+   "s": 1.08
+  },
+  {
+   "id": "mine-c132-stalagmit",
+   "type": "stalagmit",
+   "x": -26.99,
+   "y": 0,
+   "z": -17.84,
+   "ry": 5.81,
+   "s": 1.16
+  },
+  {
+   "id": "mine-c133-stalagmit",
+   "type": "stalagmit",
+   "x": 39.52,
+   "y": 0,
+   "z": -25.57,
+   "ry": 1.74,
+   "s": 0.82
+  },
+  {
+   "id": "mine-c134-stalagmit",
+   "type": "stalagmit",
+   "x": -24.17,
+   "y": 0,
+   "z": 12.56,
+   "ry": 2.62,
+   "s": 0.96
+  },
+  {
+   "id": "mine-c135-stalagmit",
+   "type": "stalagmit",
+   "x": 6.79,
+   "y": 0,
+   "z": 19.58,
+   "ry": 5.79,
+   "s": 0.84
+  },
+  {
+   "id": "mine-c136-stalagmit",
+   "type": "stalagmit",
+   "x": 46.12,
+   "y": 0,
+   "z": 4.61,
+   "ry": 3.41,
+   "s": 1.03
+  },
+  {
+   "id": "mine-c137-stalagmit",
+   "type": "stalagmit",
+   "x": -1.97,
+   "y": 0,
+   "z": 15.92,
+   "ry": 5.21,
+   "s": 0.72
+  },
+  {
+   "id": "mine-c138-fels",
+   "type": "fels",
+   "x": 54.65,
+   "y": 0,
+   "z": -25.52,
+   "ry": 2.02,
+   "s": 0.89
+  },
+  {
+   "id": "mine-c139-fels",
+   "type": "fels",
+   "x": 10.89,
+   "y": 0,
+   "z": 42.49,
+   "ry": 1.17,
+   "s": 1.1
+  },
+  {
+   "id": "mine-c140-fels",
+   "type": "fels",
+   "x": 6.56,
+   "y": 0,
+   "z": 51.25,
+   "ry": 2.94,
+   "s": 0.73
+  },
+  {
+   "id": "mine-c141-fels",
+   "type": "fels",
+   "x": -18.52,
+   "y": 0,
+   "z": 22.74,
+   "ry": 1.85,
+   "s": 0.84
+  },
+  {
+   "id": "mine-c142-fels",
+   "type": "fels",
+   "x": -26.68,
+   "y": 0,
+   "z": 9.3,
+   "ry": 4.66,
+   "s": 1.17
+  },
+  {
+   "id": "mine-c143-fels",
+   "type": "fels",
+   "x": 55.89,
+   "y": 0,
+   "z": 25.72,
+   "ry": 1.21,
+   "s": 0.74
+  },
+  {
+   "id": "mine-c144-fels",
+   "type": "fels",
+   "x": -24.27,
+   "y": 0,
+   "z": 38.25,
+   "ry": 2.25,
+   "s": 0.99
+  },
+  {
+   "id": "mine-c145-fels",
+   "type": "fels",
+   "x": 28.61,
+   "y": 0,
+   "z": 4.72,
+   "ry": 2.22,
+   "s": 1.1
+  },
+  {
+   "id": "mine-c146-fels",
+   "type": "fels",
+   "x": 41.85,
+   "y": 0,
+   "z": -9.64,
+   "ry": 2.83,
+   "s": 0.84
+  },
+  {
+   "id": "mine-c147-fels",
+   "type": "fels",
+   "x": -35.97,
+   "y": 0,
+   "z": 53.46,
+   "ry": 2.68,
+   "s": 1
+  },
+  {
+   "id": "mine-c148-fels",
+   "type": "fels",
+   "x": -7.99,
+   "y": 0,
+   "z": -14.52,
+   "ry": 3.84,
+   "s": 0.78
+  },
+  {
+   "id": "mine-c149-fels",
+   "type": "fels",
+   "x": -15.11,
+   "y": 0,
+   "z": -20.23,
+   "ry": 0.39,
+   "s": 1.06
+  },
+  {
+   "id": "mine-c150-fackelstaender",
+   "type": "fackelstaender",
+   "x": -8,
+   "y": 0,
+   "z": 44,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "mine-c151-fackelstaender",
+   "type": "fackelstaender",
+   "x": 8,
+   "y": 0,
+   "z": 44,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "mine-c152-fackelstaender",
+   "type": "fackelstaender",
+   "x": -40,
+   "y": 0,
+   "z": 30,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "mine-c153-fackelstaender",
+   "type": "fackelstaender",
+   "x": 40,
+   "y": 0,
+   "z": 44,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "mine-c154-fackelstaender",
+   "type": "fackelstaender",
+   "x": -40,
+   "y": 0,
+   "z": -30,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "mine-c155-fackelstaender",
+   "type": "fackelstaender",
+   "x": 0,
+   "y": 0,
+   "z": -20,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "mine-c156-fackelstaender",
+   "type": "fackelstaender",
+   "x": 40,
+   "y": 0,
+   "z": -48,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "mine-c157-fackelstaender",
+   "type": "fackelstaender",
+   "x": -40,
+   "y": 0,
+   "z": -52,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "mine-c158-fackelstaender",
+   "type": "fackelstaender",
+   "x": 8,
+   "y": 0,
+   "z": -52,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "mine-c159-zaun",
+   "type": "zaun",
+   "x": -46,
+   "y": 0,
+   "z": -52,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "mine-c160-zaun",
+   "type": "zaun",
+   "x": -34,
+   "y": 0,
+   "z": -52,
+   "ry": 0,
+   "s": 1
+  }
+ ],
+ "npcs": [
+  {
+   "id": "mine-c161-npc",
+   "kind": "gegner",
+   "name": "Bandit",
+   "x": -38,
+   "z": 34,
+   "ry": 0,
+   "level": 8,
+   "patrol": 7
+  },
+  {
+   "id": "mine-c162-npc",
+   "kind": "gegner",
+   "name": "Bandit",
+   "x": 38,
+   "z": 14,
+   "ry": 0,
+   "level": 9,
+   "patrol": 7
+  },
+  {
+   "id": "mine-c163-npc",
+   "kind": "gegner",
+   "name": "Bandit",
+   "x": 46,
+   "z": 22,
+   "ry": 0,
+   "level": 10,
+   "patrol": 7
+  },
+  {
+   "id": "mine-c164-npc",
+   "kind": "gegner",
+   "name": "Bandit",
+   "x": -38,
+   "z": -18,
+   "ry": 0,
+   "level": 8,
+   "patrol": 7
+  },
+  {
+   "id": "mine-c165-npc",
+   "kind": "gegner",
+   "name": "Bandit",
+   "x": 6,
+   "z": -34,
+   "ry": 0,
+   "level": 9,
+   "patrol": 7
+  },
+  {
+   "id": "mine-c166-npc",
+   "kind": "gegner",
+   "name": "Bandit",
+   "x": -8,
+   "z": 12,
+   "ry": 0,
+   "level": 10,
+   "patrol": 7
+  },
+  {
+   "id": "mine-c167-npc",
+   "kind": "gegner",
+   "name": "Bandit",
+   "x": 42,
+   "z": -46,
+   "ry": 0,
+   "level": 8,
+   "patrol": 7
+  },
+  {
+   "id": "mine-c168-npc",
+   "kind": "questgeber",
+   "name": "Gefangener Bergmann Jost",
+   "x": -40,
+   "z": -56,
+   "ry": 0,
+   "level": 4
+  },
+  {
+   "id": "mine-c169-npc",
+   "kind": "gegner",
+   "name": "Banditenhauptmann Roderik (Boss · Loot: Erzschlüssel und Silbererz)",
+   "x": 0,
+   "z": -52,
+   "ry": 0,
+   "level": 12,
+   "patrol": 5
+  }
+ ],
+ "portals": [
+  {
+   "id": "mine-ausgang",
+   "x": 0,
+   "z": 58,
+   "ry": 3.141592653589793,
+   "label": "Hinaus nach Steinfall",
+   "toMap": "welt",
+   "toPortal": "portal-mine"
+  }
+ ]
+}

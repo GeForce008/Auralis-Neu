@@ -44,6 +44,7 @@ export class CollisionWorld {
   boxes: BoxCollider[] = [];
   private grid = new Map<string, Body[]>();
   private buildings: Building[] = [];
+  private zusatz: Body[] = [];
   private halfSize: number;
 
   constructor(map: GameMap) {
@@ -105,6 +106,20 @@ export class CollisionWorld {
         if (arr) arr.push(body);
         else this.grid.set(key, [body]);
       }
+    }
+  }
+
+  /** Zusatz-Boxen (Spieler-Basis) ersetzen: alte aus Grid entfernen, neue einfügen. */
+  setzeZusatzBoxen(boxes: BoxCollider[]): void {
+    for (const body of this.zusatz) {
+      for (const arr of this.grid.values()) {
+        const i = arr.indexOf(body); if (i >= 0) arr.splice(i, 1);
+      }
+    }
+    this.zusatz = boxes.map((b) => ({ kind: 'box' as const, b }));
+    for (const body of this.zusatz) {
+      const b = (body as { b: BoxCollider }).b;
+      this.insert(body, b.x, b.z, Math.hypot(b.hw, b.hd));
     }
   }
 

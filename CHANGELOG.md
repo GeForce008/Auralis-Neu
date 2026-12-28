@@ -2,6 +2,29 @@
 
 Alle nennenswerten Änderungen, neueste zuerst. Format: Version – Datum – Stufe. Jeder Eintrag sagt ehrlich, was drin ist und was noch offen ist. Einzelne Bugfixes stehen zusätzlich in [HOTFIXES.md](HOTFIXES.md).
 
+## v1.0.0 – MMORPG-Kern (2026-12-28)
+
+- Jeder NPC eigenes Aussehen nach Rolle (Kleidung/Hut/Rüstung/
+  Werkzeug, deterministische Variation, keine Klone).
+- Waffen (30) + Rüstung (16), richtiges Inventar (Raster,
+  Ausrüstungsslots, Stats, Vergleich), Loot-Pool mit Seltenheit
+  Gewöhnlich→Legendär und Loot-Beam am Boden (E aufheben).
+- Hausbau: Grundstück östlich von Grauwacht (86,86), Bau-Modus B,
+  Tab Teil, R drehen, Klick bauen, X entfernen; Material sammeln
+  (Holz/Stein/Erze/Obsidian/Schwefel/Salz, E abbauen, Respawn).
+- 8 neue Dungeons (Eichengruft, Spinnenhöhle, Mine, Tempel,
+  Kanalisation, Eishöhle, Salzgrotte, Aschenkern) + Vulkan-
+  Unterwelt Aschenreich mit eigenen Quests, keiner wie der andere.
+- Hauptstory „Die Aschekrone“ (7 Kapitel, 14 Hauptquests mit
+  Leitfaden/Marker) + 16 Nebenquests; Handelsstadt Goldmarkt,
+  Dörfer Seebrück/Steinfall/Fichtenhain mit Funktion.
+- Lager strikt getrennt: Stadtlager nur in der Stadt, Hauslager
+  nur im Haus/Basis (G einlagern, H entnehmen); Bau-Material
+  zuerst Inventar, dann Hauslager.
+- Firebase-Charakterstand erweitert (Inventar/Quests/Lager/Basis),
+  alte Stände migrieren. Offen: Ronnys PC-Test (FPS Stadt-Spawn
+  Draw Calls über Budget, Look, Bau-Gefühl).
+
 ## v0.9.2 – Benchmark als Kamera-Flug mit Effekt-Stresstests (2026-12-28)
 
 - Benchmark komplett neu (Ronnys Feedback: „bissel fail“): statt

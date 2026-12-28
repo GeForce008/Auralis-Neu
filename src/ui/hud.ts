@@ -10,8 +10,22 @@ import type { WetterArt, ZeitPreset } from '../engine/wetter';
 import {
   benchmarkGesamt, benchmarkUrteil, type BenchmarkBericht,
 } from '../engine/benchmark';
+import {
+  SELTENHEITEN, SLOT_ICONS, SLOT_LABELS, itemDef,
+  type AusruestungsSlot, type Inventar, type ItemDef,
+} from '../game/items';
 
-export const SPIEL_VERSION = '0.9.2';
+/** Klick-Aktionen des neuen Inventars (v1.0.0); main.ts verdrahtet sie. */
+export interface InventarCallbacks {
+  /** Waffe/Rüstung aus Raster-Slot ausrüsten. */
+  onAusruesten?: (slotIndex: number) => void;
+  /** Ausgerüstetes Teil ablegen (Klick auf Ausrüstungs-Slot). */
+  onAblegen?: (slot: AusruestungsSlot) => void;
+  /** Verbrauchs-Item benutzen (Klick im Raster). */
+  onBenutzen?: (itemId: string, slotIndex: number) => void;
+}
+
+export const SPIEL_VERSION = '1.0.0';
 
 export interface GebietInfo {
   id: string;
@@ -259,6 +273,13 @@ export class Hud {
   private logBox!: HTMLElement; private logBody!: HTMLElement;
   private dialogBox!: HTMLElement; private dialogName!: HTMLElement; private dialogText!: HTMLElement;
   private invBox!: HTMLElement; private invBody!: HTMLElement; private invGold!: HTMLElement;
+  // Neues Inventar (v1.0.0): Ausrüstung, Stats, Detail/Vergleich, Materialien
+  private invAusruestung!: HTMLElement; private invStats!: HTMLElement;
+  private invDetail!: HTMLElement; private invMaterial!: HTMLElement;
+  private invCallbacks: InventarCallbacks = {};
+  private invAktuell: Inventar | null = null;
+  private invGoldWert = 0;
+  private invLevel = 1;
   private questlogBox!: HTMLElement; private questlogBody!: HTMLElement;
   private adminBox!: HTMLElement; private adminInfo!: HTMLElement;
   private adminSpots!: HTMLElement;
@@ -796,12 +817,33 @@ export class Hud {
     const dlgBtn = el('button', 'btn', this.dialogBox, 'Weiter (E)') as HTMLButtonElement;
     dlgBtn.onclick = () => this.cb.onDialogClose();
 
-    // Inventar: Kartenraster, große Schrift
+    // Inventar (v1.0.0): Ausrüstung + Stats oben, Raster mit
+    // Seltenheitsfarben, Detail/Vergleich darunter, Materialien, Gold.
+    // Neue Bereiche mit Inline-Styles (style.css gehört einem anderen Strang).
     this.invBox = el('div', 'panel inventory hidden', r);
+    this.invBox.style.width = 'min(700px, 96vw)';
+    this.invBox.style.maxHeight = '90vh';
+    this.invBox.style.overflowY = 'auto';
     const invKopf = el('div', 'panel-kopf', this.invBox);
     el('div', 'panel-title', invKopf, '🎒 Inventar');
-    el('span', 'panel-taste', invKopf, 'I schließt');
+    el('span', 'panel-taste', invKopf, 'I schließt · Klick = ausrüsten/benutzen');
+    this.invAusruestung = el('div', 'inv-ausruestung', this.invBox);
+    this.invAusruestung.style.cssText =
+      'display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin-bottom:10px';
+    this.invStats = el('div', 'inv-stats', this.invBox);
+    this.invStats.style.cssText =
+      'display:flex;flex-wrap:wrap;gap:6px 14px;padding:9px 12px;margin-bottom:10px;' +
+      'border-radius:10px;background:rgba(255,255,255,.05);' +
+      'border:1px solid rgba(201,162,39,.35);font-size:14.5px;font-weight:700';
     this.invBody = el('div', 'inv-grid', this.invBox);
+    this.invDetail = el('div', 'inv-detail', this.invBox);
+    this.invDetail.style.cssText =
+      'margin-top:10px;padding:10px 12px;border-radius:10px;min-height:64px;' +
+      'background:rgba(8,10,14,.55);border:1px solid rgba(255,255,255,.14);' +
+      'font-size:14px;line-height:1.45;color:#e8e0cc';
+    this.invMaterial = el('div', 'inv-material', this.invBox);
+    this.invMaterial.style.cssText =
+      'display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;font-size:13.5px';
     this.invGold = el('div', 'inv-gold', this.invBox, '');
 
     // Questlog (J)
@@ -1412,9 +1454,15 @@ export class Hud {
     this.dialogBox.classList.remove('hidden');
   }
   hideDialog(): void { this.dialogOpen = false; this.dialogBox.classList.add('hidden'); }
+  /** Alte Inventar-Anzeige (v0.9.2-Liste) – bleibt für Kompatibilität. */
   toggleInventory(items: { name: string; count: number; hint: string }[], gold: number): void {
     this.inventoryOpen = !this.inventoryOpen;
     if (this.inventoryOpen) {
+      this.invAktuell = null;
+      for (const bereich of [this.invAusruestung, this.invStats, this.invDetail, this.invMaterial]) {
+        bereich.style.display = 'none';
+      }
+      this.invBody.style.cssText = '';
       this.invBody.innerHTML = items.map((i) => {
         const teile = i.name.split(' ');
         const symbol = teile.length > 1 ? teile[0] : '🎒';
@@ -1428,6 +1476,186 @@ export class Hud {
       this.invGold.innerHTML = `<span>🪙 Gold</span><b>${gold}</b>`;
     }
     this.invBox.classList.toggle('hidden', !this.inventoryOpen);
+  }
+
+  // ---------- Neues Inventar (v1.0.0, game/items.ts) ----------
+  setInventarCallbacks(cb: InventarCallbacks): void { this.invCallbacks = cb; }
+
+  /** Inventar öffnen und anzeigen (Taste I in main.ts). */
+  showInventar(inventar: Inventar, gold: number, spielerLevel = 1): void {
+    this.invAktuell = inventar;
+    this.invGoldWert = gold;
+    this.invLevel = spielerLevel;
+    this.inventoryOpen = true;
+    this.invBox.classList.remove('hidden');
+    this.inventarZeichnen();
+  }
+
+  hideInventar(): void {
+    this.inventoryOpen = false;
+    this.invBox.classList.add('hidden');
+  }
+
+  toggleInventar(inventar: Inventar, gold: number, spielerLevel = 1): void {
+    if (this.inventoryOpen) this.hideInventar();
+    else this.showInventar(inventar, gold, spielerLevel);
+  }
+
+  /** Nach Ausrüsten/Benutzen/Loot neu zeichnen (nur wenn offen). */
+  inventarAktualisieren(inventar?: Inventar, gold?: number, spielerLevel?: number): void {
+    if (inventar) this.invAktuell = inventar;
+    if (gold !== undefined) this.invGoldWert = gold;
+    if (spielerLevel !== undefined) this.invLevel = spielerLevel;
+    if (this.inventoryOpen && this.invAktuell) this.inventarZeichnen();
+  }
+
+  private inventarZeichnen(): void {
+    const inv = this.invAktuell;
+    if (!inv) return;
+    // Explizite Werte: display='' würde das Inline-Grid/Flex löschen.
+    this.invAusruestung.style.display = 'grid';
+    this.invStats.style.display = 'flex';
+    this.invDetail.style.display = 'block';
+    this.invMaterial.style.display = 'flex';
+    const zahl = (v: number): string => v.toFixed(1).replace('.', ',').replace(',0', '');
+
+    // Ausrüstungs-Slots (Klick = ablegen)
+    this.invAusruestung.innerHTML = '';
+    for (const slot of Object.keys(SLOT_LABELS) as AusruestungsSlot[]) {
+      const def = inv.ausgeruesteteDef(slot);
+      const farbe = def ? SELTENHEITEN[def.seltenheit].farbe : 'rgba(255,255,255,.18)';
+      const btn = el('button', 'inv-slot', this.invAusruestung) as HTMLButtonElement;
+      btn.style.cssText =
+        `padding:8px 4px;border-radius:10px;cursor:${def ? 'pointer' : 'default'};` +
+        `background:rgba(255,255,255,.05);border:2px solid ${farbe};color:#f0e8da;` +
+        'font:inherit;text-align:center;line-height:1.3;min-width:0;overflow:hidden';
+      btn.title = def ? `${def.name} – Klick legt ab` : `${SLOT_LABELS[slot]}: leer`;
+      const icon = el('div', '', btn, def ? def.icon : SLOT_ICONS[slot]);
+      icon.style.cssText = `font-size:26px;${def ? '' : 'opacity:.35'}`;
+      const label = el('div', '', btn, SLOT_LABELS[slot]);
+      label.style.cssText = 'font-size:11.5px;color:#cdbfa3;font-weight:700';
+      const name = el('div', '', btn, def ? def.name : '—');
+      name.style.cssText =
+        `font-size:12px;font-weight:800;color:${def ? farbe : '#8a7a5e'};` +
+        'overflow:hidden;text-overflow:ellipsis;white-space:nowrap';
+      if (def) {
+        btn.onclick = () => {
+          this.invCallbacks.onAblegen?.(slot);
+          this.inventarAktualisieren();
+        };
+        btn.onmouseenter = () => this.inventarDetail(def, 'Klick: ablegen');
+      }
+    }
+
+    // Kampfwerte
+    const st = inv.stats(this.invLevel);
+    const minderung = Math.round((1 - st.schadensFaktor) * 100);
+    this.invStats.textContent =
+      `⚔ Schaden ${st.schaden} · Tempo ${zahl(st.tempo)}/s · Reichweite ${zahl(st.reichweite)} m` +
+      ` · DPS ${zahl(st.dps)} · 🛡 Rüstung ${st.ruestung} (−${minderung} % Schaden)` +
+      (st.maxHpBonus ? ` · ❤ +${st.maxHpBonus} max. Leben` : '');
+
+    // Raster (6 Spalten, Seltenheits-Rahmen, Klick = ausrüsten/benutzen)
+    this.invBody.innerHTML = '';
+    this.invBody.style.cssText =
+      'display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px';
+    inv.slots.forEach((slot, index) => {
+      const def = slot ? itemDef(slot.id) : undefined;
+      const btn = el('button', 'inv-zelle', this.invBody) as HTMLButtonElement;
+      if (!slot || !def) {
+        btn.style.cssText =
+          'min-height:66px;min-width:0;border-radius:10px;background:rgba(255,255,255,.03);' +
+          'border:1px dashed rgba(255,255,255,.15);color:#8a7a5e;font:inherit;cursor:default';
+        btn.textContent = '·';
+        btn.disabled = true;
+        return;
+      }
+      const farbe = SELTENHEITEN[def.seltenheit].farbe;
+      btn.style.cssText =
+        'position:relative;min-height:66px;min-width:0;overflow:hidden;padding:5px 2px;border-radius:10px;cursor:pointer;' +
+        `background:rgba(255,255,255,.05);border:2px solid ${farbe};color:#f0e8da;font:inherit;` +
+        (SELTENHEITEN[def.seltenheit].rang >= 2 ? `box-shadow:0 0 10px ${farbe}55;` : '');
+      const icon = el('div', '', btn, def.icon);
+      icon.style.cssText = 'font-size:24px;line-height:1.15';
+      const name = el('div', '', btn, def.name);
+      name.style.cssText =
+        `font-size:11px;font-weight:800;color:${farbe};line-height:1.2;` +
+        'overflow:hidden;text-overflow:ellipsis;white-space:nowrap';
+      if (slot.anzahl > 1) {
+        const badge = el('span', '', btn, `×${slot.anzahl}`);
+        badge.style.cssText =
+          'position:absolute;top:3px;right:5px;font-size:12px;font-weight:900;color:#ffd75e;' +
+          'background:rgba(8,10,14,.8);border-radius:999px;padding:0 6px';
+      }
+      const aktion = def.slot ? 'Klick: ausrüsten'
+        : def.art === 'verbrauch' ? 'Klick: benutzen' : 'Material für Handwerk/Handel';
+      btn.title = `${def.name} (${SELTENHEITEN[def.seltenheit].label}) – ${aktion}`;
+      btn.onmouseenter = () => this.inventarDetail(def, aktion);
+      btn.onfocus = () => this.inventarDetail(def, aktion);
+      btn.onclick = () => {
+        if (def.slot) this.invCallbacks.onAusruesten?.(index);
+        else if (def.art === 'verbrauch') this.invCallbacks.onBenutzen?.(def.id, index);
+        else { this.inventarDetail(def, aktion); return; }
+        this.inventarAktualisieren();
+      };
+    });
+
+    // Materialien als Chips
+    this.invMaterial.innerHTML = '';
+    const materialien = inv.materialien();
+    if (materialien.length) {
+      const titel = el('span', '', this.invMaterial, '🧱 Materialien:');
+      titel.style.cssText = 'font-weight:800;color:#cdbfa3;align-self:center';
+      for (const { def, anzahl } of materialien) {
+        const chip = el('span', '', this.invMaterial, `${def.icon} ${def.name} ×${anzahl}`);
+        chip.style.cssText =
+          'padding:3px 9px;border-radius:999px;background:rgba(255,255,255,.06);' +
+          `border:1px solid ${SELTENHEITEN[def.seltenheit].farbe}88;color:#f0e8da;font-weight:700`;
+      }
+    }
+    this.invGold.innerHTML = `<span>🪙 Gold</span><b>${this.invGoldWert}</b>`;
+    this.inventarDetail(null, '');
+  }
+
+  /** Detail-/Tooltip-Zeile mit Vergleich zum ausgerüsteten Teil. */
+  private inventarDetail(def: ItemDef | null, aktion: string): void {
+    if (!def || !this.invAktuell) {
+      this.invDetail.textContent =
+        'Fahre über einen Gegenstand für Details. Klick rüstet Waffen/Rüstung aus ' +
+        'oder benutzt Tränke und Essen. Klick auf einen Ausrüstungs-Slot legt das Teil ab.';
+      return;
+    }
+    const seltenheit = SELTENHEITEN[def.seltenheit];
+    const teile: string[] = [
+      `${def.icon} ${def.name} – ${seltenheit.label}` +
+      (def.level > 1 ? ` · ab Stufe ${def.level}` : '') +
+      ` · Wert ${def.wert} Gold`,
+    ];
+    if (def.art === 'waffe') {
+      teile.push(`⚔ ${def.schaden} Schaden · ${String(def.tempo).replace('.', ',')} Angriffe/s` +
+        ` · Reichweite ${String(def.reichweite).replace('.', ',')} m`);
+    }
+    if (def.ruestung || def.maxHpBonus) {
+      teile.push(`🛡 ${def.ruestung ?? 0} Rüstung` +
+        (def.maxHpBonus ? ` · ❤ +${def.maxHpBonus} max. Leben` : ''));
+    }
+    if (def.heilung) teile.push(`❤ Heilt ${def.heilung} Leben`);
+    if (def.art !== 'waffe' && def.art !== 'ruestung') teile.push(def.beschreibung);
+    const v = this.invAktuell.vergleich(def.id, this.invLevel);
+    if (v) {
+      const diff = (label: string, wert: number): string =>
+        wert === 0 ? '' : ` ${label} ${wert > 0 ? '+' : ''}${String(wert).replace('.', ',')}`;
+      const diffs = diff('Schaden', v.schadenDiff) + diff('DPS', v.dpsDiff)
+        + diff('Rüstung', v.ruestungDiff) + diff('Leben', v.maxHpDiff);
+      teile.push(v.aktuell
+        ? `Vergleich mit ${v.aktuell.name}:${diffs || ' gleich stark'}${v.besser ? ' ✅ besser' : ''}`
+        : `Slot ${SLOT_LABELS[v.slot]} ist leer – direkt anziehen ✅`);
+    }
+    if (aktion) teile.push(aktion);
+    this.invDetail.innerHTML = '';
+    const kopf = el('div', '', this.invDetail, teile[0]);
+    kopf.style.cssText = `font-weight:900;color:${seltenheit.farbe};font-size:15.5px`;
+    for (const zeile of teile.slice(1)) el('div', '', this.invDetail, zeile);
   }
   toggleAdmin(info: string): void {
     this.adminOpen = !this.adminOpen;

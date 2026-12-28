@@ -18,7 +18,14 @@ Enthält: Vite + TypeScript + Three.js/WebGL, Module `engine/world/entities/net/
 - [ ] Auslade-Beweis: Ressourcenzähler nach Laufrunde wieder auf Ausgangsniveau.
 - [ ] Kein Fake-Multiplayer, keine Auto-Qualität, keine 512-Textur im Paket.
 
-## v0.7.0 – Überraschungs-Paket (2026-12-27) ← aktueller Stand
+## v1.0.0 – MMORPG-Kern (2026-12-28) ← aktueller Stand
+
+NPC-Looks nach Rolle, Waffen/Inventar/Loot-Beam, Hausbau + Material
+sammeln, 8 Dungeons + Vulkan-Aschenreich, Hauptstory „Die
+Aschekrone“ + Nebenquests, Handelsstadt Goldmarkt + 3 Dörfer,
+strikt getrennte Stadt-/Hauslager. Offen: Ronnys PC-Test.
+
+## v0.7.0 – Überraschungs-Paket (2026-12-27)
 
 Begehbare Gebäude + Fenster, Editor-QoL (Minimap/Properties/
 Validierung/Tag-Nacht/Statistik), Menü/HUD/Karte/Einstellungen,
