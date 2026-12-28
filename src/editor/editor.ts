@@ -11,7 +11,7 @@ import {
   type GameMap, type MapLinePoint, type MapNpc, type MapObject, type MapPath,
   type MapPortal, type MapRiver, type GroundPaint,
 } from '../world/mapformat';
-import { lineBounds, pathGeometry, pathMaterialKey, riverWaterGeometry } from '../world/landscape';
+import { pathGeometry, pathMaterialKey, riverWaterGeometry } from '../world/landscape';
 import { weltUvLokal } from '../world/catalog';
 import type {
   Catalog, CatalogEntry, GebietInfo, SculptSettings, Selection, SnapMode, TextureSets,
@@ -27,6 +27,9 @@ import { GEBIETE as REGISTRY_GEBIETE, MAP_IDS, WELT_ID } from '../maps/registry'
 import { SPIEL_VERSION } from '../version';
 
 const DRAFT_PREFIX = 'auralis-neu-editor-entwurf:';
+/** Salzbucht-Meer wie im Spiel (src/engine/leben.ts): Höhe + Fläche westlich des Kais. */
+const MEER_Y = 0.3;
+const MEER_MITTE = { x: -260, z: -562 }; // Plane 360×470 -> x -440..-80, z -797..-327
 const EDITOR_EINSTELLUNGEN_KEY = 'auralis-neu-editor-einstellungen-v1';
 
 /** Editor-Einstellungen (eigenes Menü, localStorage, sofort wirksam). */
@@ -224,8 +227,18 @@ export class Editor implements EditorHost {
   /** Laufender Pinsel-Strich: Snapshot für EINEN Undo-Schritt + betroffene Region. */
   private sculptStroke: {
     before: string; bounds: SculptBounds; lastX: number; lastZ: number;
-    lastStampAt: number; lastLinesAt: number; targetHeight: number | null;
+    lastStampAt: number; targetHeight: number | null;
   } | null = null;
+  /**
+   * true = Landschaft/Boden geändert (Terraforming oder Bodenpinsel), aber
+   * Splat/Boden-Blend + Wege/Fluss-Linien noch NICHT neu gezeichnet.
+   * Erst der Go-Button im Landschafts-Tab rechnet das (Ronny: erst
+   * terraformen, dann Texturen anpassen – kein 2–5-s-Hänger pro Strich).
+   */
+  private texturesDirty = false;
+  /** Salzbucht-Meer (nur Welt-Map mit hafen-Region), einmal gebaut, nie auswählbar. */
+  private seaMesh: THREE.Mesh | null = null;
+  private seaMat: THREE.ShaderMaterial | null = null;
   /** Vorschau-Ring des Pinsels, folgt der Geländehöhe. */
   private sculptRing: THREE.LineLoop;
   private draftLine: THREE.Line | null = null;
@@ -944,6 +957,9 @@ export class Editor implements EditorHost {
     this.terrainMesh = buildTerrainMesh(this.terrainModel, material);
     this.scene.add(this.terrainMesh);
     this.rebuildLines();
+    this.syncSea();
+    // Voll-Rebuild rechnet Splat + Linien frisch -> nichts steht mehr aus.
+    this.setTexturesDirty(false);
 
     this.rebuildGrid();
 
@@ -991,6 +1007,96 @@ export class Editor implements EditorHost {
     const fog = this.scene.fog as THREE.Fog;
     fog.near = this.map.size * 1.1 * this.einstellungen.sichtFaktor;
     fog.far = this.map.size * 3.4 * this.einstellungen.sichtFaktor;
+  }
+
+  /** Nacht-Faktor 0..1 fürs Meer aus der Tag/Nacht-Vorschau (null = Tag). */
+  private seaNightFactor(): number {
+    if (this.dayPreviewHour === null) return 0;
+    return clamp(1 - dayPreviewAt(this.dayPreviewHour).sunIntensity / 2.2, 0, 1);
+  }
+
+  /**
+   * Salzbucht-Meer wie im Spiel sichtbar machen (MEER_Y, Plane x -440..-80,
+   * z um -562), aber nur auf der Welt-Map mit hafen-Region. Das Mesh wird
+   * genau einmal gebaut und danach nur ein-/ausgeblendet – es überlebt
+   * rebuildTerrain/rebuildLines ohne Duplikate, liegt weder in entityGroup
+   * noch lineGroup und hat kein userData kind/id: nicht auswählbar.
+   */
+  private syncSea(): void {
+    const show = (this.map.regions ?? []).some((r) => r.id === 'hafen');
+    if (!show) {
+      if (this.seaMesh) this.seaMesh.visible = false;
+      return;
+    }
+    if (!this.seaMesh) {
+      // Shader wie src/engine/leben.ts meerBauen(): Wellen + Schaumkante
+      // am Kai (Ost-Rand) + weiches Ausblenden an Nord/Süd/West.
+      this.seaMat = new THREE.ShaderMaterial({
+        transparent: true, depthWrite: false, fog: true,
+        uniforms: THREE.UniformsUtils.merge([
+          THREE.UniformsLib.fog,
+          {
+            uTime: { value: 0 },
+            uDeep: { value: new THREE.Color(0x123c52) },
+            uShallow: { value: new THREE.Color(0x256d8c) },
+            uSky: { value: new THREE.Color(0xbfe0f2) },
+            uNacht: { value: this.seaNightFactor() },
+          },
+        ]),
+        vertexShader: `
+          varying vec3 vWorld;
+          #include <fog_pars_vertex>
+          void main() {
+            vec4 wp = modelMatrix * vec4(position, 1.0);
+            vWorld = wp.xyz;
+            vec4 mvPosition = viewMatrix * wp;
+            gl_Position = projectionMatrix * mvPosition;
+            #include <fog_vertex>
+          }`,
+        fragmentShader: `
+          uniform float uTime; uniform float uNacht;
+          uniform vec3 uDeep; uniform vec3 uShallow; uniform vec3 uSky;
+          varying vec3 vWorld;
+          #include <fog_pars_fragment>
+          float wave(vec2 p) {
+            return sin(p.x * 0.55 + uTime * 1.15) * 0.5
+                 + sin(p.y * 0.85 - uTime * 1.5 + sin(p.x * 0.3) * 1.4) * 0.35
+                 + sin((p.x + p.y) * 1.7 + uTime * 2.3) * 0.15;
+          }
+          void main() {
+            vec2 p = vWorld.xz;
+            float w = wave(p);
+            float sparkle = smoothstep(0.82, 0.99, wave(p * 2.6 + 4.7));
+            vec3 viewDir = normalize(cameraPosition - vWorld);
+            float fresnel = pow(1.0 - max(viewDir.y, 0.0), 3.0);
+            vec3 col = mix(uDeep, uShallow, 0.42 + w * 0.32);
+            col = mix(col, uSky, fresnel * 0.28);
+            col += vec3(1.0, 0.95, 0.82) * sparkle * (0.04 + fresnel * 0.12) * (1.0 - uNacht * 0.8);
+            float kaiSchaum = smoothstep(-92.0, -81.0, p.x)
+              * (0.5 + 0.5 * sin(uTime * 1.7 + p.y * 0.55 + w * 4.0));
+            float brecher = (1.0 - smoothstep(2.0, 7.0, abs(p.x + 126.0)))
+              * (0.5 + 0.5 * sin(uTime * 1.3 - p.y * 0.4 + w * 5.0));
+            col = mix(col, vec3(0.92), clamp(kaiSchaum * 0.38 + brecher * 0.28, 0.0, 0.55));
+            col *= 1.0 - uNacht * 0.82;
+            float alpha = 0.9;
+            alpha *= smoothstep(-797.0, -755.0, p.y) * (1.0 - smoothstep(-385.0, -335.0, p.y));
+            alpha *= 1.0 - smoothstep(-81.5, -79.5, p.x);
+            gl_FragColor = vec4(col, alpha);
+            #include <fog_fragment>
+            #include <tonemapping_fragment>
+            #include <colorspace_fragment>
+          }`,
+      });
+      const geo = new THREE.PlaneGeometry(360, 470);
+      geo.rotateX(-Math.PI / 2);
+      this.seaMesh = new THREE.Mesh(geo, this.seaMat);
+      this.seaMesh.position.set(MEER_MITTE.x, MEER_Y, MEER_MITTE.z);
+      this.seaMesh.renderOrder = 2;
+      this.seaMesh.name = 'salzbucht-meer';
+      this.seaMesh.raycast = () => undefined; // nie anklickbar/auswählbar
+      this.scene.add(this.seaMesh);
+    }
+    this.seaMesh.visible = true;
   }
 
   /**
@@ -1152,7 +1258,7 @@ export class Editor implements EditorHost {
     this.lineTool = null;
     this.stopSculptTool();
     this.groundPaintTool = { kind, r };
-    this.panels.placementHint('<b>Bodenpinsel</b> – in der Welt klicken malt weichen Boden, <b>ESC</b> = fertig. Übergänge entstehen automatisch.');
+    this.panels.placementHint('<b>Bodenpinsel</b> – in der Welt klicken malt weichen Boden, <b>ESC</b> = fertig. Danach <b>▶ Texturen anpassen (Go)</b> im Landschafts-Tab, dann entstehen die Übergänge.');
     this.panels.setMode('Werkzeug: Bodenpinsel');
     this.rebuildLines();
   }
@@ -1166,9 +1272,36 @@ export class Editor implements EditorHost {
       r: this.groundPaintTool.r,
       kind: this.groundPaintTool.kind,
     };
+    // Kein Terrain-Rebuild pro Klick (computeSplat hängt): Eintrag + Undo +
+    // Autosave sofort, Splat/Boden-Blend erst per Go-Button. Höhen ändern
+    // sich durch Bodenfarbe nicht, also bricht nichts.
     this.commit(() => {
       this.map.groundPaint = [...(this.map.groundPaint ?? []), entry];
-    }, { terrain: true });
+    });
+    this.setTexturesDirty(true);
+  }
+
+  /** Dirty-Zustand setzen + Go-Button/Hinweis im Landschafts-Tab nachführen. */
+  private setTexturesDirty(dirty: boolean): void {
+    this.texturesDirty = dirty;
+    this.panels?.syncTexturesDirty(dirty);
+  }
+
+  /**
+   * „▶ Texturen anpassen (Go)“ (Landschafts-Tab): erst hier Splat/
+   * Boden-Blend neu rechnen und Wege/Fluss-Linien neu zeichnen.
+   * Rückgabe: Dauer in ms (Toast + Test-Hook).
+   */
+  applyTextures(): number {
+    const started = performance.now();
+    this.materials.groundMaterial(this.map, this.terrainModel.terrain);
+    this.rebuildLines();
+    const ms = performance.now() - started;
+    this.setTexturesDirty(false);
+    this.panels.toast(
+      `▶ Texturen angepasst in ${(ms / 1000).toFixed(2).replace('.', ',')} s `
+      + '– Boden-Blend + Wege/Fluss neu gezeichnet.');
+    return ms;
   }
 
   // ---------------------------------------------------------- Terraforming-Pinsel
@@ -1187,7 +1320,8 @@ export class Editor implements EditorHost {
     this.panels.placementHint(
       `<b>Terraforming: ${Editor.SCULPT_LABEL[settings.mode]}</b> – Maus ziehen malt, `
       + 'Halten verstärkt, <b>Shift</b> kehrt Heben/Senken um, <b>ESC</b> = fertig, '
-      + '<b>Strg+Z</b> macht den letzten Strich rückgängig.');
+      + '<b>Strg+Z</b> macht den letzten Strich rückgängig. Danach '
+      + '<b>▶ Texturen anpassen (Go)</b> im Landschafts-Tab.');
     this.panels.setMode(`Werkzeug: Terraforming ${Editor.SCULPT_LABEL[settings.mode]}`);
     this.panels.syncSculptTool(settings.mode);
   }
@@ -1230,7 +1364,7 @@ export class Editor implements EditorHost {
       before: JSON.stringify(this.map),
       bounds: { minX: x, maxX: x, minZ: z, maxZ: z },
       lastX: x, lastZ: z,
-      lastStampAt: 0, lastLinesAt: performance.now(),
+      lastStampAt: 0,
       targetHeight: this.sculptTool.targetHeight
         ?? this.terrainModel.heightAt(x, z),
     };
@@ -1254,23 +1388,10 @@ export class Editor implements EditorHost {
     stroke.lastStampAt = performance.now();
     this.terrainModel.updateMeshRegion(bounds);
     this.liftEntitiesInBounds(bounds);
-    // Wege/Flüsse während des Strichs gedrosselt mitziehen, wenn berührt;
-    // Boden-Blend (Splat) erst am Strich-Ende (512²-Rechnung).
-    const now = performance.now();
-    if (now - stroke.lastLinesAt > 300 && this.strokeTouchesLines(stroke.bounds)) {
-      stroke.lastLinesAt = now;
-      this.rebuildLines();
-    }
+    // Bewusst KEIN rebuildLines/computeSplat während oder am Ende des
+    // Strichs (hing 2–5 s): Wege/Fluss-Linien + Boden-Blend erst per
+    // „▶ Texturen anpassen (Go)“ im Landschafts-Tab (Ronnys Lösung).
     this.updateSculptRing();
-  }
-
-  private strokeTouchesLines(bounds: SculptBounds): boolean {
-    const lines = [...(this.map.paths ?? []), ...(this.map.rivers ?? [])];
-    return lines.some((line) => {
-      const b = lineBounds(line.points);
-      return b.maxX >= bounds.minX - 12 && b.minX <= bounds.maxX + 12
-        && b.maxZ >= bounds.minZ - 12 && b.minZ <= bounds.maxZ + 12;
-    });
   }
 
   /** Knoten in der Region auf die neue Geländehöhe setzen (y-Offset bleibt). */
@@ -1299,8 +1420,9 @@ export class Editor implements EditorHost {
   }
 
   /**
-   * Strich-Ende: ein Undo-Schritt, Wege/Fluss/Boden-Blend neu berechnen,
-   * betroffene Objekte ggf. auf den Boden setzen + Segment-UVs frisch.
+   * Strich-Ende: ein Undo-Schritt, betroffene Objekte ggf. auf den Boden
+   * setzen + Segment-UVs frisch. Wege/Fluss/Boden-Blend NICHT hier neu
+   * berechnen (hing 2–5 s) – nur dirty markieren, Go-Button rechnet.
    */
   private finalizeSculptStroke(): void {
     const stroke = this.sculptStroke;
@@ -1316,9 +1438,6 @@ export class Editor implements EditorHost {
     this.undoStack.push(stroke.before);
     if (this.undoStack.length > HISTORY_LIMIT) this.undoStack.shift();
     this.redoStack = [];
-    // Boden-Blend neu (Hangneigung/Ufer reagieren), Material bleibt dasselbe.
-    this.materials.groundMaterial(this.map, this.terrainModel.terrain);
-    this.rebuildLines();
     const b = stroke.bounds;
     for (const o of this.map.objects) {
       // Nur Segment-Typen neu bauen (Welt-UVs hängen an der Höhe);
@@ -1332,6 +1451,8 @@ export class Editor implements EditorHost {
     this.autosave();
     this.panels.refreshDynamic();
     this.updateSelectionVisuals();
+    // Texturen/Linien stehen jetzt aus: Go-Button aktiv + pulsierend.
+    this.setTexturesDirty(true);
   }
 
   /** Vorschau-Ring auf Geländehöhe um den Mauspunkt legen. */
@@ -1962,6 +2083,7 @@ export class Editor implements EditorHost {
    */
   setDayPreview(hour: number | null): void {
     this.dayPreviewHour = hour;
+    if (this.seaMat) this.seaMat.uniforms.uNacht.value = this.seaNightFactor();
     const fog = this.scene.fog as THREE.Fog;
     if (hour === null) {
       this.sunOffset.set(90, 140, 55);
@@ -3260,6 +3382,9 @@ export class Editor implements EditorHost {
       }
     }
 
+    if (this.seaMesh?.visible && this.seaMat) {
+      this.seaMat.uniforms.uTime.value = now / 1000;
+    }
     const pulse = 0.32 + Math.sin(now * 0.004) * 0.12;
     for (const disc of this.portalDiscs) {
       (disc.material as THREE.MeshBasicMaterial).opacity = pulse;
@@ -3351,6 +3476,9 @@ export class Editor implements EditorHost {
         this.finalizeSculptStroke();
         this.sculptTool = previous;
       },
+      texturesDirty: () => this.texturesDirty,
+      applyTextures: () => this.applyTextures(),
+      seaVisible: () => this.seaMesh?.visible === true,
     };
   }
 }
@@ -3380,6 +3508,9 @@ export async function startEditor(): Promise<void> {
     regionStats: () => [],
     heightAt: () => 0,
     sculptAt: () => undefined,
+    texturesDirty: () => false,
+    applyTextures: () => 0,
+    seaVisible: () => false,
   };
   try {
     const editor = new Editor();

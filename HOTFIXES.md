@@ -16,6 +16,14 @@
 
 ## Einträge
 
+### HF-6: Grabspinne/Hafen/Lava/Admin-Keller/Ladezeit/Editor-Terraforming (v1.1.4, 2026-12-28)
+
+- **Symptom:** Ronny-Screenshots: Grabspinne wie Ratte, Hafen-Boote/Wasserlinie kaputt, Lava wie belegtes Brot, Admin-Kellerportal führt ins Nichts, Map lädt unnormal lange (Benchmark 21,6 s), Editor ohne Salzbucht-Wasser, Terraforming hängt 2–5 s.
+- **Ursache:** Spinne: Altmodell mit Kopf-Ball + Beinen teils am Hinterleib (Case-Bug selbst war in v1.1.3 schon gefixt, Routing geprüft). Hafen: Meer-Plane mit gerader Ost-Kante + flaches Box-Segel. Lava: zu viel helle Fläche im Shader. Admin: Spot teleportierte nur neben das Portal (12/22 statt Reise). Ladezeit: Cloud-Check bis 6 s blockierend vor Weltstart, Textur-Sets seriell, CPU-Arbeit erst nach Texturen, alle Chunk-Zellen synchron. Editor: Meer existierte nur im Spiel (leben.ts), Splat-Rechnung bei jedem Strich-Ende.
+- **Fix:** Spinne neu mit Varianten; organische Uferlinie + Schaum, geblähtes Segel; Lava-Kruste/Risse; Admin reist direkt in Keller; Cloud im Hintergrund, Texturen parallel, Überlappung, Chunk-Streaming mit Spawn-Priorität, Phasen-Log; Editor-Meer + Ronnys Go-Knopf (Texturen erst auf Knopfdruck).
+- **Beweis:** tsc/Build/test:cloud/test-items/test-sammeln grün, Playwright-Screenshots Spinne/Hafen/Lava/Keller/Editor-Meer + Go-Dirty-Test, Ladezeit-Log.
+- **Offen:** Ladezeit/FPS/Look auf Ronnys RTX 3060 (Benchmark-Log), Terraforming-Gefühl im Editor.
+
 ### HF-5: Waldwolf sah aus wie Maus/Ratte (v1.1.3, 2026-12-28)
 
 - **Symptom:** Ronny-Screenshot v1.1.2: Waldwolf klein, rund, rosa Pfoten/Schnauze – trotz „Wolf neu“ in v1.1.0.

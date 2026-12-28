@@ -13,6 +13,8 @@ import { textureSetsForTypes, catalogStats } from './world/catalog';
 import { ResourceLoader } from './world/loader';
 import { Terrain } from './world/terrain';
 import { ChunkManager } from './world/chunks';
+import { computeSplatVorab } from './world/ground';
+import { floraSpotsVorab } from './world/landscape';
 import { CollisionWorld } from './world/collision';
 import {
   makeFigure, animateFigure, makeRat, makeWolf, makeSheep, makeChicken,
@@ -427,7 +429,19 @@ const hud = new Hud(document.getElementById('ui')!, {
   onResume: () => { paused = false; hud.showEsc(false); mausFangen(); },
   onMainMenu: () => { charakterSpeichernBald(); paused = true; hud.showEsc(false); hud.showMenu(true); started = false; mausFreigeben(); },
   onDialogClose: () => { hud.hideDialog(); mausFangen(); },
-  onTeleport: (label, x, z) => { if (benchmarkLaeuft) return; teleport(x, z); hud.toast(`Teleport: ${label}`); log.info(`Admin-Teleport nach ${label} (${x}, ${z})`); },
+  onTeleport: (label, x, z) => {
+    if (benchmarkLaeuft) return;
+    // „Keller-Portal“ ist kein Ort in der Oberwelt, sondern der Eingang
+    // in die Keller-Instanz: direkt dorthin reisen statt daneben zu
+    // teleportieren (der alte Spot 12/22 führte ins Nichts neben der
+    // Taverne, das Portal selbst steht bei 11,5/24,5 und löste nicht aus).
+    if (label === 'Keller-Portal') {
+      log.info('Admin: Keller-Portal -> direkt in den Keller (travelTo)');
+      void travelTo('keller');
+      return;
+    }
+    teleport(x, z); hud.toast(`Teleport: ${label}`); log.info(`Admin-Teleport nach ${label} (${x}, ${z})`);
+  },
   onToggleFly: () => toggleFly(),
   onTravel: (mapId) => { void travelTo(mapId); },
   onGebieteClose: () => { if (paused && started) hud.showEsc(true); },
@@ -540,7 +554,7 @@ async function cloudMapsAnwenden(neuere: Map<string, GeladeneMap>): Promise<void
     weltCacheSpeichern(id, geladen);
   }
   const aktuelle = map ? neuere.get(map.id) : undefined;
-  if (aktuelle && ready && !traveling) {
+  if (aktuelle && ready && !traveling && !benchmarkLaeuft) {
     const pos = player.pos.clone();
     const yaw = player.yaw;
     traveling = true;
@@ -823,7 +837,11 @@ function spawnNpcs(m: GameMap, terr: Terrain): void {
           : nm.includes('eichen') ? 'braun' : 'grau')
         : nm.includes('keiler') ? makeBoar('keiler')
         : nm.includes('wildschwein') ? makeBoar()
-        : nm.includes('spinne') || nm.includes('arachna') ? makeSpider()
+        : nm.includes('arachna') ? makeSpider('boss')
+        : nm.includes('grabspinne') ? makeSpider('grab')
+        : nm.includes('waldspinne') ? makeSpider('wald')
+        : nm.includes('sumpfspinne') ? makeSpider('sumpf')
+        : nm.includes('spinne') ? makeSpider()
         : nm.includes('salzmutter') ? makeGeist('boss')
         : nm.includes('salzgeist') ? makeGeist('salz')
         : nm.includes('eisgeist') ? makeGeist('eis')
@@ -932,6 +950,18 @@ function clearWorld(): void {
 async function loadMap(id: string, arrivalPortalId?: string): Promise<void> {
   const text = MAP_TEXTS[id];
   if (!text) throw new Error(`Map unbekannt: ${id}`);
+  // Phasen-Timing ins Log (Ladezeit-Diagnose): Cloud steht beim Boot,
+  // hier Texturen/Terrain+Splat/Chunks/NPCs/Leben. Überlappte Phasen
+  // sind als solche markiert – die Summe ist deshalb größer als die
+  // Wanduhr-Gesamtzeit, genau das ist der Gewinn.
+  const tGesamt = performance.now();
+  const phasen: string[] = [];
+  const sek = (ms: number) => `${(ms / 1000).toFixed(2).replace('.', ',')} s`;
+  let tPhase = performance.now();
+  const phase = (name: string) => {
+    phasen.push(`${name} ${sek(performance.now() - tPhase)}`);
+    tPhase = performance.now();
+  };
   hud.showLoading(`Map „${id}“ wird geladen …`, 0.05);
   clearWorld();
   const freed = loader.disposeAll();
@@ -944,24 +974,69 @@ async function loadMap(id: string, arrivalPortalId?: string): Promise<void> {
   map = check.map;
   terrain = new Terrain(map);
   collision = new CollisionWorld(map);
+  const arrival = arrivalPortalId ? map.portals.find((p) => p.id === arrivalPortalId) : undefined;
+  phase('Vorbereitung');
 
-  const sets = new Set<string>([map.terrain.texture,
+  const sets = [...new Set<string>([map.terrain.texture,
     ...textureSetsForTypes(map.objects.map((o) => o.type)),
     // Wege + Flora-Streuung + Baumkronen (moss) immer mitladen
-    'cobble', 'dirt', 'sand', 'moss', 'stone', 'grass']);
-  await loader.loadSets([...sets], (done, total, label) => {
-    hud.showLoading(`${label} (${done}/${total})`, 0.1 + 0.7 * (total ? done / total : 1));
-  });
-  hud.showLoading('Welt wird gebaut …', 0.88);
-  // Kurz Luft holen, damit der Ladebalken sichtbar aktualisiert
-  await new Promise((r) => setTimeout(r, 10));
+    'cobble', 'dirt', 'sand', 'moss', 'stone', 'grass'])];
+  // Texturen: alle Sets PARALLEL statt nacheinander (vorher lud loadSets
+  // Set für Set, der KTX2-Worker-Pool lag die meiste Zeit brach). Die
+  // Spezial-Materialien (plain/flora/…) legt der erste fertige Aufruf
+  // synchron an, die anderen sehen sie dann schon – kein Wettlauf.
+  const tTex = performance.now();
+  let texMs = 0, texFertig = 0;
+  const texPromise = Promise.all(sets.map((set) => loader.loadSets([set]).then(() => {
+    texFertig++;
+    hud.showLoading(`Texturen (${texFertig}/${sets.length} Sets)`,
+      0.1 + 0.55 * (texFertig / sets.length));
+  }))).then(() => { texMs = performance.now() - tTex; });
+  texPromise.catch(() => { /* Fehler kommt beim await unten hoch */ });
 
-  const terrMesh = terrain.buildMesh(loader.terrainMaterial(map, terrain));
+  // CPU-Arbeit, die keine Texturen braucht, läuft WÄHREND die Texturen
+  // laden (Netz + Transcode-Worker) statt danach: Splat, Terrain-Mesh
+  // (Material wird nach dem Laden getauscht), Flora-Streuung, NPCs.
+  // Zwischen den Blöcken kurz Luft holen, damit fertige KTX2-Worker
+  // ihre nächsten Aufträge bekommen (Dispatch läuft über den Haupt-Thread).
+  const luftHolen = () => new Promise((r) => setTimeout(r, 0));
+  computeSplatVorab(map, terrain);
+  const platzhalter = new THREE.MeshStandardMaterial();
+  const terrMesh = terrain.buildMesh(platzhalter);
   scene.add(terrMesh);
-  chunks.build(map, terrain);
+  phase('Terrain+Splat (überlappt)');
+  await luftHolen();
+  floraSpotsVorab(map, terrain, chunks.floraDichte);
+  phase('Flora-Streuung (überlappt)');
+  await luftHolen();
   spawnNpcs(map, terrain);
   spawnPortals(map, terrain);
+  phase('NPCs (überlappt)');
+  await luftHolen();
+
+  await texPromise;
+  phasen.push(`Texturen ${sek(texMs)} (parallel, überlappt)`);
+  tPhase = performance.now();
+  hud.showLoading('Welt wird gebaut …', 0.88);
+  const terrMat = loader.terrainMaterial(map, terrain);
+  terrMesh.traverse((o) => { if (o instanceof THREE.Mesh) o.material = terrMat; });
+  platzhalter.dispose();
+  // Chunks: Zellen um die Ankunft synchron (Sichtweite + Reserve),
+  // Rest streamt in Zeitscheiben nach (siehe world/chunks.ts).
+  const chunkStart = performance.now();
+  chunks.build(map, terrain, {
+    x: arrival?.x ?? map.spawn.x,
+    z: arrival?.z ?? map.spawn.z,
+    streamen: map.size > 500,
+    onFertig: () => {
+      const cs = chunks.stats();
+      log.info(`Chunks komplett: ${cs.cells}/${cs.zellenGesamt} Zellen, ${chunks.floraCount} Flora-Büschel, ` +
+        `${cs.mergedMeshes} gemergte Meshes (${sek(performance.now() - chunkStart)} von Baustart bis letzte Zelle)`);
+    },
+  });
+  phase(chunks.ausstehend > 0 ? 'Chunks Priorität' : 'Chunks');
   leben.starten(map, terrain);
+  phase('Leben');
   // Effekte: Rauch aus Schornsteinen, Glitzer an Portalen/Teleportern,
   // Nachtlichter an Laternen/Fackeln/Teleportern (Pool, Budget!).
   const rauchHoehe: Record<string, number> = {
@@ -1025,7 +1100,6 @@ async function loadMap(id: string, arrivalPortalId?: string): Promise<void> {
   lastTravelAt = performance.now();
 
   // Spieler platzieren: exakt am Zielportal (2,6 m davor) oder am Spawn
-  const arrival = arrivalPortalId ? map.portals.find((p) => p.id === arrivalPortalId) : undefined;
   if (arrival) {
     const fx = Math.sin(arrival.ry), fz = Math.cos(arrival.ry);
     player.pos.set(arrival.x + fx * 3.6, 0, arrival.z + fz * 3.6);
@@ -1045,10 +1119,13 @@ async function loadMap(id: string, arrivalPortalId?: string): Promise<void> {
   hud.setGebiete(GEBIETE, aktuelleRegion());
   hud.setAdminSpots(adminSpotsFuer(map));
 
+  phase('Rest');
   const cs = chunks.stats();
   const rs = loader.stats();
-  log.info(`Map „${map.name}“ geladen: ${cs.objects} Objekte, ${chunks.floraCount} Flora-Büschel, ${cs.cells} Zellen, ` +
+  log.info(`Map „${map.name}“ geladen: ${cs.objects} Objekte, ${chunks.floraCount} Flora-Büschel, ` +
+    `${cs.cells}/${cs.zellenGesamt} Zellen${cs.ausstehend ? ` (${cs.ausstehend} streamen noch)` : ''}, ` +
     `${cs.mergedMeshes} gemergte Meshes, ${rs.textures} Texturen (${rs.vramEstimateMB} MB VRAM-Schätzung)`);
+  log.info(`Ladezeit Map „${map.id}“: gesamt ${sek(performance.now() - tGesamt)} bis spielbereit · ${phasen.join(' · ')}`);
   hud.showLoading('Fertig!', 1);
   hud.hideLoading();
   updateQuestHud();
@@ -2360,6 +2437,14 @@ async function benchmarkStarten(): Promise<void> {
       try { await loadMap(WELT_ID); } finally { traveling = false; }
       playerFig.group.visible = false;
     }
+    // Gestreamte Zellen erst komplett abwarten, sonst misst der Flug
+    // eine halb gebaute Welt (und das Streaming selbst frisst Frames).
+    if (chunks.ausstehend > 0) {
+      hud.showBenchmarkProgress(0, BENCH_SEGMENTE.length, 'Welt streamt noch …',
+        `${chunks.ausstehend} Zellen werden noch gebaut, Benchmark startet danach.`, 0, lastPerf.fps);
+      log.info(`Benchmark wartet auf ${chunks.ausstehend} gestreamte Zellen`);
+      await chunks.wennFertig();
+    }
     wetter.automatik = false;
     hud.setWetterState(wetter.automatik, wetter.wetter);
 
@@ -2635,34 +2720,29 @@ async function boot(): Promise<void> {
       log.error(`Testmap konnte nicht gelesen werden, lade die Welt: ${String(err)}`);
     }
   }
-  // Cloud-Welt: Cache zuerst, dann neuere veröffentlichte Maps (mit Zeitlimit,
-  // damit ein hängendes Netz den Start nicht blockiert). Testmap bleibt lokal.
-  if (bootParams.get('testmap') !== '1') {
+  // Cloud-Welt: Cache/Repo ZUERST laden und sofort spielbereit sein.
+  // Der Cloud-Check blockierte früher den Start (bis 6 s Zeitlimit,
+  // bei langsamem Netz volle 6 s vor der ersten Welt). Jetzt läuft er
+  // nach dem Boot im Hintergrund und wendet neuere Maps über
+  // cloudWeltPruefen/cloudMapsAnwenden an (laufende Map wird ohne
+  // Charakterverlust aktualisiert, Position bleibt). Testmap bleibt lokal.
+  const istTestmap = bootParams.get('testmap') === '1';
+  if (!istTestmap) {
+    const tCache = performance.now();
     weltCacheLaden();
-    if (cloud.konfiguriert) {
-      hud.showLoading('Cloud-Welt wird geprüft …', 0.02);
-      const neuere = await Promise.race([
-        cloud.neuereMaps(bekannteWeltVersionen),
-        new Promise<Map<string, GeladeneMap>>((resolve) =>
-          window.setTimeout(() => resolve(new Map()), 6000)),
-      ]);
-      let uebernommen = 0;
-      for (const [id, geladen] of neuere) {
-        if (!MAP_TEXTS[id]) {
-          log.warn(`Cloud: alte Einzel-Map „${id}“ (v0.3.0) wird nicht mehr geladen – die eine Welt gilt. Im Editor neu veröffentlichen.`);
-          continue;
-        }
-        MAP_TEXTS[id] = geladen.json;
-        weltCacheSpeichern(id, geladen);
-        uebernommen++;
-      }
-      if (uebernommen) log.info(`Cloud: ${uebernommen} neuere Map(s) übernommen`);
-    }
+    log.info(`Cloud-Cache geprüft: ${((performance.now() - tCache) / 1000).toFixed(2).replace('.', ',')} s (lokal, kein Netz)`);
   }
   hud.showLoading('Welt wird geladen …', 0.02);
   await loadMap(startMap);
   ready = true;
   ladezeitMs = performance.now() - BOOT_START;
+  log.info(`Ladezeit Boot: ${(ladezeitMs / 1000).toFixed(2).replace('.', ',')} s bis spielbereit (Cloud-Check läuft danach im Hintergrund)`);
+  if (!istTestmap && cloud.konfiguriert) {
+    const tCloud = performance.now();
+    void cloudWeltPruefen()
+      .then(() => log.info(`Cloud-Check (Hintergrund, nicht blockierend): ${((performance.now() - tCloud) / 1000).toFixed(2).replace('.', ',')} s`))
+      .catch((err: unknown) => log.warn(`Cloud-Check fehlgeschlagen, lokale Welt gilt: ${String(err)}`));
+  }
   if (pendingCharakter) {
     const stand = pendingCharakter;
     pendingCharakter = null;

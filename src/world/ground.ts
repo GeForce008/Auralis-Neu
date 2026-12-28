@@ -48,11 +48,36 @@ export interface SplatMaps {
 }
 
 /**
+ * Vorab berechnete Splat-Karten (Ladezeit): main.ts rechnet sie, während
+ * die Texturen noch laden; loader.terrainMaterial holt das Ergebnis über
+ * computeSplat einmalig ab (Verbrauchs-Cache, Eintrag wird gelöscht).
+ * Der Editor ruft nie vorab auf und bekommt wie bisher immer eine frische
+ * Berechnung – wichtig, weil er die alte Splat-Textur vorher disposed.
+ */
+const splatVorab = new WeakMap<Terrain, { map: GameMap; splat: SplatMaps }>();
+export function computeSplatVorab(map: GameMap, terrain: Terrain): void {
+  splatVorab.set(terrain, { map, splat: computeSplatRechnen(map, terrain) });
+}
+
+/**
  * Splat-Gewichte aus der Map berechnen. Läuft beim Map-Laden/Editor-
  * Terrain-Rebuild; 512² bei großer Welt (~3,5 m/Texel, Shader-Warp
  * bricht die Kanten organisch auf), sonst 256².
  */
 export function computeSplat(map: GameMap, terrain: Terrain): SplatMaps {
+  const vorab = splatVorab.get(terrain);
+  if (vorab && vorab.map === map) {
+    splatVorab.delete(terrain);
+    return vorab.splat;
+  }
+  return computeSplatRechnen(map, terrain);
+}
+
+function clamp255(v: number): number {
+  return v <= 0 ? 0 : v >= 1 ? 255 : Math.round(v * 255);
+}
+
+function computeSplatRechnen(map: GameMap, terrain: Terrain): SplatMaps {
   const res = map.size > 900 ? 512 : 256;
   const half = map.size / 2;
   const step = map.size / res;
@@ -70,10 +95,27 @@ export function computeSplat(map: GameMap, terrain: Terrain): SplatMaps {
     }
   }
 
-  const paths = (map.paths ?? []).map((p) => ({ p, b: lineBounds(p.points) }));
-  const rivers = (map.rivers ?? []).map((r) => ({ r, b: lineBounds(r.points) }));
-  const regions = map.regions ?? [];
-  const paint = map.groundPaint ?? [];
+  // Abgeleitete Werte einmal statt je Texel (512² = 262k Durchläufe).
+  const paths = (map.paths ?? []).map((p) => ({
+    p, b: lineBounds(p.points), reach: p.width * 0.5 + 4.5,
+    // Kern ist 0 ab d >= width*0,64+1,6; Wobble senkt d um max. 1,3 –
+    // darüber kann man sich die Noise-Rechnung sparen (exakt, kein Trick).
+    kernNullAb: p.width * 0.64 + 1.6 + 1.3,
+  }));
+  const rivers = (map.rivers ?? []).map((r) => {
+    const halfW = r.width / 2;
+    return {
+      r, b: lineBounds(r.points), halfW, reach: halfW + 9,
+      // Ufer+Nass sind 0 ab d >= halfW*1,3+3,4; Wobble senkt um max. 1,6.
+      nullAb: halfW * 1.3 + 3.4 + 1.6,
+    };
+  });
+  // Übersprung-Radius je Region: Grauwacht-Pflasterkern reicht bis
+  // d=98, auch wenn r kleiner wäre – deshalb das Maximum nehmen.
+  const regions = (map.regions ?? []).map((r) => ({
+    ...r, skip2: (Math.max(r.r, r.id === 'grauwacht' ? 98 : 0) + 35) ** 2,
+  }));
+  const paint = (map.groundPaint ?? []).map((g) => ({ ...g, reichweite: g.r * 1.175 }));
 
   for (let iz = 0; iz < res; iz++) {
     const z = -half + (iz + 0.5) * step;
@@ -89,9 +131,16 @@ export function computeSplat(map: GameMap, terrain: Terrain): SplatMaps {
         dirt += smooth01((fleck - 0.58) / 0.3) * 0.38 * (0.5 + fleck2 * 0.7);
         moss += smooth01((0.42 - fleck) / 0.3) * 0.3;
 
-        // Regionen: Umfeld bestimmt den Boden
+        // Regionen: Umfeld bestimmt den Boden. Der Rand-Noise ist für
+        // alle Regionen derselbe Wert – einmal rechnen statt 7× je Texel
+        // (das war der größte Einzelposten in computeSplat).
+        const regionNoise = (noiseM(x, z, 60, seed + 91) - 0.5) * 70;
         for (const r of regions) {
-          const d = Math.hypot(x - r.x, z - r.z) + (noiseM(x, z, 60, seed + 91) - 0.5) * 70;
+          const dx = x - r.x, dz = z - r.z;
+          // Noise verschiebt d um höchstens ±35: weiter weg ist t sicher 0
+          // (auch der Grauwacht-Kern), Region komplett überspringen.
+          if (dx * dx + dz * dz > r.skip2) continue;
+          const d = Math.sqrt(dx * dx + dz * dz) + regionNoise;
           const t = smooth01(1 - d / r.r);
           if (r.id === 'wald') {
             moss += t * (0.55 + fleck2 * 0.4);
@@ -117,10 +166,10 @@ export function computeSplat(map: GameMap, terrain: Terrain): SplatMaps {
       }
 
       // Wege: Kern satt, Rand weich + Noise-verzerrt ins Gras auslaufen
-      for (const { p, b } of paths) {
-        const reach = p.width * 0.5 + 4.5;
+      for (const { p, b, reach, kernNullAb } of paths) {
         if (x < b.minX - reach || x > b.maxX + reach || z < b.minZ - reach || z > b.maxZ + reach) continue;
         const hit = nearestOnLine(p.points, x, z);
+        if (hit.dist >= kernNullAb) continue; // Kern sicher 0, Noise sparen
         const wobble = (noiseM(x, z, 7, seed + 13) - 0.5) * 2.6;
         const d = hit.dist + wobble;
         const core = smooth01(1 - Math.max(0, d - p.width * 0.34) / (p.width * 0.3 + 1.6));
@@ -134,11 +183,10 @@ export function computeSplat(map: GameMap, terrain: Terrain): SplatMaps {
       }
 
       // Fluss: Bett = nasser Schlamm/Sand, Uferstreifen weich, Kies außen
-      for (const { r, b } of rivers) {
-        const halfW = r.width / 2;
-        const reach = halfW + 9;
+      for (const { r, b, halfW, reach, nullAb } of rivers) {
         if (x < b.minX - reach || x > b.maxX + reach || z < b.minZ - reach || z > b.maxZ + reach) continue;
         const hit = nearestOnLine(r.points, x, z);
+        if (hit.dist >= nullAb) continue; // Ufer+Nass sicher 0, Noise sparen
         const wobble = (noiseM(x, z, 9, seed + 41) - 0.5) * 3.2;
         const d = hit.dist + wobble;
         const bank = smooth01(1 - Math.max(0, d - halfW * 0.55) / (halfW * 0.75 + 3.4));
@@ -153,9 +201,13 @@ export function computeSplat(map: GameMap, terrain: Terrain): SplatMaps {
           * smooth01(1 - Math.max(0, h - hit.y) / 1.1));
       }
 
-      // Editor-Bodenpinsel: weiche Kreise, über allem anderen
+      // Editor-Bodenpinsel: weiche Kreise, über allem anderen.
+      // Noise senkt d um höchstens 0,175·r: weiter weg sicher draußen.
       for (const g of paint) {
-        const d = Math.hypot(x - g.x, z - g.z) + (noiseM(x, z, 8, seed + 71) - 0.5) * g.r * 0.35;
+        const gdx = x - g.x, gdz = z - g.z;
+        if (gdx > g.reichweite || gdx < -g.reichweite
+          || gdz > g.reichweite || gdz < -g.reichweite) continue;
+        const d = Math.sqrt(gdx * gdx + gdz * gdz) + (noiseM(x, z, 8, seed + 71) - 0.5) * g.r * 0.35;
         if (d > g.r) continue;
         const t = smooth01(1 - Math.max(0, d - g.r * 0.45) / (g.r * 0.55)) * 0.95;
         if (t <= 0) continue;
@@ -169,15 +221,14 @@ export function computeSplat(map: GameMap, terrain: Terrain): SplatMaps {
         }
       }
 
-      const clamp = (v: number) => Math.max(0, Math.min(255, Math.round(v * 255)));
-      dataA[i * 4] = clamp(moss);
-      dataA[i * 4 + 1] = clamp(dirt);
-      dataA[i * 4 + 2] = clamp(sand);
-      dataA[i * 4 + 3] = clamp(stone);
-      dataB[i * 4] = clamp(cobble);
-      dataB[i * 4 + 1] = clamp(wet);
+      dataA[i * 4] = clamp255(moss);
+      dataA[i * 4 + 1] = clamp255(dirt);
+      dataA[i * 4 + 2] = clamp255(sand);
+      dataA[i * 4 + 3] = clamp255(stone);
+      dataB[i * 4] = clamp255(cobble);
+      dataB[i * 4 + 1] = clamp255(wet);
       // Makro-Tönung (große Helligkeits-/Farbvariation gegen Kacheln)
-      dataB[i * 4 + 2] = clamp(0.5 + (noiseM(x, z, 90, seed + 101) - 0.5) * 0.9
+      dataB[i * 4 + 2] = clamp255(0.5 + (noiseM(x, z, 90, seed + 101) - 0.5) * 0.9
         + (noiseM(x, z, 23, seed + 103) - 0.5) * 0.35);
       dataB[i * 4 + 3] = 255;
     }

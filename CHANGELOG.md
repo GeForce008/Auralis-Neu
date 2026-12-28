@@ -2,6 +2,36 @@
 
 Alle nennenswerten Änderungen, neueste zuerst. Format: Version – Datum – Stufe. Jeder Eintrag sagt ehrlich, was drin ist und was noch offen ist. Einzelne Bugfixes stehen zusätzlich in [HOTFIXES.md](HOTFIXES.md).
 
+## v1.1.4 – Spinne/Hafen/Lava/Admin/Ladezeit/Editor-Go (2026-12-28)
+- **Grabspinne echte Spinne:** Modell komplett neu (kein Kopf-Ball mehr):
+  flacher Vorderleib mit 8 Augen, schmale Taille, hoch gewölbter
+  Hinterleib, 8 lange zweigliedrige Beine nur am Vorderleib
+  (Spannweite ~4,1 m), Giftklauen, kein Rosa. Varianten Grab
+  (aschgrau, Knochenkreuz), Wald (braun/grün), Sumpf (moosgrün),
+  Arachna-Boss 1,5× schwarzviolett/gold. Case-Bug aus v1.1.3
+  geprüft: Routing läuft über Kleinschreibung.
+- **Hafen/Strand:** Meer-Uferlinie organisch statt gerader
+  Plane-Kante (Noise-Ufer + Schaumsaum, Kai bleibt Wasser bis zum
+  Kai), Fischerboot-Segel gebläht/segmentiert statt flacher Tafel.
+- **Lava:** dunkle Kruste dominiert, dünne glühende Risse/Adern,
+  tiefrot-orange, helle Stellen selten, langsames Fließen –
+  kein „belegtes Brot“ mehr.
+- **Admin Keller-Portal:** reist jetzt direkt in den Keller statt
+  daneben zu teleportieren („führte ins Nichts“).
+- **Ladezeit:** Cloud-Check blockiert den Start nicht mehr (bis
+  6 s weg; Cache/Repo zuerst, Cloud danach im Hintergrund ohne
+  Charakterverlust), Textur-Sets laden parallel, CPU-Arbeit
+  (Splat/Terrain/Flora/NPCs) überlappt mit Textur-Laden, Chunk-
+  Zellen um den Spawn zuerst, Rest streamt in Zeitscheiben nach
+  (Benchmark wartet auf alle Zellen). Phasen-Timing im Log.
+  Keine Auto-Qualität, keine Sichtweiten-Kürzung.
+- **Editor:** Salzbucht-Meer sichtbar (wie im Spiel). Terraforming
+  ohne 2–5-s-Hänger: erst terraformen, dann Knopf
+  „▶ Texturen anpassen (Go)“ im Landschafts-Tab – erst dann
+  Boden-Blend + Wege/Fluss neu. Bodenpinsel genauso.
+- Kindergame-Grafik-Überarbeitung ist die nächste eigene Aufgabe,
+  hier bewusst nicht vermischt.
+
 ## v1.1.3 – Wolf + Quest-Navi (2026-12-28)
 - **Wolf komplett neu** (Ronnys Screenshot: „sieht immer noch aus wie
   Maus/Ratte“): Ursache gefunden – ein Groß-/Kleinschreibungs-Fehler

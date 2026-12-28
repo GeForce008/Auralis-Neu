@@ -1055,6 +1055,131 @@ function lavaBlasen(p: Parts, blasen: [number, number, number, number][]): void 
     p.sph(r, 'emissive', 0xff3800, x, y, z, 1, 0.42, 1);
 }
 
+/**
+ * Fischerboot-Segel (v1.1.3): geblähte, segmentierte Fläche statt
+ * flacher Tafel-Box. Gitter 12×9 (u: Mast→Heck, v: Fuß→Kopf) mit
+ * Bauch zur Leeseite (+X, max. ~0,45 m), leichter Verwindung oben,
+ * gewölbtem Achterliek und Fußrundung. Fünf Tuchbahnen: Nahtlinien
+ * dunkler in den Vertex-Farben + leichte Wellen zwischen den Nähten
+ * in der Geometrie + dünne Nahtkordeln (faden) auf beiden Seiten,
+ * dazu Liektau an allen Kanten, rotes Fußband und ein Flicken.
+ * Beidseitig gebaut (Vorder-/Rückseite + Kantenstreifen), weil das
+ * 'plain'-Material einseitig ist – von Backbord darf kein Loch sein.
+ * Vertex-Farben stehen direkt in der Geometrie, deshalb direkt in
+ * p.list statt über p.add (das würde mit einem Tint überschreiben).
+ * Maße wie die alte Box: z -2,02..0,42, y 2,18..5,10 (Mast z=0,55,
+ * Baum y≈1,95) – Fußabdruck/Kollision unverändert.
+ */
+function segelFlaeche(p: Parts): void {
+  const NU = 12, NV = 9, BAHNEN = 5;
+  const punkt = (u: number, v: number, seite: number): [number, number, number] => {
+    const zVorn = 0.42 - 0.08 * v;                       // Vorliek am Mast
+    const zHinten = -2.02 + 0.38 * v - 0.12 * Math.sin(Math.PI * v);
+    const z = zVorn + (zHinten - zVorn) * u;
+    const bauchU = Math.pow(Math.sin(Math.PI * u), 0.8);
+    const bauchV = Math.sin(Math.PI * (0.12 + 0.76 * v));
+    let x = 0.04 + 0.40 * bauchU * bauchV
+      + 0.018 * Math.sin(v * BAHNEN * Math.PI * 2) * Math.sin(Math.PI * u)
+      + (v - 0.5) * u * 0.10;                            // Verwindung
+    x += seite * 0.018;                                  // Tuchdicke
+    const y = 2.18 + v * 2.92 + 0.10 * Math.sin(Math.PI * u) * (1 - v) * (1 - v);
+    return [x, y, z];
+  };
+  const creme = new THREE.Color(0xeee3c8);
+  const rot = new THREE.Color(0xa63a3a);
+  const farbe = (u: number, v: number): THREE.Color => {
+    const bahn = Math.min(BAHNEN - 1, Math.floor(v * BAHNEN));
+    // Jede Tuchbahn minimal anders getönt, Nahtlinie dunkler.
+    let f = 0.93 + hash3(bahn, 4, 9, 733) * 0.09;
+    const nahtAbstand = Math.abs(v * BAHNEN - Math.round(v * BAHNEN));
+    if (nahtAbstand < 0.09) f *= 0.72 + nahtAbstand * 2.4;
+    const c = (v < 0.16 ? rot : creme).clone().multiplyScalar(f);
+    if (Math.abs(v - 0.16) < 0.012) c.multiplyScalar(0.7); // Band-Naht
+    // Aufgenähter Flicken (grauer, mit dunklerem Rand).
+    if (u > 0.56 && u < 0.78 && v > 0.52 && v < 0.72) {
+      const rand = u < 0.585 || u > 0.755 || v < 0.545 || v > 0.695;
+      c.setHex(0xd9cfb4).multiplyScalar(rand ? 0.68 : 0.92);
+    }
+    return c;
+  };
+  const pos: number[] = [], uv: number[] = [], col: number[] = [], idx: number[] = [];
+  // seite +1 = Leeseite (+X), -1 = Luvseite; Index-Offset je Seite.
+  const offsets: number[] = [];
+  for (const seite of [1, -1]) {
+    offsets.push(pos.length / 3);
+    for (let iv = 0; iv <= NV; iv++) {
+      for (let iu = 0; iu <= NU; iu++) {
+        const u = iu / NU, v = iv / NV;
+        pos.push(...punkt(u, v, seite));
+        uv.push(u, v);
+        const c = farbe(u, v);
+        col.push(c.r, c.g, c.b);
+      }
+    }
+  }
+  const id = (seiteIdx: number, iu: number, iv: number) =>
+    offsets[seiteIdx] + iv * (NU + 1) + iu;
+  for (let iv = 0; iv < NV; iv++) {
+    for (let iu = 0; iu < NU; iu++) {
+      // Leeseite: Normale +X; Luvseite umgekehrt gewickelt.
+      idx.push(id(0, iu, iv), id(0, iu + 1, iv), id(0, iu, iv + 1));
+      idx.push(id(0, iu + 1, iv), id(0, iu + 1, iv + 1), id(0, iu, iv + 1));
+      idx.push(id(1, iu, iv), id(1, iu, iv + 1), id(1, iu + 1, iv));
+      idx.push(id(1, iu + 1, iv), id(1, iu, iv + 1), id(1, iu + 1, iv + 1));
+    }
+  }
+  // Kantenstreifen rundum (schließt die Tuchdicke, kein offener Spalt).
+  const randPunkte: [number, number][] = [];
+  for (let iu = 0; iu <= NU; iu++) randPunkte.push([iu, 0]);
+  for (let iv = 1; iv <= NV; iv++) randPunkte.push([NU, iv]);
+  for (let iu = NU - 1; iu >= 0; iu--) randPunkte.push([iu, NV]);
+  for (let iv = NV - 1; iv >= 1; iv--) randPunkte.push([0, iv]);
+  for (let i = 0; i < randPunkte.length; i++) {
+    const [au, av] = randPunkte[i];
+    const [bu, bv] = randPunkte[(i + 1) % randPunkte.length];
+    idx.push(id(0, au, av), id(1, au, av), id(0, bu, bv));
+    idx.push(id(1, au, av), id(1, bu, bv), id(0, bu, bv));
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3));
+  g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(uv), 2));
+  g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(col), 3));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  p.list.push({ geometry: g, materialKey: 'plain' });
+  // Nahtkordeln auf beiden Seiten entlang der Bahn-Nähte.
+  for (let b = 1; b < BAHNEN; b++) {
+    const v = b / BAHNEN;
+    for (const seite of [1, -1]) {
+      for (let iu = 0; iu < 8; iu++) {
+        const [ax, ay, az] = punkt(iu / 8, v, seite * 2.2);
+        const [bx, by, bz] = punkt((iu + 1) / 8, v, seite * 2.2);
+        faden(p, ax, ay, az, bx, by, bz, 0.011, 'plain', 0xc9b995);
+      }
+    }
+  }
+  // Liektau an Fuß, Achterliek, Kopf und Vorliek + Mastbändsel.
+  const kante = (punkte: [number, number][], r: number, hex: number) => {
+    for (let i = 0; i + 1 < punkte.length; i++) {
+      const [ax, ay, az] = punkt(punkte[i][0], punkte[i][1], 0);
+      const [bx, by, bz] = punkt(punkte[i + 1][0], punkte[i + 1][1], 0);
+      faden(p, ax, ay, az, bx, by, bz, r, 'plain', hex);
+    }
+  };
+  const laengs = (v: number): [number, number][] =>
+    Array.from({ length: 9 }, (_, i) => [i / 8, v]);
+  const quer = (u: number): [number, number][] =>
+    Array.from({ length: 8 }, (_, i) => [u, i / 7]);
+  kante(laengs(0), 0.017, 0xb8a888);
+  kante(laengs(1), 0.017, 0xb8a888);
+  kante(quer(1), 0.017, 0xb8a888);
+  kante(quer(0), 0.017, 0xb8a888);
+  for (const v of [0.15, 0.5, 0.85]) {
+    const [x, y, z] = punkt(0, v, 0);
+    faden(p, x, y, z, 0, y, 0.55, 0.012, 'plain', 0x8a7a5c);
+  }
+}
+
 // ---------- Katalog ----------
 
 export const CATALOG: Record<string, CatalogEntry> = {
@@ -1908,8 +2033,7 @@ export const CATALOG: Record<string, CatalogEntry> = {
       p.box(2.2, 0.14, 0.7, 'planks', HOLZ, 0, 1.28, 0.9);
       p.cyl(0.09, 0.13, 4.6, 'planks', HOLZ_DUNKEL, 0, 3.55, 0.55, 8);  // Mast
       p.cyl(0.06, 0.06, 3.1, 'planks', HOLZ_DUNKEL, 0, 1.95, -0.85, 7, { rx: Math.PI / 2 - 0.1 }); // Baum
-      p.box(0.06, 2.9, 2.5, 'plain', 0xeee3c8, 0.1, 3.65, -0.75, { rx: 0.06 }); // Segel (gesetzt, leicht gebläht angedeutet)
-      p.box(0.07, 0.5, 2.5, 'plain', 0xa63a3a, 0.1, 2.42, -0.75);
+      segelFlaeche(p); // Segel: gebläht/segmentiert mit Nähten (v1.1.3)
       p.box(0.05, 0.42, 0.85, 'plain', 0x8e2f35, 0, 5.95, 0.15);        // Wimpel
       p.cyl(0.34, 0.28, 0.62, 'planks', 0x8a6844, -0.62, 1.2, -2.85, 10); // Fass im Heck
       p.sph(0.52, 'plain', 0x9aa48e, 0.55, 1.12, 1.85, 1, 0.55, 1.25);  // Netzballen

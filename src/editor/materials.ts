@@ -47,6 +47,9 @@ export class MaterialFactory {
 
   constructor(renderer: THREE.WebGLRenderer, private readonly textureSets: TextureSets) {
     this.ktx2 = new KTX2Loader();
+    // KTX2-Transcode ist der Ladezeit-Hauptposten: mehr Worker als
+    // Standard 4, wenn die CPU Kerne hat (Ronny 12 Kerne -> 8 Worker).
+    this.ktx2.setWorkerLimit(Math.max(2, Math.min(8, (navigator.hardwareConcurrency || 4) - 1)));
     this.ktx2.setTranscoderPath(`${import.meta.env.BASE_URL}basis/`);
     this.ktx2.detectSupport(renderer);
   }

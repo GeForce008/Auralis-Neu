@@ -69,6 +69,9 @@ export class ResourceLoader {
   constructor(renderer: THREE.WebGLRenderer) {
     this.base = import.meta.env.BASE_URL || './';
     this.ktx2 = new KTX2Loader();
+    // KTX2-Transcode ist der Ladezeit-Hauptposten: mehr Worker als
+    // Standard 4, wenn die CPU Kerne hat (Ronny 12 Kerne -> 8 Worker).
+    this.ktx2.setWorkerLimit(Math.max(2, Math.min(8, (navigator.hardwareConcurrency || 4) - 1)));
     this.ktx2.setTranscoderPath(`${this.base}basis/`);
     this.ktx2.detectSupport(renderer);
     this.maxAnisotropy = renderer.capabilities.getMaxAnisotropy();
@@ -301,12 +304,24 @@ export class ResourceLoader {
     if (mat.customProgramCacheKey() !== vorher) mat.needsUpdate = true;
   }
 
-  /** Lädt die angegebenen Textur-Sets (diff/nor/rough) und baut Materialien. */
+  /**
+   * Lädt die angegebenen Textur-Sets (diff/nor/rough) und baut Materialien.
+   * Alle Sets parallel statt nacheinander (Boot-Zeit: HTTP + KTX2-Worker
+   * arbeiten gleichzeitig; der KTX2Loader begrenzt seine Worker selbst).
+   * Progress zählt abgeschlossene Sets (monoton 0..total, jedes Set genau
+   * einmal gemeldet, Reihenfolge = Fertigstellung). Doppelte Set-Namen
+   * werden dedupliziert, sonst würden zwei parallele loadTexture-Aufrufe
+   * dieselbe Datei doppelt laden (Cache greift erst nach dem Laden).
+   * Fehler: allSettled statt Promise.all – erst wenn alle Sets fertig
+   * oder gescheitert sind, fliegt der erste Fehler. So trägt kein
+   * Nachzügler mehr Materialien ein, nachdem der Aufrufer schon
+   * abgebrochen/ausgeladen hat.
+   */
   async loadSets(sets: string[], onProgress?: (done: number, total: number, label: string) => void): Promise<void> {
-    const todo = sets.filter((s) => !this.materials.has(s));
+    const todo = [...new Set(sets)].filter((s) => !this.materials.has(s));
     let done = 0;
-    for (const set of todo) {
-      onProgress?.(done, todo.length, `Textur-Set „${set}“`);
+    if (todo.length > 0) onProgress?.(0, todo.length, `Textur-Set „${todo[0]}“`);
+    const ergebnisse = await Promise.allSettled(todo.map(async (set) => {
       const [diff, nor, rough] = await Promise.all([
         this.loadTexture(`${set}_diff.ktx2`, true),
         this.loadTexture(`${set}_nor.ktx2`, false),
@@ -322,7 +337,10 @@ export class ResourceLoader {
       this.materials.set(set, mat);
       done++;
       onProgress?.(done, todo.length, `Textur-Set „${set}“`);
-    }
+    }));
+    const fehler = ergebnisse.find(
+      (e): e is PromiseRejectedResult => e.status === 'rejected');
+    if (fehler) throw fehler.reason;
     // Spezial-Materialien (ohne Textur, Vertex-Farben)
     if (!this.materials.has('plain')) {
       const plain = new THREE.MeshStandardMaterial({
@@ -450,14 +468,18 @@ export class ResourceLoader {
   }
 
   /**
-   * Lava-Shader (v1.1.1) als Patch auf 'emissive': Nur Vertices mit dem
-   * Tint-Marker LAVA_TINT (0xff2a00, catalog.ts – tiefrot, Flammen/Glut
-   * sind deutlich gelber) werden prozedurale Lava: dunkle Krustenplatten
-   * (FBM-Noise, weltbasiert = nahtlos über Segmentgrenzen), glühende
-   * Adern dazwischen, helle Blasenflecken, Farbverlauf dunkelrot →
-   * orange → gelb-weiß, langsames Fließen + Pulsieren über uLavaZeit
-   * (= timeUniform, von main pro Frame gesetzt). Alle anderen emissiven
-   * Objekte (Laternen, Feuer, Kristalle) laufen unverändert durch.
+   * Lava-Shader (v1.1.1, Optik v1.1.3 nachgeschärft) als Patch auf
+   * 'emissive': Nur Vertices mit dem Tint-Marker LAVA_TINT (0xff2a00,
+   * catalog.ts – tiefrot, Flammen/Glut sind deutlich gelber) werden
+   * prozedurale Lava. Wie echte Lava: Die dunkle, fast schwarze Kruste
+   * dominiert die Fläche (~72 % im CPU-Nachbau der Formel), dazwischen
+   * nur dünne glühende Risse/Adern (zwei Ridged-Noise-Skalen, hart
+   * beschnitten), Farbverlauf tiefrot → rot-orange, helles Orange nur
+   * selten im Ader-Kern (kein Gelb-Weiß mehr, das wirkte käsig),
+   * Blasenflecken selten. Fließen und Pulsieren langsam über uLavaZeit
+   * (= timeUniform, von main pro Frame gesetzt); Muster weltbasiert =
+   * nahtlos über Segmentgrenzen. Alle anderen emissiven Objekte
+   * (Laternen, Feuer, Kristalle) laufen unverändert durch.
    * Kein Extra-Material/Draw Call, kein Schatten (emissive in chunks.ts
    * ausgeschlossen), keine Texturdatei. Nacht/Stil wirken über die
    * Emissive-Intensität gedämpft mit (Lava glüht auch tags).
@@ -503,31 +525,52 @@ export class ResourceLoader {
              lavaMaske = 1.0;
              vec2 lp = vLavaWelt.xz;
              float zeit = uLavaZeit;
-             vec2 fluss = vec2(zeit * 0.035, zeit * 0.013);
-             float warp = lavaFbm(lp * 0.42 - fluss * 0.6);
-             vec2 q = lp * 0.55 + fluss + (warp - 0.5) * 1.35;
+             // Langsames Fließen (v1.1.3: ~1/3 der alten Geschwindigkeit,
+             // Lava ist zäh, kein Bach).
+             vec2 fluss = vec2(zeit * 0.012, zeit * 0.005);
+             float warp = lavaFbm(lp * 0.34 - fluss * 0.6);
+             vec2 q = lp * 0.42 + fluss + (warp - 0.5) * 1.1;
              float n = lavaFbm(q);
-             float n2 = lavaFbm(lp * 1.35 - fluss * 1.7 + warp * 0.8);
-             float kruste = smoothstep(0.33, 0.52, n + (n2 - 0.5) * 0.22);
+             float n2 = lavaFbm(lp * 1.15 - fluss * 1.4 + warp * 0.7);
+             // Kruste dominiert: Schwelle so tief, dass ~72 % der Fläche
+             // dunkle Platte ist (CPU-Simulation der Formel, v1.1.3).
+             float kruste = smoothstep(0.255, 0.385, n + (n2 - 0.5) * 0.18);
+             // Dünne Risse (grob) + feine Adern: Ridged-Noise hart
+             // beschnitten, damit nur schmale glühende Linien bleiben
+             // statt breiter orangefarbener Flächen.
+             float rissRoh = 1.0 - abs(2.0 * lavaFbm(
+               lp * 0.62 + fluss * 0.7 + warp * 0.55) - 1.0);
+             float riss = pow(smoothstep(0.885, 0.99, rissRoh), 2.6);
              float aderRoh = 1.0 - abs(2.0 * lavaFbm(
-               lp * 0.85 + fluss * 0.8 + warp * 0.6) - 1.0);
-             float ader = pow(smoothstep(0.72, 0.97, aderRoh), 2.0);
-             float blase = smoothstep(0.86, 0.99,
-               lavaNoise(lp * 2.6 + vec2(0.0, -zeit * 0.22)));
+               lp * 1.45 - fluss * 1.1 + warp * 0.9 + vec2(31.7, 11.3)) - 1.0);
+             float ader = pow(smoothstep(0.92, 0.995, aderRoh), 3.0);
+             // Blasenflecken selten (hohe Schwelle) und nur schwach.
+             float blase = smoothstep(0.935, 0.995,
+               lavaNoise(lp * 2.2 + vec2(0.0, -zeit * 0.06)));
              float blasenDome = step(0.03, vColor.g); // Tint 0xff3800
-             float hitze = clamp((1.0 - kruste * (1.0 - blasenDome * 0.7)) * 0.60
-               + ader * 0.58 + blase * 0.30 + blasenDome * 0.38, 0.0, 1.25);
-             vec3 farbe = mix(vec3(0.13, 0.010, 0.003), vec3(0.55, 0.05, 0.005),
-               smoothstep(0.0, 0.42, hitze));
-             farbe = mix(farbe, vec3(1.0, 0.26, 0.02), smoothstep(0.42, 0.78, hitze));
-             farbe = mix(farbe, vec3(1.0, 0.68, 0.10), smoothstep(0.78, 1.02, hitze));
-             farbe = mix(farbe, vec3(1.0, 0.92, 0.58), smoothstep(1.04, 1.24, hitze));
-             vec3 krustenFarbe = mix(vec3(0.018, 0.015, 0.013),
-               vec3(0.055, 0.032, 0.020), n2);
-             farbe = mix(farbe, krustenFarbe, kruste * (1.0 - ader * 0.85));
-             float puls = 0.92 + 0.14 * sin(zeit * 1.35 + n * 14.0 + lp.x * 0.35);
+             // Hitze kommt fast nur aus Rissen/Adern; offene Stellen
+             // ohne Riss glimmen nur tiefrot, Dome etwas stärker.
+             float hitze = clamp((1.0 - kruste) * 0.26
+               + riss * 0.66 + ader * 0.50 + blase * 0.16
+               + blasenDome * 0.22, 0.0, 1.1);
+             // Tiefrot → rot-orange; helles Orange nur im seltenen
+             // Ader-Kern, kein Gelb/Gelb-Weiß (wirkte käsig).
+             vec3 farbe = mix(vec3(0.045, 0.003, 0.001), vec3(0.22, 0.014, 0.002),
+               smoothstep(0.0, 0.30, hitze));
+             farbe = mix(farbe, vec3(0.52, 0.055, 0.004), smoothstep(0.30, 0.58, hitze));
+             farbe = mix(farbe, vec3(0.88, 0.17, 0.012), smoothstep(0.58, 0.85, hitze));
+             farbe = mix(farbe, vec3(1.0, 0.36, 0.04), smoothstep(0.85, 1.1, hitze));
+             // Kruste fast schwarz-braun, fein variiert; an Rissrändern
+             // ein dunkelroter Glutsaum statt harter Kante.
+             vec3 krustenFarbe = mix(vec3(0.012, 0.010, 0.009),
+               vec3(0.042, 0.026, 0.018), n2);
+             krustenFarbe += vec3(0.10, 0.008, 0.0) * max(riss, ader * 0.7);
+             float krustenAnteil = kruste * (1.0 - max(riss, ader * 0.8))
+               * (1.0 - blasenDome * 0.55);
+             farbe = mix(farbe, krustenFarbe, krustenAnteil);
+             float puls = 0.94 + 0.09 * sin(zeit * 0.55 + n * 14.0 + lp.x * 0.35);
              lavaFarbe = farbe * puls;
-             diffuseColor.rgb = lavaFarbe * 0.22;
+             diffuseColor.rgb = lavaFarbe * 0.18;
            }`)
         .replace(
           '#include <emissivemap_fragment>',
@@ -536,10 +579,10 @@ export class ResourceLoader {
              // Nacht-/Stil-Boost gedämpft übernehmen (Länge trägt die
              // aktuelle Emissive-Intensität), Lava bleibt auch tags hell.
              float boost = 0.9 + 0.12 * clamp(length(totalEmissiveRadiance), 0.0, 3.5);
-             totalEmissiveRadiance = lavaFarbe * 1.12 * boost;
+             totalEmissiveRadiance = lavaFarbe * 1.05 * boost;
            }`);
     };
-    mat.customProgramCacheKey = () => 'auralis-emissive-lava-v1';
+    mat.customProgramCacheKey = () => 'auralis-emissive-lava-v2';
   }
 
   /**

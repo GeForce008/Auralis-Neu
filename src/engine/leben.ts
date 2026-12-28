@@ -578,8 +578,16 @@ export class LebenSystem {
   }
 
   private meerBauen(): void {
-    // Eine große Wasserfläche westlich des Kais; Shader-Wellen + Schaumkante
-    // am Kai (Ost-Rand) + weiches Ausblenden an Nord/Süd/West in den Nebel.
+    // Eine große Wasserfläche westlich des Kais; Shader-Wellen, organische
+    // Uferlinie am Strand (Noise, v1.1.3 – vorher endete die Plane in
+    // einer geraden Linie bei x=-80), Schaumsaum + weiches Alpha an der
+    // Uferlinie, Ausblenden an Nord/Süd/West in den Nebel. Nur im
+    // Kai-Bereich (z -488..-644, 13 Segmente à 12 m ab x=-79) bleibt die
+    // Wasserlinie gerade an der Kaimauer (Westfläche x≈-82,5): Dort ist
+    // sie baulich richtig und das Wasser reicht bis an den Kai.
+    // Die Plane reicht dafür 22 m weiter nach Osten (bis x=-58), damit
+    // die Uferlinie am Strand landeinwärts wandern kann; östlich der
+    // Linie ist Alpha 0 (nur Fragment-Kosten auf dem schmalen Streifen).
     this.meerMat = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, fog: true,
       uniforms: THREE.UniformsUtils.merge([
@@ -612,6 +620,16 @@ export class LebenSystem {
                + sin(p.y * 0.85 - uTime * 1.5 + sin(p.x * 0.3) * 1.4) * 0.35
                + sin((p.x + p.y) * 1.7 + uTime * 2.3) * 0.15;
         }
+        float meerHash(vec2 p) {
+          return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+        }
+        float meerNoise(vec2 p) {
+          vec2 i = floor(p), f = fract(p);
+          vec2 u = f * f * (3.0 - 2.0 * f);
+          return mix(mix(meerHash(i), meerHash(i + vec2(1.0, 0.0)), u.x),
+                     mix(meerHash(i + vec2(0.0, 1.0)),
+                         meerHash(i + vec2(1.0, 1.0)), u.x), u.y);
+        }
         void main() {
           vec2 p = vWorld.xz;
           float w = wave(p);
@@ -621,27 +639,62 @@ export class LebenSystem {
           vec3 col = mix(uDeep, uShallow, 0.42 + w * 0.32);
           col = mix(col, uSky, fresnel * 0.28);
           col += vec3(1.0, 0.95, 0.82) * sparkle * (0.04 + fresnel * 0.12) * (1.0 - uNacht * 0.8);
-          // Schaumkante am Kai (x > -88) + Wellenbrecher-Linie (x ~ -126)
-          float kaiSchaum = smoothstep(-92.0, -81.0, p.x)
-            * (0.5 + 0.5 * sin(uTime * 1.7 + p.y * 0.55 + w * 4.0));
+          // Organische Uferlinie (v1.1.3): x-Position der Wasserlinie
+          // wandert per Noise (drei Skalen, ~-94..-78) statt gerade bei
+          // x=-80 zu enden. Im Kai-Bereich (z -488..-644) blendet sie
+          // auf die gerade Kaimauer-Linie x=-81,6 (Wasser bis an den
+          // Kai, Alpha erst unter dem Kai-Deck 0); an den Kai-Enden
+          // läuft sie über ~20 m weich in die Strandlinie über.
+          float strandX = -86.0
+            + (meerNoise(vec2(p.y * 0.011, 3.7)) - 0.5) * 20.0
+            + (meerNoise(vec2(p.y * 0.043, 9.2)) - 0.5) * 7.0
+            + (meerNoise(vec2(p.y * 0.13, 5.1)) - 0.5) * 2.4;
+          float kaiMaske = smoothstep(-668.0, -644.0, p.y)
+            * (1.0 - smoothstep(-488.0, -464.0, p.y));
+          float uferX = mix(strandX, -81.6, kaiMaske);
+          // Abstand zur Uferlinie: positiv = im Wasser (westlich).
+          float uferDist = uferX - p.x;
+          // Flachwasser nahe der Linie heller/türkiser (Strand), am Kai
+          // nur schwach (dort ist das Wasser an der Mauer tief).
+          float flach = (1.0 - smoothstep(0.0, 9.0, uferDist)) * (1.0 - kaiMaske * 0.75);
+          col = mix(col, vec3(0.30, 0.55, 0.58), flach * 0.45);
+          // Schaumsaum an der Uferlinie: zwei versetzte, langsam
+          // anrollende Bänder, per Noise aufgebrochen (kein gleichmäßiger
+          // weißer Strich). Am Kai schmaler/schwächer (Mauer-Schaum).
+          float schaumNoise = meerNoise(p * vec2(0.55, 0.9) + vec2(uTime * 0.12, 0.0));
+          float rollen = 0.5 + 0.5 * sin(uTime * 0.85 - uferDist * 1.15
+            + schaumNoise * 5.0 + p.y * 0.05);
+          float saumBreite = mix(3.6, 1.4, kaiMaske);
+          float saum = (1.0 - smoothstep(0.0, saumBreite, uferDist))
+            * smoothstep(-0.8, 0.35, uferDist);
+          float schaum = saum * (0.30 + 0.70 * rollen)
+            * smoothstep(0.32, 0.72, schaumNoise + rollen * 0.25);
+          // Wellenbrecher-Linie (x ~ -126) wie bisher.
           float brecher = (1.0 - smoothstep(2.0, 7.0, abs(p.x + 126.0)))
             * (0.5 + 0.5 * sin(uTime * 1.3 - p.y * 0.4 + w * 5.0));
-          col = mix(col, vec3(0.92), clamp(kaiSchaum * 0.38 + brecher * 0.28, 0.0, 0.55));
+          col = mix(col, vec3(0.93),
+            clamp(schaum * mix(0.75, 0.45, kaiMaske) + brecher * 0.28, 0.0, 0.8));
           col *= 1.0 - uNacht * 0.82;
-          // Ränder weich ausblenden (Nord/Süd/West), Ost-Kante = Kai-Linie
+          // Alpha weich an der Uferlinie ausblenden (Strand: ~6 m Rampe,
+          // Kai: schmal, voll deckend bis an die Kaimauer) plus
+          // Nord/Süd-Ränder in den Nebel. Keine Plane-Kante sichtbar:
+          // Alpha ist 0, lange bevor die Plane bei x=-58 endet.
           float alpha = 0.9;
           alpha *= smoothstep(-797.0, -755.0, p.y) * (1.0 - smoothstep(-385.0, -335.0, p.y));
-          alpha *= 1.0 - smoothstep(-81.5, -79.5, p.x);
+          alpha *= smoothstep(mix(-3.2, -0.55, kaiMaske),
+                              mix(3.0, 0.75, kaiMaske), uferDist);
           gl_FragColor = vec4(col, alpha);
           #include <fog_fragment>
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
         }`,
     });
-    const geo = new THREE.PlaneGeometry(360, 470);
+    // 382 statt 360 m breit, Mitte 11 m östlich: Westkante bleibt bei
+    // x=-440, Ostkante bei x=-58 (Uferlinie max. ~-78, Alpha dort 0).
+    const geo = new THREE.PlaneGeometry(382, 470);
     geo.rotateX(-Math.PI / 2);
     this.meer = new THREE.Mesh(geo, this.meerMat);
-    this.meer.position.set(-260, MEER_Y, -562);
+    this.meer.position.set(-249, MEER_Y, -562);
     this.meer.renderOrder = 2;
     this.meer.name = 'salzbucht-meer';
     this.gruppe.add(this.meer);

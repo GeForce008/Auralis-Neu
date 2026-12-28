@@ -1297,76 +1297,188 @@ export function makeBoar(variante: BoarVariante = 'wildschwein'): Creature {
   return finishCreature(group, body, [], { gaitRate: 0.9, bobAmp: 0.05, tail, head });
 }
 
-/** Große Spinne (v1.1.0: ~20 % größer/bedrohlicher, gleiche Mesh-Zahl):
- *  8 zweigliedrige Beine (Tetrapod-Gang), Giftklauen, 8 Augen, Borsten. */
-export function makeSpider(): Creature {
+/** Spinnen-Varianten: Grab (aschgrau/Knochenweiß), Wald (Braun/Oliv),
+ *  Sumpf (Moosgrün/Gelbgrün), Boss (Arachna, Schwarzviolett/Gold, größer). */
+export type SpiderVariante = 'grab' | 'wald' | 'sumpf' | 'boss';
+
+/**
+ * Große Spinne (v1.1.3 KOMPLETT neu – Kritik am Altmodell: separater
+ * „Kopf“-Ball + Beine teils am Hinterleib = Ratten-Silhouette, alle
+ * Varianten gleich): Jetzt echte Spinnen-Anatomie ohne Kopf – flacher
+ * Vorderleib (Cephalothorax) mit 8 Augen in zwei Reihen an der
+ * Vorderkante, schmale Taille (Petiolus), hoch gewölbter eiförmiger
+ * Hinterleib mit Spinnwarzen, große zweigliedrige Giftklauen +
+ * Taster vorn. Alle 8 Beine setzen NUR am Vorderleib an, sind lang
+ * und dünn (Spannweite ~3,9 m bei ~1,5 m Körperhöhe), Knie deutlich
+ * über dem Körper, Ober-/Unterschenkel + Tarsus-Kralle, geringelt in
+ * der Variantenfarbe. Keine rosa Teile. 9 Meshes (Leib + 8 Bein-
+ * Pivots, Tetrapod-Gang wie bisher). Boss (Arachna) ~1,5× größer mit
+ * Gold-Stachelkranz und Eikokon. Aufrufer ohne Argument bekommen die
+ * Grabspinne (dunkel wie bisher).
+ */
+export function makeSpider(variante: SpiderVariante = 'grab'): Creature {
   const group = new THREE.Group();
   const body = new THREE.Group();
   group.add(body);
-  const chitin = 0x2e2a33, dunkel = 0x1d1a22, rot = 0x9c2b2b;
+  const paletten: Record<SpiderVariante,
+    { basis: number; dunkel: number; akzent: number; akzent2: number; auge: number; skala: number }> = {
+    grab:  { basis: 0x3d3831, dunkel: 0x211d19, akzent: 0xd8cdb2, akzent2: 0x8c2b2b, auge: 0xff4030, skala: 1 },
+    wald:  { basis: 0x4c3a24, dunkel: 0x2b2013, akzent: 0x7a9a3a, akzent2: 0xc2a35c, auge: 0xffb02e, skala: 1 },
+    sumpf: { basis: 0x2f4a3a, dunkel: 0x1b2c22, akzent: 0xa8c23a, akzent2: 0x3a8a7a, auge: 0xc8f04a, skala: 1 },
+    boss:  { basis: 0x2c2236, dunkel: 0x17121f, akzent: 0xc9a227, akzent2: 0xb01e2e, auge: 0xff2e4a, skala: 1.5 },
+  };
+  const { basis, dunkel, akzent, akzent2, auge, skala } = paletten[variante];
   const parts: THREE.BufferGeometry[] = [
-    ball(0.64, chitin, 0, 0.88, -0.68, 0.95, 0.9, 1.28),          // Hinterleib (massig)
-    ball(0.42, dunkel, 0, 0.72, -0.84, 0.9, 0.8, 1.1),
-    ball(0.24, rot, 0, 1.38, -0.68, 0.42, 0.16, 1.55),            // Rückenzeichnung
-    ball(0.16, rot, 0, 1.4, -0.34, 0.5, 0.14, 1.1),               // Sanduhr-Fleck vorn
-    ball(0.11, rot, -0.3, 1.26, -0.98, 1, 0.3, 1),
-    ball(0.11, rot, 0.3, 1.26, -0.98, 1, 0.3, 1),
-    cone(0.08, 0.26, dunkel, -0.12, 0.72, -1.52, -Math.PI / 2 - 0.3), // Spinnwarzen
-    cone(0.08, 0.26, dunkel, 0.12, 0.72, -1.52, -Math.PI / 2 - 0.3),
-    ball(0.44, chitin, 0, 0.76, 0.34, 0.95, 0.78, 1.18),          // Vorderleib
-    ball(0.3, dunkel, 0, 0.74, 0.84, 0.95, 0.85, 0.95),           // Kopf
-    ball(0.075, 0xd64541, -0.12, 0.9, 1.08),                       // Hauptaugen
-    ball(0.075, 0xd64541, 0.12, 0.9, 1.08),
-    ball(0.042, 0xd64541, -0.24, 0.83, 1.02),                      // Nebenaugen (8 gesamt)
-    ball(0.042, 0xd64541, 0.24, 0.83, 1.02),
-    ball(0.038, 0xd64541, -0.06, 0.98, 1.03),
-    ball(0.038, 0xd64541, 0.06, 0.98, 1.03),
-    ball(0.03, 0xd64541, -0.18, 0.94, 1.06),
-    ball(0.03, 0xd64541, 0.18, 0.94, 1.06),
+    // Hinterleib: hoch gewölbtes Ei, hinten spitz zulaufend (kein Rumpf!)
+    ball(0.58, basis, 0, 0.98, -0.78, 0.88, 0.82, 1.25),
+    ball(0.46, dunkel, 0, 0.82, -0.86, 0.84, 0.72, 1.15),         // dunkle Unterseite
+    ball(0.3, basis, 0, 0.94, -1.32, 0.72, 0.72, 1.0),            // spitzes Hinterende
+    // Schmale Taille – die sichtbare Einschnürung zwischen den Leibern
+    seg([0, 0.8, 0.04], [0, 0.92, -0.3], 0.13, 0.17, dunkel, 8),
+    // Vorderleib: flache Scheibe (KEIN Kopf-Ball), Front bei z≈0,86
+    ball(0.42, basis, 0, 0.78, 0.42, 0.92, 0.62, 1.05),
+    ball(0.34, dunkel, 0, 0.66, 0.44, 0.9, 0.55, 1.0),            // Unterseite
+    ball(0.2, dunkel, 0, 1.0, 0.7, 1.35, 0.42, 0.8),              // Augenwulst
+    // Spinnwarzen am Hinterende
+    cone(0.07, 0.3, dunkel, -0.11, 0.88, -1.56, -Math.PI / 2 - 0.35),
+    cone(0.07, 0.3, dunkel, 0.11, 0.88, -1.56, -Math.PI / 2 - 0.35),
+    cone(0.05, 0.22, akzent2, 0, 0.8, -1.58, -Math.PI / 2 - 0.5),
   ];
-  // Borsten auf dem Hinterleib (in dasselbe Mesh gemergt)
-  for (let i = 0; i < 12; i++) {
-    const z = -0.28 - i * 0.085;
-    const x = Math.sin(i * 2.4) * 0.3;
-    const y = 1.34 - Math.abs(i - 5) * 0.035 - Math.abs(x) * 0.25;
-    parts.push(cone(0.024, 0.17, dunkel, x, y, z, -0.7, Math.sin(i * 1.7) * 0.35));
+  // Rückenzeichnung auf dem Hinterleib (y folgt der Ei-Oberfläche)
+  const rueckenY = (z: number): number =>
+    0.98 + 0.476 * Math.sqrt(Math.max(0, 1 - ((z + 0.78) / 0.725) ** 2));
+  if (variante === 'grab') {
+    // Knochenweißes Kreuz (Grabspinne) + rote Flankenpunkte
+    parts.push(ball(0.16, akzent, 0, rueckenY(-0.78) - 0.035, -0.78, 0.45, 0.2, 2.7));
+    parts.push(ball(0.16, akzent, 0, rueckenY(-0.78) - 0.055, -0.78, 1.9, 0.2, 0.45));
+    for (const sx of [-1, 1]) {
+      parts.push(ball(0.09, akzent2, sx * 0.42, 1.12, -0.52, 0.35, 0.7, 1));
+      parts.push(ball(0.09, akzent2, sx * 0.44, 1.06, -1.04, 0.35, 0.7, 1));
+    }
+  } else if (variante === 'wald') {
+    // Blattgrüne + sandfarbene Winkelbänder (Tarnmuster)
+    for (let i = 0; i < 4; i++) {
+      const z = -0.44 - i * 0.24;
+      for (const sx of [-1, 1]) {
+        parts.push(box(0.3, 0.028, 0.1, i % 2 ? akzent2 : akzent,
+          sx * 0.16, rueckenY(z) - 0.065, z, 0.12, sx * 0.62, sx * -0.18));
+      }
+    }
+  } else if (variante === 'sumpf') {
+    // Gelbgrüne Flecken + türkise Flankenbänder
+    const flecken: V3[] = [[0, -0.5], [-0.22, -0.72], [0.24, -0.8], [-0.14, -1.04],
+      [0.16, -1.16], [0, -0.92]].map(([x, z]) => [x, rueckenY(z) - 0.04, z] as V3);
+    for (const [x, y, z] of flecken) parts.push(ball(0.11, akzent, x, y, z, 1, 0.25, 1));
+    for (const sx of [-1, 1]) {
+      parts.push(ball(0.16, akzent2, sx * 0.46, 1.0, -0.78, 0.3, 0.75, 1.7));
+    }
+  } else {
+    // Arachna: purpurrote Sanduhr + Goldpunkte
+    parts.push(ball(0.2, akzent2, 0, rueckenY(-0.56) - 0.04, -0.56, 0.75, 0.2, 1.1));
+    parts.push(ball(0.15, akzent2, 0, rueckenY(-0.98) - 0.04, -0.98, 0.6, 0.2, 1.2));
+    for (const sx of [-1, 1]) {
+      parts.push(ball(0.08, akzent, sx * 0.3, rueckenY(-0.78) - 0.13, -0.78, 1, 0.3, 1));
+      parts.push(ball(0.07, akzent, sx * 0.36, 1.14, -1.12, 0.4, 0.8, 1));
+    }
+    // Eikokon (Mutter der Brut): knochenfarbener Sack unterm Hinterleib
+    parts.push(ball(0.27, 0xd8cdb2, 0, 0.5, -1.08, 0.9, 0.95, 1.1));
+    parts.push(tor(0.225, 0.026, akzent, 0, 0.5, -1.08, 0, 0, 0, 1, 1.05, 1));
+  }
+  // Mittelstreifen auf dem Vorderleib (Carapax-Zeichnung)
+  for (const z of [0.18, 0.4, 0.6]) {
+    parts.push(ball(0.11, akzent, 0, 1.02 - Math.abs(z - 0.4) * 0.1, z, 0.5, 0.22, 1.2));
+  }
+  // 8 Augen an der Vorderkante des Vorderleibs (2 Reihen + Seiten)
+  const augen: [number, number, number, number][] = [
+    [-0.11, 0.94, 0.8, 0.064], [0.11, 0.94, 0.8, 0.064],          // Hauptaugen
+    [-0.25, 0.88, 0.71, 0.046], [0.25, 0.88, 0.71, 0.046],
+    [-0.07, 1.03, 0.68, 0.036], [0.07, 1.03, 0.68, 0.036],
+    [-0.33, 0.94, 0.56, 0.033], [0.33, 0.94, 0.56, 0.033],
+  ];
+  for (const [x, y, z, r] of augen) {
+    parts.push(ball(r, auge, x, y, z));
+    parts.push(ball(r * 0.32, 0xffffff, x + r * 0.35, y + r * 0.45, z + r * 0.75)); // Glanzpunkt
   }
   for (const sx of [-1, 1]) {
-    parts.push(ball(0.09, dunkel, sx * 0.13, 0.64, 1.0));          // Giftklauen-Basis
-    parts.push(seg([sx * 0.13, 0.62, 1.02], [sx * 0.19, 0.3, 1.24], 0.055, 0.008, dunkel)); // Giftklauen
-    parts.push(seg([sx * 0.28, 0.62, 0.92], [sx * 0.5, 0.34, 1.2], 0.048, 0.036, chitin));   // Taster
-    parts.push(ball(0.085, dunkel, sx * 0.53, 0.31, 1.24));
-    parts.push(cone(0.03, 0.14, dunkel, sx * 0.55, 0.24, 1.32, Math.PI / 2 + 0.4)); // Taster-Kralle
+    // Giftklauen: kräftige Basis + gebogene Klaue (zwei Glieder, nach innen)
+    parts.push(ball(0.115, dunkel, sx * 0.14, 0.66, 0.8, 0.82, 1.1, 1.1));
+    parts.push(seg([sx * 0.14, 0.62, 0.88], [sx * 0.18, 0.38, 1.04], 0.05, 0.03, dunkel, 8));
+    parts.push(seg([sx * 0.18, 0.38, 1.04], [sx * 0.12, 0.2, 0.95], 0.03, 0.006, akzent2, 7));
+    // Taster mit Keulenende neben den Klauen
+    parts.push(seg([sx * 0.3, 0.62, 0.72], [sx * 0.47, 0.42, 1.0], 0.046, 0.036, basis, 7));
+    parts.push(ball(0.064, dunkel, sx * 0.5, 0.38, 1.05));
+    parts.push(cone(0.028, 0.13, akzent, sx * 0.52, 0.3, 1.12, Math.PI / 2 + 0.4));
+  }
+  // Borsten auf Hinter- und Vorderleib (Sumpf: Algenbüschel, Boss: Goldstacheln)
+  const borstenFarbe = variante === 'sumpf' ? akzent2 : variante === 'boss' ? akzent : dunkel;
+  const borstenLen = variante === 'boss' ? 0.3 : variante === 'sumpf' ? 0.26 : 0.18;
+  for (let i = 0; i < 14; i++) {
+    const z = -0.34 - i * 0.075;
+    const x = Math.sin(i * 2.4) * 0.32;
+    const y = rueckenY(z) - Math.abs(x) * 0.35;
+    parts.push(cone(variante === 'boss' ? 0.035 : 0.024, borstenLen, borstenFarbe,
+      x, y, z, -0.65, Math.sin(i * 1.7) * 0.4));
+  }
+  if (variante === 'boss') {
+    // Stachelkranz am Vorderleib (Arachnas „Krone“)
+    for (let i = 0; i < 5; i++) {
+      const a = (i / 4 - 0.5) * 1.7;
+      parts.push(cone(0.045, 0.34, akzent,
+        Math.sin(a) * 0.34, 1.08, 0.42 - Math.cos(a) * 0.3, -0.35, -Math.sin(a) * 0.55));
+    }
   }
   body.add(flatMesh(parts));
+
+  // 8 lange Beine, alle am Vorderleib; Knie hoch über dem Körper,
+  // Füße weit gespreizt (vorn nach vorn, hinten nach hinten).
   const legs: LegAnim[] = [];
-  const hipZ = [0.62, 0.32, 0.02, -0.34];
-  const kneeZ = [1.04, 0.54, -0.28, -0.94];
-  const footZ = [1.34, 0.7, -0.52, -1.36];
+  const hipZ = [0.66, 0.45, 0.24, 0.04];
+  const kneeY = [1.36, 1.48, 1.48, 1.32];
+  const kneeZ = [1.16, 0.6, -0.1, -0.8];
+  const footZ = [1.74, 0.94, -0.36, -1.64];
+  const toeDir = [0.16, 0.1, -0.1, -0.16];
   for (const sx of [-1, 1]) {
     for (let i = 0; i < 4; i++) {
-      const hip: V3 = [sx * 0.36, 0.74, hipZ[i]];
-      const knee: V3 = [sx * 1.04, 1.24, kneeZ[i]];
-      const foot: V3 = [sx * 1.64, 0.03, footZ[i]];
-      // Geometrie lokal zum Hüft-Pivot, damit rotation.y den Schritt schwingt
+      const hip: V3 = [sx * 0.32, 0.72, hipZ[i]];
+      const knee: V3 = [sx * 1.18, kneeY[i], kneeZ[i]];
+      const foot: V3 = [sx * 1.92, 0.04, footZ[i]];
       const rel = (p: V3): V3 => [p[0] - hip[0], p[1] - hip[1], p[2] - hip[2]];
-      const legParts = [
-        seg([0, 0, 0], rel(knee), 0.09, 0.065, chitin),
-        ball(0.095, dunkel, ...rel(knee)),
-        seg(rel(knee), rel(foot), 0.062, 0.022, dunkel),
-        cone(0.04, 0.16, dunkel, foot[0] - hip[0], 0.05 - hip[1], foot[2] - hip[2], Math.PI / 2),
+      const misch = (a: V3, b: V3, t: number): V3 =>
+        [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+      const legParts: THREE.BufferGeometry[] = [
+        ball(0.095, dunkel, 0, 0, 0, 1, 0.9, 1),                  // Hüftglied (Coxa)
+        seg([0, 0, 0], rel(knee), 0.078, 0.052, basis, 8),         // Oberschenkel
+        ball(0.072, dunkel, ...rel(knee)),                         // Kniegelenk
+        seg(rel(knee), rel(foot), 0.05, 0.02, dunkel, 8),          // Unterschenkel
+        // Tarsus + Kralle am Boden
+        seg(rel(foot), rel([sx * 2.04, 0.025, footZ[i] + toeDir[i]]), 0.02, 0.006, dunkel, 6),
       ];
-      // Borsten am Oberschenkel (gleiches Bein-Mesh, kein Extra-Draw-Call)
-      for (const t of [0.45, 0.75]) {
-        legParts.push(cone(0.022, 0.15, dunkel,
-          (knee[0] - hip[0]) * t, (knee[1] - hip[1]) * t + 0.07, (knee[2] - hip[2]) * t,
-          -0.5, -sx * 0.6));
+      // Ringelung in Akzentfarbe (erkennbare Beinzeichnung je Variante)
+      for (const t of [0.38, 0.68]) {
+        const p0 = misch([0, 0, 0], rel(knee), t);
+        const p1 = misch([0, 0, 0], rel(knee), t + 0.06);
+        legParts.push(seg(p0, p1, 0.082 - t * 0.026, 0.08 - t * 0.026, akzent, 8));
+      }
+      for (const t of [0.3, 0.58]) {
+        const p0 = misch(rel(knee), rel(foot), t);
+        const p1 = misch(rel(knee), rel(foot), t + 0.055);
+        legParts.push(seg(p0, p1, 0.052 - t * 0.03, 0.05 - t * 0.03, akzent2, 8));
+      }
+      // Borsten auf Ober- und Unterschenkel
+      for (const t of [0.3, 0.55, 0.8]) {
+        const p = misch([0, 0, 0], rel(knee), t);
+        legParts.push(cone(0.02, 0.16, dunkel, p[0], p[1] + 0.07, p[2], -0.45, -sx * 0.65));
+      }
+      for (const t of [0.35, 0.65]) {
+        const p = misch(rel(knee), rel(foot), t);
+        legParts.push(cone(0.016, 0.13, dunkel, p[0] + sx * 0.04, p[1] + 0.04, p[2], 0.3, -sx * 0.9));
       }
       // Tetrapod-Gang: L1/R2/L3/R4 und R1/L2/R3/L4 abwechselnd
       const offset = ((i % 2 === 0) === (sx < 0)) ? 0 : Math.PI;
-      addLeg(body, legs, hip[0], hip[1], hip[2], legParts, offset, 0.3, 'y', sx * 0.13);
+      addLeg(body, legs, hip[0], hip[1], hip[2], legParts, offset, 0.24, 'y', sx * 0.16);
     }
   }
+  group.scale.setScalar(skala);
   return finishCreature(group, body, legs, { gaitRate: 1.5, bobAmp: 0.03 });
 }
 

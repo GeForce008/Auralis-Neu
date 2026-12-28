@@ -61,7 +61,19 @@ export class Terrain {
   private deckObjekte: GameMap['objects'] | null = null;
   private seed: number;
   private heightScale: number;
-  private flatten: { x: number; z: number; r: number }[];
+  private flatten: { x: number; z: number; r: number; r2: number }[];
+  /** Weg-/Fluss-Daten mit vorgerechneten Bounds + Einflussradius:
+   *  heightAt läuft millionenfach beim Laden (Splat 512², Terrain-Mesh,
+   *  Flora, Chunks), da darf pro Aufruf nichts neu abgeleitet werden. */
+  private pathData: {
+    points: NonNullable<GameMap['paths']>[number]['points'];
+    minX: number; maxX: number; minZ: number; maxZ: number; influence: number;
+  }[] = [];
+  private riverData: {
+    points: NonNullable<GameMap['rivers']>[number]['points'];
+    minX: number; maxX: number; minZ: number; maxZ: number;
+    halfW: number; influence: number; depth: number;
+  }[] = [];
   /** Delta-Chunks per "cx,cz" – Referenzen auf map.terrain.deltas.chunks[].v,
    *  damit Pinsel-Schreibzugriffe direkt in den Map-Daten landen (Save/Undo). */
   private deltaChunks = new Map<string, HeightDeltaChunk>();
@@ -72,9 +84,20 @@ export class Terrain {
     this.size = map.size;
     this.seed = map.terrain.seed;
     this.heightScale = map.terrain.heightScale;
-    this.flatten = map.terrain.flatten ?? [];
+    this.flatten = (map.terrain.flatten ?? []).map((f) => ({ ...f, r2: f.r * f.r }));
     for (const chunk of map.terrain.deltas?.chunks ?? []) {
       this.deltaChunks.set(`${chunk.cx},${chunk.cz}`, chunk);
+    }
+    for (const path of map.paths ?? []) {
+      const b = lineBounds(path.points);
+      this.pathData.push({ points: path.points, ...b, influence: path.width * 0.5 + 5 });
+    }
+    for (const river of map.rivers ?? []) {
+      const b = lineBounds(river.points);
+      const halfW = river.width / 2;
+      this.riverData.push({
+        points: river.points, ...b, halfW, influence: halfW + 10, depth: river.depth,
+      });
     }
   }
 
@@ -284,8 +307,10 @@ export class Terrain {
     }
     h = (h / norm - 0.5) * 2 * this.heightScale;
     for (const f of this.flatten) {
-      const d = Math.hypot(x - f.x, z - f.z);
-      if (d < f.r) {
+      const dx = x - f.x, dz = z - f.z;
+      const d2 = dx * dx + dz * dz;
+      if (d2 < f.r2) {
+        const d = Math.sqrt(d2);
         const t = smooth(Math.min(1, Math.max(0, (d - f.r * 0.55) / (f.r * 0.45))));
         h *= t;
       }
@@ -299,11 +324,10 @@ export class Terrain {
   heightAt(x: number, z: number): number {
     let h = this.baseHeightAt(x, z);
     if (this.heightScale === 0) return h;
-    for (const path of this.map.paths ?? []) {
-      const influence = path.width * 0.5 + 5;
-      const b = lineBounds(path.points);
-      if (x < b.minX - influence || x > b.maxX + influence
-        || z < b.minZ - influence || z > b.maxZ + influence) continue;
+    for (const path of this.pathData) {
+      const influence = path.influence;
+      if (x < path.minX - influence || x > path.maxX + influence
+        || z < path.minZ - influence || z > path.maxZ + influence) continue;
       const hit = nearestOnLine(path.points, x, z);
       if (hit.dist < influence) {
         const target = (this.baseHeightAt(hit.x, hit.z)
@@ -313,12 +337,11 @@ export class Terrain {
         h = h + (target - h) * t * 0.92;
       }
     }
-    for (const river of this.map.rivers ?? []) {
-      const halfW = river.width / 2;
-      const influence = halfW + 10;
-      const b = lineBounds(river.points);
-      if (x < b.minX - influence || x > b.maxX + influence
-        || z < b.minZ - influence || z > b.maxZ + influence) continue;
+    for (const river of this.riverData) {
+      const halfW = river.halfW;
+      const influence = river.influence;
+      if (x < river.minX - influence || x > river.maxX + influence
+        || z < river.minZ - influence || z > river.maxZ + influence) continue;
       const hit = nearestOnLine(river.points, x, z);
       if (hit.dist < influence) {
         const bed = hit.y - river.depth;
@@ -340,11 +363,11 @@ export class Terrain {
 
   waterAt(x: number, z: number): { dist: number; y: number; width: number } {
     let best = { dist: Infinity, y: -Infinity, width: 0 };
-    for (const river of this.map.rivers ?? []) {
-      const b = lineBounds(river.points);
-      if (x < b.minX - 30 || x > b.maxX + 30 || z < b.minZ - 30 || z > b.maxZ + 30) continue;
+    for (const river of this.riverData) {
+      if (x < river.minX - 30 || x > river.maxX + 30
+        || z < river.minZ - 30 || z > river.maxZ + 30) continue;
       const hit = nearestOnLine(river.points, x, z);
-      if (hit.dist < best.dist) best = { dist: hit.dist, y: hit.y, width: river.width };
+      if (hit.dist < best.dist) best = { dist: hit.dist, y: hit.y, width: river.halfW * 2 };
     }
     return best;
   }
@@ -433,12 +456,16 @@ export class Terrain {
         const pos = geo.attributes.position as THREE.BufferAttribute;
         const uv = geo.attributes.uv as THREE.BufferAttribute;
         const colors = new Float32Array(pos.count * 3);
+        // Direkter Array-Zugriff statt getX/setY/setXY (150k Vertices
+        // bei der großen Welt, Ladezeit zählt hier doppelt).
+        const posArr = pos.array as Float32Array;
+        const uvArr = uv.array as Float32Array;
+        const half = this.size / 2;
         for (let i = 0; i < pos.count; i++) {
-          const x = pos.getX(i), z = pos.getZ(i);
-          const h = this.heightAt(x, z);
-          pos.setY(i, h);
-          uv.setXY(i, ((x + this.size / 2) / this.size) * repeat,
-            ((z + this.size / 2) / this.size) * repeat);
+          const x = posArr[i * 3], z = posArr[i * 3 + 2];
+          posArr[i * 3 + 1] = this.heightAt(x, z);
+          uvArr[i * 2] = ((x + half) / this.size) * repeat;
+          uvArr[i * 2 + 1] = ((z + half) / this.size) * repeat;
           const fleck = 0.95 + hash2(Math.floor(x / 23), Math.floor(z / 23), this.seed) * 0.1;
           colors[i * 3] = fleck;
           colors[i * 3 + 1] = fleck;

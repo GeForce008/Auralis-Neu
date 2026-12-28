@@ -30,9 +30,12 @@ export function lineBounds(points: MapLinePoint[]): { minX: number; maxX: number
   return b;
 }
 
-/** Abstand + interpolierte Höhe zum nächsten Punkt einer Polylinie. */
+/** Abstand + interpolierte Höhe zum nächsten Punkt einer Polylinie.
+ *  Läuft beim Laden millionenfach (Splat/Flora/heightAt): Vergleich über
+ *  quadrierte Abstände, Wurzel nur einmal am Ende, keine Zwischen-Objekte.
+ *  Ergebnis identisch zur hypot-Variante. */
 export function nearestOnLine(points: MapLinePoint[], x: number, z: number): LineHit {
-  let best: LineHit = { dist: Infinity, y: 0, x, z, along: 0 };
+  let bestD2 = Infinity, bestY = 0, bestX = x, bestZ = z, bestAlong = 0;
   let along = 0;
   for (let i = 0; i < points.length - 1; i++) {
     const a = points[i], b = points[i + 1];
@@ -43,17 +46,16 @@ export function nearestOnLine(points: MapLinePoint[], x: number, z: number): Lin
       ? Math.max(0, Math.min(1, ((x - a.x) * abx + (z - a.z) * abz) / len2))
       : 0;
     const px = a.x + abx * t, pz = a.z + abz * t;
-    const d = Math.hypot(x - px, z - pz);
-    if (d < best.dist) {
-      best = {
-        dist: d,
-        y: (a.y ?? 0) + ((b.y ?? a.y ?? 0) - (a.y ?? 0)) * t,
-        x: px, z: pz, along: along + len * t,
-      };
+    const dx = x - px, dz = z - pz;
+    const d2 = dx * dx + dz * dz;
+    if (d2 < bestD2) {
+      bestD2 = d2;
+      bestY = (a.y ?? 0) + ((b.y ?? a.y ?? 0) - (a.y ?? 0)) * t;
+      bestX = px; bestZ = pz; bestAlong = along + len * t;
     }
     along += len;
   }
-  return best;
+  return { dist: Math.sqrt(bestD2), y: bestY, x: bestX, z: bestZ, along: bestAlong };
 }
 
 export function smooth01(t: number): number {
@@ -104,10 +106,11 @@ export function ribbonGeometry(
   const c = Array.isArray(opts.color) ? new THREE.Color(...opts.color) : new THREE.Color(opts.color ?? 0xffffff);
   const uvM = opts.uvMeters ?? 3.6;
   const seed = Math.round((points[0]?.x ?? 0) * 13 + (points[0]?.z ?? 0) * 7);
+  const p = new THREE.Vector3(), tan = new THREE.Vector3();
   for (let i = 0; i <= steps; i++) {
     const t = i / steps;
-    const p = curve.getPoint(t);
-    const tan = curve.getTangent(t);
+    curve.getPoint(t, p);
+    curve.getTangent(t, tan);
     const nx = -tan.z, nz = tan.x;
     const along = length * t;
     // Unregelmäßige Breite + leichtes seitliches Wandern der Mitte
@@ -197,37 +200,64 @@ export interface FloraSpot {
  * @param dichteFaktor Anzeige-Dichte aus den Einstellungen (1 = wie in
  * der Map vorgesehen). Ändert nur die Streuung, nie die Map-Daten.
  */
+/**
+ * Vorab berechnete Flora-Streuung (Ladezeit): main.ts rechnet die Spots,
+ * während die Texturen noch laden (Netz/Worker), chunks.build verbraucht
+ * das Ergebnis dann einmalig statt es seriell nach den Texturen zu
+ * rechnen. Verbrauchs-Cache: Eintrag wird beim Abholen gelöscht, jede
+ * spätere Streuung (z. B. Flora-Dichte ändern) rechnet frisch.
+ */
+const floraVorab = new WeakMap<Terrain, { map: GameMap; dichte: number; spots: FloraSpot[] }>();
+export function floraSpotsVorab(map: GameMap, terrain: Terrain, dichteFaktor = 1): void {
+  floraVorab.set(terrain, { map, dichte: dichteFaktor, spots: floraSpotsRechnen(map, terrain, dichteFaktor) });
+}
+
 export function floraSpots(map: GameMap, terrain: Terrain, dichteFaktor = 1): FloraSpot[] {
+  const vorab = floraVorab.get(terrain);
+  if (vorab && vorab.map === map && vorab.dichte === dichteFaktor) {
+    floraVorab.delete(terrain);
+    return vorab.spots;
+  }
+  return floraSpotsRechnen(map, terrain, dichteFaktor);
+}
+
+function floraSpotsRechnen(map: GameMap, terrain: Terrain, dichteFaktor = 1): FloraSpot[] {
   const flora = map.flora;
   if (!flora || flora.density <= 0 || dichteFaktor <= 0) return [];
   const rand = rng(flora.seed);
   const spots: FloraSpot[] = [];
   const half = map.size / 2 - 14;
-  // Objekt-Raster (16 m) statt 800 Objekte je Streu-Zelle zu prüfen
-  const grid = new Map<string, { x: number; z: number }[]>();
+  // Objekt-Raster (16 m) statt 800 Objekte je Streu-Zelle zu prüfen.
+  // Zahlen-Key statt String-Key (32k Zellen × 9 Lookups beim Laden).
+  const gridKey = (gx: number, gz: number) => (gx + 512) * 1024 + (gz + 512);
+  const grid = new Map<number, { x: number; z: number }[]>();
   for (const o of map.objects) {
-    const key = `${Math.floor(o.x / 16)},${Math.floor(o.z / 16)}`;
+    const key = gridKey(Math.floor(o.x / 16), Math.floor(o.z / 16));
     const arr = grid.get(key) ?? [];
     arr.push(o);
     grid.set(key, arr);
   }
   const nearObject = (x: number, z: number, r: number): boolean => {
     const gx = Math.floor(x / 16), gz = Math.floor(z / 16);
+    const r2 = r * r;
     for (let i = gx - 1; i <= gx + 1; i++) {
       for (let j = gz - 1; j <= gz + 1; j++) {
-        for (const o of grid.get(`${i},${j}`) ?? []) {
+        for (const o of grid.get(gridKey(i, j)) ?? []) {
           const dx = o.x - x, dz = o.z - z;
-          if (dx * dx + dz * dz < r * r) return true;
+          if (dx * dx + dz * dz < r2) return true;
         }
       }
     }
     return false;
   };
+  const regionen = (map.regions ?? []).map((r) => ({ ...r, r2: r.r * r.r }));
   const regionAt = (x: number, z: number) => {
     let best: { id: string; d: number } | null = null;
-    for (const r of map.regions ?? []) {
-      const d = Math.hypot(x - r.x, z - r.z) / r.r;
-      if (!best || d < best.d) best = { id: r.id, d };
+    let bestQ = Infinity;
+    for (const r of regionen) {
+      const dx = x - r.x, dz = z - r.z;
+      const q = (dx * dx + dz * dz) / r.r2; // (d/r)², Wurzel nur für den Sieger
+      if (q < bestQ) { bestQ = q; best = { id: r.id, d: Math.sqrt(q) }; }
     }
     return best;
   };

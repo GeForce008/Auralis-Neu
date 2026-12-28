@@ -46,6 +46,8 @@ export interface EditorHost {
   /** Terraforming-Pinsel aktivieren / Regler live übernehmen. */
   startSculpt(settings: SculptSettings): void;
   updateSculpt(settings: SculptSettings): void;
+  /** „▶ Texturen anpassen (Go)“: Splat/Boden-Blend + Wege/Fluss-Linien neu zeichnen. */
+  applyTextures(): number;
   /** Höhe unter der Maus oder null (Zielhöhe übernehmen). */
   mouseHeight(): number | null;
   updatePath(id: string, patch: Partial<MapPath>): void;
@@ -515,8 +517,9 @@ export class Panels {
           <button class="btn" data-sculpt="tal">🕳 Tal</button>
         </div>
         <p class="hint">Pinsel wählen, dann in der Welt <b>ziehen = malen</b> (Halten verstärkt,
-        <b>Shift</b> kehrt Heben/Senken um, <b>ESC</b> = fertig). Objekte, Wege und Fluss
-        folgen der neuen Höhe automatisch; steile Hänge werden felsig.</p>
+        <b>Shift</b> kehrt Heben/Senken um, <b>ESC</b> = fertig). Erst in Ruhe formen –
+        Boden-Texturen sowie Wege/Fluss-Linien werden erst mit
+        <b>▶ Texturen anpassen (Go)</b> unten neu gezeichnet (kein Hänger beim Malen).</p>
         <div class="btn-row">
           <label style="flex:1">Radius <span id="sculpt-radius-wert">28 m</span>
             <input type="range" id="sculpt-radius" min="6" max="90" step="2" value="28" /></label>
@@ -535,6 +538,14 @@ export class Panels {
           <input type="checkbox" id="sculpt-ground" />
           Betroffene Objekte auf den Boden setzen (Höhen-Offset zurücksetzen)
         </label>
+      </div>
+      <div class="landscape-tools">
+        <h3>🎨 Boden-Texturen</h3>
+        <button class="btn btn-block" id="btn-apply-textures" disabled
+          title="Boden-Blend (Splat) sowie Wege/Fluss-Linien an die neue Landschaft anpassen">▶ Texturen anpassen (Go)</button>
+        <p class="hint" id="textures-hint">Terraformen und Boden malen läuft ohne Hänger:
+        erst formen/malen, dann hier <b>Go</b> drücken – erst dann werden Boden-Blend
+        sowie Wege/Fluss-Linien neu gezeichnet.</p>
       </div>
       <div class="landscape-tools">
         <h3>Wege &amp; Flüsse</h3>
@@ -569,6 +580,7 @@ export class Panels {
         </div>
       </div>
       <p class="hint">Terrain-Höhe/Seed stellst du rechts unter „Map-Einstellungen“ ein.</p>`;
+    el('btn-apply-textures').addEventListener('click', () => this.host.applyTextures());
     el('btn-tool-path').addEventListener('click', () => this.host.startLineTool('path'));
     el('btn-tool-river').addEventListener('click', () => this.host.startLineTool('river'));
     el('btn-tool-paint').addEventListener('click', () => {
@@ -631,6 +643,42 @@ export class Panels {
     if (!tab) return;
     for (const btn of tab.querySelectorAll<HTMLButtonElement>('button[data-sculpt]')) {
       btn.classList.toggle('active', btn.dataset.sculpt === mode);
+    }
+  }
+
+  /** Puls-Animation des Go-Buttons, solange Texturen ausstehen. */
+  private texturesPulse: Animation | null = null;
+
+  /**
+   * Dirty-Zustand der Boden-Texturen anzeigen: Go-Button wird aktiv und
+   * pulsiert, Hinweis erklärt den ausstehenden Schritt. Nach Go (oder
+   * Map-Wechsel/Undo mit Voll-Rebuild) wieder ruhig + deaktiviert.
+   */
+  syncTexturesDirty(dirty: boolean): void {
+    const btn = document.getElementById('btn-apply-textures') as HTMLButtonElement | null;
+    const hint = document.getElementById('textures-hint');
+    if (!btn) return;
+    btn.disabled = !dirty;
+    btn.classList.toggle('btn-primary', dirty);
+    btn.classList.toggle('active', dirty);
+    if (hint) {
+      hint.innerHTML = dirty
+        ? '⚠ <b>Texturen noch nicht angepasst.</b> Landschaft/Boden ist geändert – '
+          + 'jetzt <b>▶ Texturen anpassen (Go)</b> drücken, dann werden Boden-Blend '
+          + 'sowie Wege/Fluss-Linien neu gezeichnet.'
+        : 'Terraformen und Boden malen läuft ohne Hänger: erst formen/malen, '
+          + 'dann hier <b>Go</b> drücken – erst dann werden Boden-Blend sowie '
+          + 'Wege/Fluss-Linien neu gezeichnet.';
+    }
+    this.texturesPulse?.cancel();
+    this.texturesPulse = null;
+    if (dirty && typeof btn.animate === 'function') {
+      // Nur Schatten pulsiert (kein transform: Button bleibt klickstabil).
+      this.texturesPulse = btn.animate([
+        { boxShadow: '0 0 0 0 rgba(224,168,60,0)' },
+        { boxShadow: '0 0 0 7px rgba(224,168,60,0.35)' },
+        { boxShadow: '0 0 0 0 rgba(224,168,60,0)' },
+      ], { duration: 1100, iterations: Infinity, easing: 'ease-in-out' });
     }
   }
 

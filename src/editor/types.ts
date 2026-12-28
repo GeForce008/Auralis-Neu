@@ -106,6 +106,12 @@ export interface EditorHooks {
   /** Ein Terraforming-Stempel als ein Undo-Schritt (Test-Hook). */
   sculptAt: (mode: SculptSettings['mode'], x: number, z: number,
     radius?: number, strength?: number, targetHeight?: number) => void;
+  /** true = Terraforming/Bodenpinsel geändert, Texturen noch nicht per Go angepasst. */
+  texturesDirty: () => boolean;
+  /** „▶ Texturen anpassen (Go)“: Splat/Boden-Blend + Wege/Fluss-Linien neu, Rückgabe = Dauer in ms. */
+  applyTextures: () => number;
+  /** Salzbucht-Meer im Editor sichtbar (nur Welt-Map mit hafen-Region). */
+  seaVisible: () => boolean;
 }
 
 declare global {
