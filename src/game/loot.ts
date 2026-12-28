@@ -118,7 +118,7 @@ const POOLS: Record<GegnerArt, PoolEintrag[]> = {
 
 /** Seltenheits-Gewichte für Ausrüstungs-Drops (Boss verschiebt nach oben). */
 const SELTENHEIT_GEWICHT: Record<Seltenheit, number> = {
-  gewoehnlich: 100, ungewoehnlich: 45, selten: 16, episch: 4, legendaer: 0.6,
+  gewoehnlich: 55, ungewoehnlich: 70, selten: 34, episch: 10, legendaer: 1.8,
 };
 const SELTENHEIT_GEWICHT_BOSS: Record<Seltenheit, number> = {
   gewoehnlich: 25, ungewoehnlich: 60, selten: 45, episch: 18, legendaer: 3,
@@ -127,6 +127,8 @@ const SELTENHEIT_GEWICHT_BOSS: Record<Seltenheit, number> = {
 export interface LootOptionen {
   boss?: boolean;
   rng?: () => number;
+  /** Pity-System: Ausrüstung garantiert (nach mehreren Kills ohne Teil). */
+  garantiert?: boolean;
 }
 
 /**
@@ -143,11 +145,11 @@ export function lootFuerGegner(name: string, level: number, opts: LootOptionen =
 
   const goldBasis = art === 'ratte' ? 4 : art === 'bandit' ? 18 : 9;
   const gold = Math.round(
-    (goldBasis + level * 2.2) * (0.7 + rng() * 0.8) * (boss ? 3.2 : 1),
+    (goldBasis * 1.8 + level * 4) * (0.85 + rng() * 0.7) * (boss ? 3.2 : 1),
   );
   drops.push({ art: 'gold', betrag: Math.max(1, gold) });
 
-  const poolWuerfe = boss ? 2 + (rng() < 0.6 ? 1 : 0) : 1 + (rng() < 0.35 ? 1 : 0);
+  const poolWuerfe = boss ? 3 + (rng() < 0.7 ? 1 : 0) : 2 + (rng() < 0.45 ? 1 : 0);
   for (let i = 0; i < poolWuerfe; i++) {
     const eintrag = gewichteteWahl(
       POOLS[art].map((e) => ({ wert: e, gewicht: e.gewicht })), rng,
@@ -158,7 +160,7 @@ export function lootFuerGegner(name: string, level: number, opts: LootOptionen =
     }
   }
 
-  const ausruestungChance = boss ? 1 : Math.min(0.42, 0.16 + level * 0.02);
+  const ausruestungChance = boss || opts.garantiert ? 1 : Math.min(0.68, 0.38 + level * 0.025);
   const teile = (rng() < ausruestungChance ? 1 : 0) + (boss && rng() < 0.45 ? 1 : 0);
   const gewichte = boss ? SELTENHEIT_GEWICHT_BOSS : SELTENHEIT_GEWICHT;
   for (let i = 0; i < teile; i++) {
@@ -211,8 +213,8 @@ function dropMesh(drop: LootDrop): THREE.Mesh {
   const seltenheit = dropSeltenheit(drop);
   const farbe = drop.art === 'gold' ? 0xffd75e : SELTENHEITEN[seltenheit].farbeHex;
   const rang = SELTENHEITEN[seltenheit].rang;
-  const hoehe = 1.5 + rang * 0.45; // Seltenere Drops strahlen höher
-  const beam = new THREE.CylinderGeometry(0.07, 0.17, hoehe, 10, 1, true);
+  const hoehe = 2.4 + rang * 0.65; // Seltenere Drops strahlen höher
+  const beam = new THREE.CylinderGeometry(0.1, 0.24, hoehe, 12, 1, true);
   beam.translate(0, hoehe / 2, 0);
   const boden = new THREE.CircleGeometry(0.42 + rang * 0.05, 20);
   boden.rotateX(-Math.PI / 2);
@@ -254,7 +256,7 @@ function dropMesh(drop: LootDrop): THREE.Mesh {
 export class LootSystem {
   /** Geteiltes Material aller Drops (transparent, leuchtet ohne Lichtquelle). */
   static material = new THREE.MeshBasicMaterial({
-    vertexColors: true, transparent: true, opacity: 0.62,
+    vertexColors: true, transparent: true, opacity: 0.82,
     depthWrite: false, side: THREE.DoubleSide,
   });
 
@@ -277,6 +279,9 @@ export class LootSystem {
   }
 
   get anzahl(): number { return this.drops.length; }
+  positionen(): { x:number; z:number; seltenheit:Seltenheit; gold:boolean }[] {
+    return this.drops.map(d=>({x:d.pos.x,z:d.pos.z,seltenheit:dropSeltenheit(d.drop),gold:d.drop.art==='gold'}));
+  }
 
   /** Drops um `pos` streuen (kleiner Kreis, damit Beams nicht überlagern). */
   spawn(pos: THREE.Vector3 | { x: number; y: number; z: number }, drops: LootDrop[]): void {

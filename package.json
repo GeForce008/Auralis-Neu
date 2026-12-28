@@ -1,6 +1,6 @@
 {
   "name": "auralis-neu",
-  "version": "1.2.1",
+  "version": "1.3.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -9,7 +9,8 @@
     "preview": "vite preview",
     "test:cloud": "node tools/test-cloud.mjs",
     "test:entwurf": "node tools/test-entwurf.mjs",
-    "test:bruecke": "node tools/test-bruecke.mjs"
+    "test:bruecke": "node tools/test-bruecke.mjs",
+    "test:charakter": "node tools/test-charakter.mjs"
   },
   "dependencies": {
     "firebase": "^13.5.1",

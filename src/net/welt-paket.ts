@@ -150,6 +150,7 @@ export interface CharakterStand {
   items: unknown;
   lager?: unknown;
   basis?: unknown;
+  anpassung?: unknown;
 }
 
 export interface SpielerDokument {
@@ -187,7 +188,7 @@ export function charakterLesen(raw: unknown): CharakterStand | null {
     x: zahl(c.x, 0, -4096, 4096),
     z: zahl(c.z, 0, -4096, 4096),
     yaw: zahl(c.yaw, Math.PI, -Math.PI * 4, Math.PI * 4),
-    quest, items, lager: c.lager, basis: c.basis,
+    quest, items, lager: c.lager, basis: c.basis, anpassung: c.anpassung,
   };
 }
 

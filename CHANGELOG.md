@@ -2,6 +2,24 @@
 
 Alle nennenswerten Änderungen, neueste zuerst. Format: Version – Datum – Stufe. Jeder Eintrag sagt ehrlich, was drin ist und was noch offen ist. Einzelne Bugfixes stehen zusätzlich in [HOTFIXES.md](HOTFIXES.md).
 
+## v1.3.0 – Figuren, Charakter/Waffen, Motivation (2026-12-28)
+- **Figuren besser modelliert:** Gesicht mit Ohren/Brauen/Mund/Kiefer,
+  geschichtete Kleidung (Weste/Saum/Schulterpolster/Taschen), segmentierte
+  Arme/Beine mit Händen/Stiefeln, Idle-Atmung und Laufneigung.
+- **Waffen sichtbar passend:** Schwert/Axt/Bogen/Stab/Dolch/Streitkolben
+  eigene Modelle in der Hand, Ausrüstungswechsel aktualisiert sofort.
+- **Charakter-Anpassung (C):** Haut, Haarfarbe/Frisur/Bart, Kleidung/Hose/
+  Umhang, Körperbau, Griff- und Klingenfarbe; lokal + Cloud gespeichert.
+- **Beim Schmied Bram (E):** Waffe bis +5 verbessern (+9 % Schaden je
+  Stufe) und verzaubern (Feuer/Frost/Blitz/Gift/Licht, sichtbar + Bonus),
+  Kosten Gold + Material.
+- **Motivation/Finden:** deutlich mehr Gold/Pool-Loot, Ausrüstungs-Chance
+  38 %+ statt 16 %+, bessere Seltenheiten, Pity-Garantie nach 4 Kills ohne
+  Teil, höhere/hellere Loot-Beams, Loot-Punkte auf Minimap, Beute-Liste im
+  Toast, mehr XP, Stufenbelohnung Gold+Trank, kritische Treffer.
+- Ehrlich offen: Look/FPS auf Ronnys RTX 3060; Cloud-Anpassung braucht
+  Login, lokal gilt sie auch ohne Konto.
+
 ## v1.2.1 – Editor-Start-Fix Werkzeugleiste (2026-12-28)
 - Live-editor.html fehlte die #toolbar aus v1.1.6 (Push-Lücke), Editor
   startete nicht. editor.html jetzt mitgepusht; zusätzlich erzeugt der

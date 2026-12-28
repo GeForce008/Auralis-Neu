@@ -690,7 +690,7 @@ export class Hud {
         <span><kbd>W A S D</kbd> Laufen</span><span><kbd>Maus</kbd> Kamera (Klick fängt)</span>
         <span><kbd>F7</kbd> Maus frei/fangen</span><span><kbd>Shift</kbd> Sprint · <kbd>Leertaste</kbd> Springen</span>
         <span><kbd>Linksklick</kbd> Schwertschlag</span><span><kbd>E</kbd> Sprechen / Portal</span>
-        <span><kbd>Q</kbd> Heiltrank</span><span><kbd>M</kbd> Karte · <kbd>J</kbd> Questlog · <kbd>I</kbd> Inventar</span>
+        <span><kbd>Q</kbd> Heiltrank</span><span><kbd>C</kbd> Charakter & Waffe</span><span><kbd>M</kbd> Karte · <kbd>J</kbd> Questlog · <kbd>I</kbd> Inventar</span>
         <span><kbd>ESC</kbd> Pause &amp; Einstellungen</span><span><kbd>Rad</kbd> Zoom · <kbd>N</kbd> Zeit · <kbd>L</kbd> Log</span>
       </div>`);
 
@@ -929,7 +929,7 @@ export class Hud {
         <span><kbd>W A S D</kbd> Laufen</span><span><kbd>Maus</kbd> Kamera (Klick fängt)</span>
         <span><kbd>F7</kbd> Maus frei/fangen</span><span><kbd>Shift</kbd> Sprint · <kbd>Leertaste</kbd> Springen</span>
         <span><kbd>Linksklick</kbd> Schwertschlag</span><span><kbd>E</kbd> Sprechen / Portal</span>
-        <span><kbd>Q</kbd> Heiltrank</span><span><kbd>M</kbd> Karte · <kbd>J</kbd> Questlog · <kbd>I</kbd> Inventar</span>
+        <span><kbd>Q</kbd> Heiltrank</span><span><kbd>C</kbd> Charakter & Waffe</span><span><kbd>M</kbd> Karte · <kbd>J</kbd> Questlog · <kbd>I</kbd> Inventar</span>
         <span><kbd>ESC</kbd> Pause &amp; Einstellungen</span><span><kbd>Rad</kbd> Zoom · <kbd>N</kbd> Zeit · <kbd>L</kbd> Log</span>
       </div>`);
 

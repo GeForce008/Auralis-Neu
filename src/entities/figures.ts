@@ -113,6 +113,8 @@ export interface FigureStyle {
   umhangAn?: boolean;
   /** Körperbreite als Faktor (0,9 schmal … 1,18 kräftig). */
   breite?: number;
+  waffenArt?: 'schwert'|'axt'|'bogen'|'stab'|'dolch'|'streitkolben';
+  griffFarbe?: number; klingenFarbe?: number; verzauberungFarbe?: number;
 }
 
 export function makeFigure(style: FigureStyle): Figure {
@@ -131,6 +133,20 @@ export function makeFigure(style: FigureStyle): Figure {
     sph(0.04, style.skin, 0, 1.83, 0.2),                           // Nase
     sph(0.026, 0x241a12, -0.072, 1.9, 0.19),                       // Augen
     sph(0.026, 0x241a12, 0.072, 1.9, 0.19),
+    sph(0.045, style.skin, -0.19, 1.87, 0, 0.45, 0.8, 0.65), // Ohren
+    sph(0.045, style.skin, 0.19, 1.87, 0, 0.45, 0.8, 0.65),
+    box(0.09, 0.018, 0.02, style.hair, -0.075, 1.965, 0.2, 0, 0, 0.12), // Brauen
+    box(0.09, 0.018, 0.02, style.hair, 0.075, 1.965, 0.2, 0, 0, -0.12),
+    box(0.075, 0.016, 0.018, 0x7c4a3a, 0, 1.745, 0.2), // Mund
+    sph(0.13, style.skin, 0, 1.72, 0.1, 0.9, 0.55, 0.75), // Kiefer/Kinn
+    // Geschichtete Kleidung: Weste, Saum, Schulterpolster, Gürteltaschen
+    box(0.43, 0.58, 0.08, style.cloak, 0, 1.28, 0.23, 0.04),
+    box(0.08, 0.5, 0.05, 0xd8c9a3, 0, 1.3, 0.28),
+    cyl(0.33, 0.39, 0.24, style.pants, 0, 0.76, 0),
+    sph(0.14, style.cloak, -0.36, 1.57, 0, 1, 0.65, 1),
+    sph(0.14, style.cloak, 0.36, 1.57, 0, 1, 0.65, 1),
+    box(0.15, 0.18, 0.09, 0x5a4028, -0.28, 0.82, 0.22),
+    box(0.13, 0.15, 0.08, 0x6a4a30, 0.29, 0.83, 0.2),
   ];
   if (style.umhangAn !== false) {
     torsoParts.push(
@@ -247,14 +263,16 @@ export function makeFigure(style: FigureStyle): Figure {
     return pivot;
   }
   // Beine (Pivot an der Hüfte, Geometrie hängt nach unten)
-  const legL = limb(-0.145, 0.88, [
-    cyl(0.098, 0.078, 0.8, style.pants, 0, -0.4, 0),
-    box(0.15, 0.1, 0.29, 0x36281a, 0, -0.83, 0.06),                // Stiefel
-  ]);
-  const legR = limb(0.145, 0.88, [
-    cyl(0.098, 0.078, 0.8, style.pants, 0, -0.4, 0),
-    box(0.15, 0.1, 0.29, 0x36281a, 0, -0.83, 0.06),
-  ]);
+  const beinTeile = (): THREE.BufferGeometry[] => [
+    cyl(0.11, 0.09, 0.42, style.pants, 0, -0.2, 0),
+    sph(0.095, style.pants, 0, -0.43, 0.03, 1, 0.8, 1),
+    cyl(0.082, 0.068, 0.36, style.pants, 0, -0.62, 0),
+    cyl(0.09, 0.1, 0.16, 0x4a3422, 0, -0.78, 0.01),
+    box(0.16, 0.1, 0.31, 0x2e2116, 0, -0.85, 0.07),
+    box(0.17, 0.035, 0.32, 0x1e1710, 0, -0.9, 0.07),
+  ];
+  const legL = limb(-0.145, 0.88, beinTeile());
+  const legR = limb(0.145, 0.88, beinTeile());
   // Arme (Pivot an der Schulter) – oder fest gemergt (arme: false).
   // Werkzeug/Schild werden in die Arm-Meshes gemergt (kein Extra-Draw-Call),
   // erzwingen aber bewegliche Arme, damit sie mit der Hand schwingen.
@@ -262,16 +280,21 @@ export function makeFigure(style: FigureStyle): Figure {
   let armL: THREE.Group, armR: THREE.Group;
   if (style.arme === false && !style.weapon && !hatWerkzeug && !style.schild) {
     body.add(mergedMesh([
-      cyl(0.078, 0.064, 0.68, style.shirt, -0.4, 1.2, 0.04, 0.18, 0.1),
-      sph(0.072, style.skin, -0.44, 0.84, 0.1, 0.9, 1.15, 0.95),
-      cyl(0.078, 0.064, 0.68, style.shirt, 0.4, 1.2, -0.04, -0.18, -0.1),
-      sph(0.072, style.skin, 0.44, 0.84, -0.1, 0.9, 1.15, 0.95),
+      cyl(0.09, 0.075, 0.36, style.shirt, -0.39, 1.36, 0.02, 0.12, 0.08),
+      cyl(0.068, 0.058, 0.34, style.skin, -0.43, 1.03, 0.08, 0.2, 0.1),
+      sph(0.072, style.skin, -0.45, 0.83, 0.12, 0.9, 1.2, 0.95),
+      cyl(0.09, 0.075, 0.36, style.shirt, 0.39, 1.36, -0.02, -0.12, -0.08),
+      cyl(0.068, 0.058, 0.34, style.skin, 0.43, 1.03, -0.08, -0.2, -0.1),
+      sph(0.072, style.skin, 0.45, 0.83, -0.12, 0.9, 1.2, 0.95),
     ]));
     armL = new THREE.Group(); armR = new THREE.Group(); // leere Pivots
   } else {
     const armLParts: THREE.BufferGeometry[] = [
-      cyl(0.078, 0.064, 0.68, style.shirt, 0, -0.33, 0),
-      sph(0.072, style.skin, 0, -0.71, 0, 0.9, 1.15, 0.95),
+      cyl(0.092, 0.076, 0.36, style.shirt, 0, -0.17, 0),
+      sph(0.078, style.skin, 0, -0.36, 0.01),
+      cyl(0.066, 0.056, 0.34, style.skin, 0, -0.53, 0.01),
+      cyl(0.07, 0.075, 0.1, 0x4a3422, 0, -0.68, 0.01),
+      sph(0.07, style.skin, 0, -0.76, 0.02, 0.9, 1.2, 0.95),
     ];
     if (style.schild) {
       const sf = style.schildFarbe ?? 0x2c425e;
@@ -285,8 +308,11 @@ export function makeFigure(style: FigureStyle): Figure {
     }
     armL = limb(-0.37, 1.53, armLParts);
     const armRParts: THREE.BufferGeometry[] = [
-      cyl(0.078, 0.064, 0.68, style.shirt, 0, -0.33, 0),
-      sph(0.072, style.skin, 0, -0.71, 0, 0.9, 1.15, 0.95),
+      cyl(0.092, 0.076, 0.36, style.shirt, 0, -0.17, 0),
+      sph(0.078, style.skin, 0, -0.36, 0.01),
+      cyl(0.066, 0.056, 0.34, style.skin, 0, -0.53, 0.01),
+      cyl(0.07, 0.075, 0.1, 0x4a3422, 0, -0.68, 0.01),
+      sph(0.07, style.skin, 0, -0.76, 0.02, 0.9, 1.2, 0.95),
     ];
     if (hatWerkzeug) armRParts.push(...werkzeugTeile(style.werkzeug!, style.werkzeugFarbe));
     armR = limb(0.37, 1.53, armRParts);
@@ -296,12 +322,18 @@ export function makeFigure(style: FigureStyle): Figure {
   if (style.weapon) {
     weapon = new THREE.Group();
     weapon.position.set(0, -0.66, 0.05);
-    weapon.add(mergedMesh([
-      cyl(0.03, 0.03, 0.24, 0x4a3826, 0, 0.02, 0),                 // Griff
-      box(0.22, 0.045, 0.06, 0xa9873f, 0, 0.16, 0),                // Parierstange
-      box(0.04, 0.95, 0.1, 0xaeb8c0, 0, 0.66, 0),                  // Klinge
-      cone(0.05, 0.18, 0xaeb8c0, 0, 1.22, 0),
-    ]));
+    const griff=style.griffFarbe??0x4a3826, klinge=style.klingenFarbe??0xaeb8c0;
+    const vz=style.verzauberungFarbe;
+    const teile:THREE.BufferGeometry[]=[cyl(0.032,0.036,0.3,griff,0,0.02,0),sph(0.055,0xa9873f,0,-0.15,0)];
+    const art=style.waffenArt??'schwert';
+    if(art==='axt') teile.push(cyl(0.035,0.04,0.95,griff,0,0.42,0),box(0.06,0.34,0.42,klinge,0,0.78,0.16),cone(0.16,0.34,klinge,0,0.78,0.42,Math.PI/2));
+    else if(art==='bogen') teile.push(tor(0.62,0.035,griff,0,0.28,0.1,0,Math.PI/2,0.55),seg([0,0.86,-0.18],[0,-0.32,0.34],0.01,0.01,0xd8d2c2,4));
+    else if(art==='stab') teile.push(cyl(0.035,0.045,1.85,griff,0,0.55,0),sph(0.13,vz??0x7a5ca8,0,1.55,0),cone(0.08,0.28,vz??0x8e62a8,0,1.78,0));
+    else if(art==='dolch') teile.push(box(0.18,0.04,0.055,0xa9873f,0,0.18,0),box(0.035,0.48,0.085,klinge,0,0.44,0),cone(0.045,0.16,klinge,0,0.75,0));
+    else if(art==='streitkolben') teile.push(cyl(0.035,0.04,0.82,griff,0,0.42,0),sph(0.17,klinge,0,0.92,0,1,1.15,1),cone(0.06,0.2,klinge,0,1.14,0),cone(0.06,0.2,klinge,0.16,0.92,0,0,-Math.PI/2),cone(0.06,0.2,klinge,-0.16,0.92,0,0,Math.PI/2));
+    else teile.push(box(0.26,0.05,0.07,0xa9873f,0,0.18,0),box(0.045,1.02,0.11,klinge,0,0.72,0),box(0.018,0.92,0.025,0xd8dee2,0,0.7,0.055),cone(0.055,0.2,klinge,0,1.32,0));
+    if(vz) teile.push(sph(0.07,vz,0,art==='stab'?1.55:0.72,0.09),tor(0.16,0.018,vz,0,0.28,0,Math.PI/2));
+    weapon.add(mergedMesh(teile));
     weapon.rotation.x = 0.5;
     armR.add(weapon);
   }
@@ -385,9 +417,11 @@ export function animateFigure(fig: Figure, dt: number, speed: number, swingT = -
   const s = Math.sin(fig.phase) * amp;
   fig.legL.rotation.x = s;
   fig.legR.rotation.x = -s;
-  fig.armL.rotation.x = -s * 0.8;
-  fig.body.position.y = moving ? Math.abs(Math.cos(fig.phase)) * 0.07 : 0;
-  fig.body.rotation.z = moving ? Math.sin(fig.phase) * 0.045 : 0;
+  fig.armL.rotation.x = moving ? -s * 0.85 : Math.sin(fig.phase) * 0.035;
+  fig.phase += moving ? 0 : dt * 1.7;
+  fig.body.position.y = moving ? Math.abs(Math.cos(fig.phase)) * 0.075 : Math.sin(fig.phase) * 0.012;
+  fig.body.rotation.z = moving ? Math.sin(fig.phase) * 0.055 : Math.sin(fig.phase * 0.5) * 0.008;
+  fig.body.rotation.x = moving ? Math.min(0.16, speed * 0.018) : 0;
   if (swingT >= 0) {
     // Schlagbogen: Arm hochreißen und diagonal durchziehen
     const t = swingT;
@@ -397,7 +431,7 @@ export function animateFigure(fig: Figure, dt: number, speed: number, swingT = -
     fig.armR.rotation.z = -0.9 * chop;
     fig.body.rotation.y = -0.5 * chop;
   } else {
-    fig.armR.rotation.x = s * 0.8;
+    fig.armR.rotation.x = moving ? s * 0.85 : -Math.sin(fig.phase) * 0.035;
     fig.armR.rotation.z = 0;
     fig.body.rotation.y = 0;
   }

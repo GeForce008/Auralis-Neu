@@ -1,0 +1,15 @@
+import { readFileSync } from 'node:fs';
+import ts from '../node_modules/typescript/lib/typescript.js';
+let fails=0; const check=(n,ok)=>{console.log((ok?'OK  ':'FAIL')+' '+n); if(!ok)fails++};
+const js=ts.transpileModule(readFileSync(new URL('../src/game/charakter.ts',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText;
+const m=await import('data:text/javascript;base64,'+Buffer.from(js).toString('base64'));
+check('Standard-Anpassung',m.anpassungLesen(null).waffe.stufe===0);
+check('Ungültige Werte geklemmt',m.anpassungLesen({aussehen:{breite:9,frisur:'x'},waffe:{stufe:99,verzauberung:'x'}}).waffe.stufe===5);
+check('Upgrade +5 Ende',m.upgradeKosten(5)===null && m.upgradeKosten(0).gold===60);
+check('Bonus Stufe+Feuer >1.6',m.waffenBonus({griff:0,klinge:0,stufe:5,verzauberung:'feuer'})>1.6);
+const loot=readFileSync(new URL('../src/game/loot.ts',import.meta.url),'utf8');
+check('Loot-Chance erhöht + Pity',loot.includes('0.38 + level')&&loot.includes('opts.garantiert'));
+check('Beam höher',loot.includes('2.4 + rang'));
+const fig=readFileSync(new URL('../src/entities/figures.ts',import.meta.url),'utf8');
+check('Waffenmodelle je Art',["art==='axt'","art==='bogen'","art==='stab'","art==='dolch'","art==='streitkolben'"].every(x=>fig.includes(x)));
+console.log(fails?`${fails} FEHLER`:'Alle Tests bestanden.');process.exitCode=fails?1:0;

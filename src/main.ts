@@ -59,6 +59,8 @@ import { LagerSystem, stadtOrt, hausOrt, type LagerOrt, type InventarSchnittstel
 import { SammelSystem } from './game/sammeln';
 import { BauSystem, BAUTEILE } from './game/bauen';
 import { GEBIETE as GEBIETE_REGISTRY, WELT_ID, LEGACY_OFFSETS } from './maps/registry';
+import { anpassungLesen, STANDARD_ANPASSUNG, VERZAUBERUNGEN, upgradeKosten, waffenBonus, type CharakterAnpassung, type Verzauberung } from './game/charakter';
+import { CharakterPanel } from './ui/charakter';
 
 // Alle Maps generisch: Cloud-Cache/Versionen und Charakterstand-MapId
 // laufen über diese Tabelle, neue Gebiete brauchen nur einen Eintrag hier
@@ -237,6 +239,7 @@ function questEreignis(e: { art: string; text: string; belohnung?: { gold: numbe
   hud.toast(e.text);
   if (e.art === 'abgeschlossen' && e.belohnung) {
     player.gold += e.belohnung.gold;
+    hud.toast(`🎁 Belohnung: +${e.belohnung.gold} Gold · +${e.belohnung.xp} XP${e.belohnung.items.length ? ' · ' + e.belohnung.items.map((i) => itemDef(i.id)?.name ?? i.id).join(', ') : ''}`);
     for (const it of e.belohnung.items) itemErhalten(it.id, it.anzahl, true);
     gainXp(e.belohnung.xp);
     sound.quest();
@@ -245,11 +248,35 @@ function questEreignis(e: { art: string; text: string; belohnung?: { gold: numbe
   updateQuestHud(); updateStatsHud();
 }
 
-const playerFig: Figure = makeFigure({
-  skin: 0xdfae86, shirt: 0x37586e, pants: 0x443a32, cloak: 0x66282f,
-  hair: 0x3a2a1c, weapon: true,
-});
+let anpassung: CharakterAnpassung = (() => {
+  try { return anpassungLesen(JSON.parse(localStorage.getItem('auralis-neu-anpassung') ?? 'null')); }
+  catch { return structuredClone(STANDARD_ANPASSUNG); }
+})();
+function spielerStyle(): FigureStyle {
+  const w = inventar.ausgeruesteteDef('waffe');
+  const vz = VERZAUBERUNGEN[anpassung.waffe.verzauberung];
+  return {
+    skin: anpassung.aussehen.haut, shirt: anpassung.aussehen.kleidung,
+    pants: anpassung.aussehen.hose, cloak: anpassung.aussehen.umhang,
+    hair: anpassung.aussehen.haar, frisur: anpassung.aussehen.frisur,
+    bart: anpassung.aussehen.bart, breite: anpassung.aussehen.breite,
+    weapon: true, waffenArt: w?.waffenArt ?? 'schwert',
+    griffFarbe: anpassung.waffe.griff, klingenFarbe: anpassung.waffe.klinge,
+    verzauberungFarbe: anpassung.waffe.verzauberung === 'keine' ? undefined : vz.farbe,
+    ruestung: inventar.ausgeruesteteDef('brust') ? 'platte' : 'leder',
+    schild: !!inventar.ausgeruesteteDef('schild'),
+  };
+}
+let playerFig: Figure = makeFigure(spielerStyle());
 scene.add(playerFig.group);
+function spielerFigurNeu(): void {
+  const pos = playerFig.group.position.clone(), rot = playerFig.group.rotation.y;
+  scene.remove(playerFig.group); disposeFigure(playerFig.group);
+  playerFig = makeFigure(spielerStyle());
+  playerFig.group.position.copy(pos); playerFig.group.rotation.y = rot;
+  scene.add(playerFig.group);
+  try { localStorage.setItem('auralis-neu-anpassung', JSON.stringify(anpassung)); } catch { /* Cloud bleibt */ }
+}
 
 // ---------- Quest ----------
 type QuestState = 'sprich' | 'ratten' | 'abgabe' | 'fertig';
@@ -459,14 +486,90 @@ const hud = new Hud(document.getElementById('ui')!, {
 });
 hud.setGebiete(GEBIETE, null);
 hud.setInventarCallbacks({
-  onAusruesten: (i) => { const r = inventar.ausruesten(i, player.level); if (!r.ok) hud.toast(`⚠ ${r.grund}`); else hud.toast('⚔ Ausgerüstet'); hud.inventarAktualisieren(inventar, player.gold, player.level); charakterSpeichernBald(); },
+  onAusruesten: (i) => { const r = inventar.ausruesten(i, player.level); if (!r.ok) hud.toast(`⚠ ${r.grund}`); else { hud.toast('⚔ Ausgerüstet – Modell in der Hand aktualisiert'); spielerFigurNeu(); } hud.inventarAktualisieren(inventar, player.gold, player.level); charakterSpeichernBald(); },
   onAblegen: (slot) => { if (!inventar.ablegen(slot)) hud.toast('🎒 Inventar voll!'); hud.inventarAktualisieren(inventar, player.gold, player.level); },
   onBenutzen: (id) => { const def = inventar.benutzen(id); if (def?.heilung) { player.hp = Math.min(player.maxHp, player.hp + def.heilung); hud.toast(`🧪 +${def.heilung} HP`); } hud.inventarAktualisieren(inventar, player.gold, player.level); updateStatsHud(); },
 });
+const charakterPanel = new CharakterPanel(
+  (a) => { anpassung = a; spielerFigurNeu(); charakterSpeichernBald(); },
+  () => waffeVerbessern(),
+  (v) => waffeVerzaubern(v),
+);
+document.getElementById('ui')!.appendChild(charakterPanel.element);
+let beimSchmiedPanel = false;
+function charakterPanelZeigen(schmied = false): void {
+  beimSchmiedPanel = schmied;
+  charakterPanel.show(anpassung, {
+    gold: player.gold, beimSchmied: schmied,
+    waffeName: inventar.ausgeruesteteDef('waffe')?.name ?? 'Fäuste',
+    material: (id) => inventar.anzahlVon(id),
+  });
+  mausFreigeben();
+}
+function waffeVerbessern(): void {
+  const k = upgradeKosten(anpassung.waffe.stufe);
+  if (!k || !beimSchmiedPanel) return;
+  if (player.gold < k.gold || inventar.anzahlVon(k.material) < k.anzahl) {
+    hud.toast(`⚒ Nicht genug: ${k.gold} Gold + ${k.anzahl}× ${itemDef(k.material)?.name ?? k.material} nötig.`); return;
+  }
+  player.gold -= k.gold; inventar.entfernen(k.material, k.anzahl);
+  anpassung.waffe.stufe++; spielerFigurNeu(); sound.quest(); updateStatsHud(); charakterSpeichernBald();
+  hud.toast(`⚒ Waffe verbessert auf +${anpassung.waffe.stufe} (+9% Schaden)`);
+  charakterPanelZeigen(true);
+}
+function waffeVerzaubern(v: Verzauberung): void {
+  const def = VERZAUBERUNGEN[v];
+  if (!beimSchmiedPanel || v === 'keine') return;
+  if (player.gold < def.kosten || inventar.anzahlVon(def.material) < def.anzahl) {
+    hud.toast(`✨ Nicht genug: ${def.kosten} Gold + ${def.anzahl}× ${itemDef(def.material)?.name ?? def.material} nötig.`); return;
+  }
+  player.gold -= def.kosten; inventar.entfernen(def.material, def.anzahl);
+  anpassung.waffe.verzauberung = v; spielerFigurNeu(); sound.quest(); updateStatsHud(); charakterSpeichernBald();
+  hud.toast(`✨ Waffe verzaubert: ${def.label}`);
+  charakterPanelZeigen(true);
+}
 hud.setWetterState(wetter.automatik, wetter.wetter);
 einstellungenAnwenden(hud.einstellungen);
 wetter.onWetterWechsel = (art) => {
-  hud.setWetterState(wetter.automatik, wetter.wetter);
+  const charakterPanel = new CharakterPanel(
+  (a) => { anpassung = a; spielerFigurNeu(); charakterSpeichernBald(); },
+  () => waffeVerbessern(),
+  (v) => waffeVerzaubern(v),
+);
+document.getElementById('ui')!.appendChild(charakterPanel.element);
+let beimSchmiedPanel = false;
+function charakterPanelZeigen(schmied = false): void {
+  beimSchmiedPanel = schmied;
+  charakterPanel.show(anpassung, {
+    gold: player.gold, beimSchmied: schmied,
+    waffeName: inventar.ausgeruesteteDef('waffe')?.name ?? 'Fäuste',
+    material: (id) => inventar.anzahlVon(id),
+  });
+  mausFreigeben();
+}
+function waffeVerbessern(): void {
+  const k = upgradeKosten(anpassung.waffe.stufe);
+  if (!k || !beimSchmiedPanel) return;
+  if (player.gold < k.gold || inventar.anzahlVon(k.material) < k.anzahl) {
+    hud.toast(`⚒ Nicht genug: ${k.gold} Gold + ${k.anzahl}× ${itemDef(k.material)?.name ?? k.material} nötig.`); return;
+  }
+  player.gold -= k.gold; inventar.entfernen(k.material, k.anzahl);
+  anpassung.waffe.stufe++; spielerFigurNeu(); sound.quest(); updateStatsHud(); charakterSpeichernBald();
+  hud.toast(`⚒ Waffe verbessert auf +${anpassung.waffe.stufe} (+9% Schaden)`);
+  charakterPanelZeigen(true);
+}
+function waffeVerzaubern(v: Verzauberung): void {
+  const def = VERZAUBERUNGEN[v];
+  if (!beimSchmiedPanel || v === 'keine') return;
+  if (player.gold < def.kosten || inventar.anzahlVon(def.material) < def.anzahl) {
+    hud.toast(`✨ Nicht genug: ${def.kosten} Gold + ${def.anzahl}× ${itemDef(def.material)?.name ?? def.material} nötig.`); return;
+  }
+  player.gold -= def.kosten; inventar.entfernen(def.material, def.anzahl);
+  anpassung.waffe.verzauberung = v; spielerFigurNeu(); sound.quest(); updateStatsHud(); charakterSpeichernBald();
+  hud.toast(`✨ Waffe verzaubert: ${def.label}`);
+  charakterPanelZeigen(true);
+}
+hud.setWetterState(wetter.automatik, wetter.wetter);
   hud.toast(`🌦 Wetter wechselt: ${WETTER_LABEL[art]}`);
   log.info(`Auto-Wetterwechsel: ${art}`);
 };
@@ -477,7 +580,45 @@ const WETTER_LABEL: Record<WetterArt, string> = {
 
 function zeitPresetSetzen(preset: ZeitPreset): void {
   wetter.setPreset(preset);
-  hud.setWetterState(wetter.automatik, wetter.wetter);
+  const charakterPanel = new CharakterPanel(
+  (a) => { anpassung = a; spielerFigurNeu(); charakterSpeichernBald(); },
+  () => waffeVerbessern(),
+  (v) => waffeVerzaubern(v),
+);
+document.getElementById('ui')!.appendChild(charakterPanel.element);
+let beimSchmiedPanel = false;
+function charakterPanelZeigen(schmied = false): void {
+  beimSchmiedPanel = schmied;
+  charakterPanel.show(anpassung, {
+    gold: player.gold, beimSchmied: schmied,
+    waffeName: inventar.ausgeruesteteDef('waffe')?.name ?? 'Fäuste',
+    material: (id) => inventar.anzahlVon(id),
+  });
+  mausFreigeben();
+}
+function waffeVerbessern(): void {
+  const k = upgradeKosten(anpassung.waffe.stufe);
+  if (!k || !beimSchmiedPanel) return;
+  if (player.gold < k.gold || inventar.anzahlVon(k.material) < k.anzahl) {
+    hud.toast(`⚒ Nicht genug: ${k.gold} Gold + ${k.anzahl}× ${itemDef(k.material)?.name ?? k.material} nötig.`); return;
+  }
+  player.gold -= k.gold; inventar.entfernen(k.material, k.anzahl);
+  anpassung.waffe.stufe++; spielerFigurNeu(); sound.quest(); updateStatsHud(); charakterSpeichernBald();
+  hud.toast(`⚒ Waffe verbessert auf +${anpassung.waffe.stufe} (+9% Schaden)`);
+  charakterPanelZeigen(true);
+}
+function waffeVerzaubern(v: Verzauberung): void {
+  const def = VERZAUBERUNGEN[v];
+  if (!beimSchmiedPanel || v === 'keine') return;
+  if (player.gold < def.kosten || inventar.anzahlVon(def.material) < def.anzahl) {
+    hud.toast(`✨ Nicht genug: ${def.kosten} Gold + ${def.anzahl}× ${itemDef(def.material)?.name ?? def.material} nötig.`); return;
+  }
+  player.gold -= def.kosten; inventar.entfernen(def.material, def.anzahl);
+  anpassung.waffe.verzauberung = v; spielerFigurNeu(); sound.quest(); updateStatsHud(); charakterSpeichernBald();
+  hud.toast(`✨ Waffe verzaubert: ${def.label}`);
+  charakterPanelZeigen(true);
+}
+hud.setWetterState(wetter.automatik, wetter.wetter);
   hud.toast(preset === 'auto'
     ? `🕐 Tageszeit läuft wieder automatisch (${wetter.uhrzeit()} Uhr)`
     : `🕐 Tageszeit: ${wetter.uhrzeit()} Uhr${istDungeon(map?.id) ? ' (draußen – im Keller bleibt es dunkel)' : ''}`);
@@ -486,7 +627,45 @@ function zeitPresetSetzen(preset: ZeitPreset): void {
 
 function wetterSetzen(art: WetterArt): void {
   wetter.setWeather(art);
-  hud.setWetterState(wetter.automatik, wetter.wetter);
+  const charakterPanel = new CharakterPanel(
+  (a) => { anpassung = a; spielerFigurNeu(); charakterSpeichernBald(); },
+  () => waffeVerbessern(),
+  (v) => waffeVerzaubern(v),
+);
+document.getElementById('ui')!.appendChild(charakterPanel.element);
+let beimSchmiedPanel = false;
+function charakterPanelZeigen(schmied = false): void {
+  beimSchmiedPanel = schmied;
+  charakterPanel.show(anpassung, {
+    gold: player.gold, beimSchmied: schmied,
+    waffeName: inventar.ausgeruesteteDef('waffe')?.name ?? 'Fäuste',
+    material: (id) => inventar.anzahlVon(id),
+  });
+  mausFreigeben();
+}
+function waffeVerbessern(): void {
+  const k = upgradeKosten(anpassung.waffe.stufe);
+  if (!k || !beimSchmiedPanel) return;
+  if (player.gold < k.gold || inventar.anzahlVon(k.material) < k.anzahl) {
+    hud.toast(`⚒ Nicht genug: ${k.gold} Gold + ${k.anzahl}× ${itemDef(k.material)?.name ?? k.material} nötig.`); return;
+  }
+  player.gold -= k.gold; inventar.entfernen(k.material, k.anzahl);
+  anpassung.waffe.stufe++; spielerFigurNeu(); sound.quest(); updateStatsHud(); charakterSpeichernBald();
+  hud.toast(`⚒ Waffe verbessert auf +${anpassung.waffe.stufe} (+9% Schaden)`);
+  charakterPanelZeigen(true);
+}
+function waffeVerzaubern(v: Verzauberung): void {
+  const def = VERZAUBERUNGEN[v];
+  if (!beimSchmiedPanel || v === 'keine') return;
+  if (player.gold < def.kosten || inventar.anzahlVon(def.material) < def.anzahl) {
+    hud.toast(`✨ Nicht genug: ${def.kosten} Gold + ${def.anzahl}× ${itemDef(def.material)?.name ?? def.material} nötig.`); return;
+  }
+  player.gold -= def.kosten; inventar.entfernen(def.material, def.anzahl);
+  anpassung.waffe.verzauberung = v; spielerFigurNeu(); sound.quest(); updateStatsHud(); charakterSpeichernBald();
+  hud.toast(`✨ Waffe verzaubert: ${def.label}`);
+  charakterPanelZeigen(true);
+}
+hud.setWetterState(wetter.automatik, wetter.wetter);
   hud.toast(`Wetter: ${WETTER_LABEL[art]}${istDungeon(map?.id) ? ' (draußen – im Keller bleibt es dunkel)' : ''}`);
   log.info(`Wetter: ${art}`);
 }
@@ -602,7 +781,7 @@ function charakterSnapshot(): CharakterStand {
     quest: quests.serialize(),
     items: inventar.serialisieren(),
     lager: lager.serialisieren(),
-    basis: bauen.serialisieren(),
+    basis: bauen.serialisieren(), anpassung,
   };
 }
 
@@ -623,6 +802,8 @@ async function charakterAnwenden(standRoh: CharakterStand): Promise<void> {
   player.hp = Math.min(stand.hp, stand.maxHp);
   player.gold = stand.gold;
   inventar = Inventar.deserialisieren(stand.items);
+  if (stand.anpassung) anpassung = anpassungLesen(stand.anpassung);
+  spielerFigurNeu();
   for (const w of quests.laden(stand.quest)) log.warn(`Quest-Stand: ${w}`);
   quests.setLevel(player.level);
   if (stand.lager) for (const f of lager.laden(stand.lager as never).fehler) log.warn(`Lager: ${f}`);
@@ -1414,7 +1595,8 @@ function gainXp(amount: number): void {
     player.level++;
     player.maxHp += 12;
     player.hp = player.maxHp;
-    hud.toast(`⭐ Stufe ${player.level} erreicht! HP aufgefüllt.`);
+    player.gold += 25 + player.level * 5; itemErhalten('trank', 1, true);
+    hud.toast(`⭐ Stufe ${player.level}! HP voll · +${25 + player.level * 5} Gold · +1 Heiltrank · neue Ausrüstung möglich (I)`);
     quests.setLevel(player.level);
     sound.quest();
     log.info(`Stufenaufstieg: Stufe ${player.level}`);
@@ -1481,7 +1663,9 @@ function talkTo(n: RuntimeNpc): void {
     text = 'Mein Keller ist gleich hier neben der Taverne – aber Vorsicht, ' +
       'da unten sind Ratten groß wie Katzen! Das Portal führt direkt hinunter.';
   } else if (name.includes('Schmied')) {
-    text = 'Euer Schwert sieht gut aus. Linksklick und die Ratten haben nichts zu lachen, ha!';
+    hud.toast('⚒ Bram: Waffe verbessern (+9% je Stufe) und verzaubern');
+    charakterPanelZeigen(true);
+    return;
   } else if (n.def.kind === 'wache') {
     text = 'Alles ruhig in Grauwacht. Draußen vor den Mauern streifen Wölfe umher – seid wachsam.';
   } else {
@@ -1531,13 +1715,14 @@ function attack(): void {
     if (d > Math.max(2.6, st.reichweite)) continue;
     const dot = d > 0.01 ? (dx * fx + dz * fz) / d : 1;
     if (dot < 0.25 && d > 1.4) continue;
-    const dmg = Math.round(st.schaden * (0.85 + Math.random() * 0.3));
+    const kritisch = Math.random() < 0.12;
+    const dmg = Math.round(st.schaden * waffenBonus(anpassung.waffe) * (0.85 + Math.random() * 0.3) * (kritisch ? 1.8 : 1));
     getroffen = true;
     n.hp -= dmg;
     // Kleine Schadenszahl über dem Gegner (Einstellung Spiel-Tab).
     const proj = n.pos.clone().add(new THREE.Vector3(0, 2.1, 0)).project(camera);
     if (proj.z < 1) {
-      hud.schadenszahl(`−${dmg}`,
+      hud.schadenszahl(kritisch ? `💥 −${dmg}` : `−${dmg}`,
         (proj.x * 0.5 + 0.5) * window.innerWidth,
         (-proj.y * 0.5 + 0.5) * window.innerHeight);
     }
@@ -1551,14 +1736,19 @@ function attack(): void {
   if (getroffen) sound.treffer();
 }
 
+let killsOhneAusruestung = 0;
 function killNpc(n: RuntimeNpc): void {
   n.alive = false;
   n.respawnT = istDungeon(map?.id) ? 600 : 30; // Dungeon-Gegner: 10 Minuten (Ronny)
   n.group.visible = false;
-  const xp = 18 + (n.def.level ?? 1) * 9;
+  const xp = 28 + (n.def.level ?? 1) * 13;
   gainXp(xp);
-  loot.spawn(n.pos.clone(), lootFuerGegner(n.def.name, n.def.level ?? 1));
-  hud.toast(`⚔ ${n.def.name} besiegt: +${xp} XP – Loot liegt am Boden (E)`);
+  const garantiert = killsOhneAusruestung >= 4;
+  const drops = lootFuerGegner(n.def.name, n.def.level ?? 1, { garantiert });
+  const hatTeil = drops.some((d) => d.art === 'item' && ['waffe','ruestung'].includes(itemDef(d.id)?.art ?? ''));
+  killsOhneAusruestung = hatTeil ? 0 : killsOhneAusruestung + 1;
+  loot.spawn(n.pos.clone(), drops);
+  hud.toast(`⚔ ${n.def.name} besiegt: +${xp} XP · Beute: ${drops.map(dropName).join(', ')} (E / Minimap-Punkte)`);
   log.info(`${n.def.name} besiegt (+${xp} XP), Loot-Beam gespawnt`);
   for (const e of quests.onKill(n.def.name)) questEreignis(e);
   updateStatsHud(); charakterSpeichernBald();
@@ -1601,7 +1791,7 @@ let lastMouse = { x: 0, y: 0 };
 let mausGefangen = false;
 
 function mausFangen(): void {
-  if (!started || paused || hud.dialogOpen || hud.inventoryOpen || hud.gebieteOpen
+  if (!started || paused || hud.dialogOpen || hud.inventoryOpen || hud.gebieteOpen || charakterPanel?.open
     || hud.questlogOpen || hud.einstellungenOpen) return;
   if (document.pointerLockElement === renderer.domElement) return;
   try {
@@ -1662,6 +1852,7 @@ window.addEventListener('keydown', (ev) => {
     }
     else if (hud.dialogOpen) { hud.hideDialog(); mausFangen(); }
     else if (hud.questlogOpen) { hud.showQuestlog(false); if (paused) hud.showEsc(true); else mausFangen(); }
+    else if (charakterPanel.open) { charakterPanel.hide(); mausFangen(); }
     else if (hud.inventoryOpen) { hud.hideInventar(); mausFangen(); }
     else { paused = !paused; hud.showEsc(paused); if (paused) mausFreigeben(); else mausFangen(); }
   }
@@ -1674,6 +1865,10 @@ window.addEventListener('keydown', (ev) => {
   }
   if (paused || hud.gebieteOpen) return;
   if (ev.code === 'KeyE') interact();
+  else if (ev.code === 'KeyC') {
+    if (charakterPanel.open) { charakterPanel.hide(); mausFangen(); }
+    else charakterPanelZeigen(false);
+  }
   else if (ev.code === 'KeyQ') usePotion();
   else if (ev.code === 'KeyI') {
     hud.toggleInventar(inventar, player.gold, player.level);
@@ -2206,6 +2401,7 @@ function frame(now: number): void {
         r: n.def.kind === 'questgeber' ? 3.6 : 2.4,
       })),
       ...map.portals.map((p) => ({ x: p.x, z: p.z, color: '#b48ce0', r: 3.4 })),
+      ...loot.positionen().map((d) => ({ x: d.x, z: d.z, color: d.gold ? '#ffd75e' : d.seltenheit === 'legendaer' ? '#ff8c1a' : d.seltenheit === 'episch' ? '#b45cff' : d.seltenheit === 'selten' ? '#3d9bff' : '#7ee06a', r: 4, clamp: true, diamond: true })),
       ...(naviZiel ? [{ x: naviZiel.x, z: naviZiel.z, color: '#ffd75e', r: 5.5, clamp: true, diamond: true }] : []),
     ];
     hud.drawMinimap(map.size, { x: player.pos.x, z: player.pos.z, yaw: player.yaw }, dots,
@@ -2451,7 +2647,45 @@ async function benchmarkStarten(): Promise<void> {
       await chunks.wennFertig();
     }
     wetter.automatik = false;
-    hud.setWetterState(wetter.automatik, wetter.wetter);
+    const charakterPanel = new CharakterPanel(
+  (a) => { anpassung = a; spielerFigurNeu(); charakterSpeichernBald(); },
+  () => waffeVerbessern(),
+  (v) => waffeVerzaubern(v),
+);
+document.getElementById('ui')!.appendChild(charakterPanel.element);
+let beimSchmiedPanel = false;
+function charakterPanelZeigen(schmied = false): void {
+  beimSchmiedPanel = schmied;
+  charakterPanel.show(anpassung, {
+    gold: player.gold, beimSchmied: schmied,
+    waffeName: inventar.ausgeruesteteDef('waffe')?.name ?? 'Fäuste',
+    material: (id) => inventar.anzahlVon(id),
+  });
+  mausFreigeben();
+}
+function waffeVerbessern(): void {
+  const k = upgradeKosten(anpassung.waffe.stufe);
+  if (!k || !beimSchmiedPanel) return;
+  if (player.gold < k.gold || inventar.anzahlVon(k.material) < k.anzahl) {
+    hud.toast(`⚒ Nicht genug: ${k.gold} Gold + ${k.anzahl}× ${itemDef(k.material)?.name ?? k.material} nötig.`); return;
+  }
+  player.gold -= k.gold; inventar.entfernen(k.material, k.anzahl);
+  anpassung.waffe.stufe++; spielerFigurNeu(); sound.quest(); updateStatsHud(); charakterSpeichernBald();
+  hud.toast(`⚒ Waffe verbessert auf +${anpassung.waffe.stufe} (+9% Schaden)`);
+  charakterPanelZeigen(true);
+}
+function waffeVerzaubern(v: Verzauberung): void {
+  const def = VERZAUBERUNGEN[v];
+  if (!beimSchmiedPanel || v === 'keine') return;
+  if (player.gold < def.kosten || inventar.anzahlVon(def.material) < def.anzahl) {
+    hud.toast(`✨ Nicht genug: ${def.kosten} Gold + ${def.anzahl}× ${itemDef(def.material)?.name ?? def.material} nötig.`); return;
+  }
+  player.gold -= def.kosten; inventar.entfernen(def.material, def.anzahl);
+  anpassung.waffe.verzauberung = v; spielerFigurNeu(); sound.quest(); updateStatsHud(); charakterSpeichernBald();
+  hud.toast(`✨ Waffe verzaubert: ${def.label}`);
+  charakterPanelZeigen(true);
+}
+hud.setWetterState(wetter.automatik, wetter.wetter);
 
     const camPos = new THREE.Vector3();
     const lookPos = new THREE.Vector3();
@@ -2462,7 +2696,45 @@ async function benchmarkStarten(): Promise<void> {
       const segment = BENCH_SEGMENTE[i];
       benchmarkSegmentName = segment.name;
       wetter.setWeather(segment.wetter);
-      hud.setWetterState(wetter.automatik, wetter.wetter);
+      const charakterPanel = new CharakterPanel(
+  (a) => { anpassung = a; spielerFigurNeu(); charakterSpeichernBald(); },
+  () => waffeVerbessern(),
+  (v) => waffeVerzaubern(v),
+);
+document.getElementById('ui')!.appendChild(charakterPanel.element);
+let beimSchmiedPanel = false;
+function charakterPanelZeigen(schmied = false): void {
+  beimSchmiedPanel = schmied;
+  charakterPanel.show(anpassung, {
+    gold: player.gold, beimSchmied: schmied,
+    waffeName: inventar.ausgeruesteteDef('waffe')?.name ?? 'Fäuste',
+    material: (id) => inventar.anzahlVon(id),
+  });
+  mausFreigeben();
+}
+function waffeVerbessern(): void {
+  const k = upgradeKosten(anpassung.waffe.stufe);
+  if (!k || !beimSchmiedPanel) return;
+  if (player.gold < k.gold || inventar.anzahlVon(k.material) < k.anzahl) {
+    hud.toast(`⚒ Nicht genug: ${k.gold} Gold + ${k.anzahl}× ${itemDef(k.material)?.name ?? k.material} nötig.`); return;
+  }
+  player.gold -= k.gold; inventar.entfernen(k.material, k.anzahl);
+  anpassung.waffe.stufe++; spielerFigurNeu(); sound.quest(); updateStatsHud(); charakterSpeichernBald();
+  hud.toast(`⚒ Waffe verbessert auf +${anpassung.waffe.stufe} (+9% Schaden)`);
+  charakterPanelZeigen(true);
+}
+function waffeVerzaubern(v: Verzauberung): void {
+  const def = VERZAUBERUNGEN[v];
+  if (!beimSchmiedPanel || v === 'keine') return;
+  if (player.gold < def.kosten || inventar.anzahlVon(def.material) < def.anzahl) {
+    hud.toast(`✨ Nicht genug: ${def.kosten} Gold + ${def.anzahl}× ${itemDef(def.material)?.name ?? def.material} nötig.`); return;
+  }
+  player.gold -= def.kosten; inventar.entfernen(def.material, def.anzahl);
+  anpassung.waffe.verzauberung = v; spielerFigurNeu(); sound.quest(); updateStatsHud(); charakterSpeichernBald();
+  hud.toast(`✨ Waffe verzaubert: ${def.label}`);
+  charakterPanelZeigen(true);
+}
+hud.setWetterState(wetter.automatik, wetter.wetter);
       const routeKurve = new THREE.CatmullRomCurve3(
         segment.route.map(([x, z, h]) => new THREE.Vector3(x, h, z)), false, 'centripetal');
       const blickKurve = new THREE.CatmullRomCurve3(
@@ -2573,7 +2845,45 @@ async function benchmarkStarten(): Promise<void> {
       wetter.setTime(vorher.stunde);
       wetter.automatik = vorher.automatik;
       wetter.setWeather(vorher.wetterArt);
-      hud.setWetterState(wetter.automatik, wetter.wetter);
+      const charakterPanel = new CharakterPanel(
+  (a) => { anpassung = a; spielerFigurNeu(); charakterSpeichernBald(); },
+  () => waffeVerbessern(),
+  (v) => waffeVerzaubern(v),
+);
+document.getElementById('ui')!.appendChild(charakterPanel.element);
+let beimSchmiedPanel = false;
+function charakterPanelZeigen(schmied = false): void {
+  beimSchmiedPanel = schmied;
+  charakterPanel.show(anpassung, {
+    gold: player.gold, beimSchmied: schmied,
+    waffeName: inventar.ausgeruesteteDef('waffe')?.name ?? 'Fäuste',
+    material: (id) => inventar.anzahlVon(id),
+  });
+  mausFreigeben();
+}
+function waffeVerbessern(): void {
+  const k = upgradeKosten(anpassung.waffe.stufe);
+  if (!k || !beimSchmiedPanel) return;
+  if (player.gold < k.gold || inventar.anzahlVon(k.material) < k.anzahl) {
+    hud.toast(`⚒ Nicht genug: ${k.gold} Gold + ${k.anzahl}× ${itemDef(k.material)?.name ?? k.material} nötig.`); return;
+  }
+  player.gold -= k.gold; inventar.entfernen(k.material, k.anzahl);
+  anpassung.waffe.stufe++; spielerFigurNeu(); sound.quest(); updateStatsHud(); charakterSpeichernBald();
+  hud.toast(`⚒ Waffe verbessert auf +${anpassung.waffe.stufe} (+9% Schaden)`);
+  charakterPanelZeigen(true);
+}
+function waffeVerzaubern(v: Verzauberung): void {
+  const def = VERZAUBERUNGEN[v];
+  if (!beimSchmiedPanel || v === 'keine') return;
+  if (player.gold < def.kosten || inventar.anzahlVon(def.material) < def.anzahl) {
+    hud.toast(`✨ Nicht genug: ${def.kosten} Gold + ${def.anzahl}× ${itemDef(def.material)?.name ?? def.material} nötig.`); return;
+  }
+  player.gold -= def.kosten; inventar.entfernen(def.material, def.anzahl);
+  anpassung.waffe.verzauberung = v; spielerFigurNeu(); sound.quest(); updateStatsHud(); charakterSpeichernBald();
+  hud.toast(`✨ Waffe verzaubert: ${def.label}`);
+  charakterPanelZeigen(true);
+}
+hud.setWetterState(wetter.automatik, wetter.wetter);
       started = vorher.started;
       paused = vorher.paused;
       keys.clear();
@@ -2663,7 +2973,45 @@ const hooks: AuralisHooks = {
   questState: () => quests.leitfaden().questId ?? 'fertig',
   naviState: () => naviZiel ? { ...naviZiel } : null,
   playerPos: () => ({ x: player.pos.x, y: player.pos.y, z: player.pos.z }),
-  setTime: (stunde) => { wetter.automatik = false; wetter.setTime(stunde); hud.setWetterState(wetter.automatik, wetter.wetter); },
+  setTime: (stunde) => { wetter.automatik = false; wetter.setTime(stunde); const charakterPanel = new CharakterPanel(
+  (a) => { anpassung = a; spielerFigurNeu(); charakterSpeichernBald(); },
+  () => waffeVerbessern(),
+  (v) => waffeVerzaubern(v),
+);
+document.getElementById('ui')!.appendChild(charakterPanel.element);
+let beimSchmiedPanel = false;
+function charakterPanelZeigen(schmied = false): void {
+  beimSchmiedPanel = schmied;
+  charakterPanel.show(anpassung, {
+    gold: player.gold, beimSchmied: schmied,
+    waffeName: inventar.ausgeruesteteDef('waffe')?.name ?? 'Fäuste',
+    material: (id) => inventar.anzahlVon(id),
+  });
+  mausFreigeben();
+}
+function waffeVerbessern(): void {
+  const k = upgradeKosten(anpassung.waffe.stufe);
+  if (!k || !beimSchmiedPanel) return;
+  if (player.gold < k.gold || inventar.anzahlVon(k.material) < k.anzahl) {
+    hud.toast(`⚒ Nicht genug: ${k.gold} Gold + ${k.anzahl}× ${itemDef(k.material)?.name ?? k.material} nötig.`); return;
+  }
+  player.gold -= k.gold; inventar.entfernen(k.material, k.anzahl);
+  anpassung.waffe.stufe++; spielerFigurNeu(); sound.quest(); updateStatsHud(); charakterSpeichernBald();
+  hud.toast(`⚒ Waffe verbessert auf +${anpassung.waffe.stufe} (+9% Schaden)`);
+  charakterPanelZeigen(true);
+}
+function waffeVerzaubern(v: Verzauberung): void {
+  const def = VERZAUBERUNGEN[v];
+  if (!beimSchmiedPanel || v === 'keine') return;
+  if (player.gold < def.kosten || inventar.anzahlVon(def.material) < def.anzahl) {
+    hud.toast(`✨ Nicht genug: ${def.kosten} Gold + ${def.anzahl}× ${itemDef(def.material)?.name ?? def.material} nötig.`); return;
+  }
+  player.gold -= def.kosten; inventar.entfernen(def.material, def.anzahl);
+  anpassung.waffe.verzauberung = v; spielerFigurNeu(); sound.quest(); updateStatsHud(); charakterSpeichernBald();
+  hud.toast(`✨ Waffe verzaubert: ${def.label}`);
+  charakterPanelZeigen(true);
+}
+hud.setWetterState(wetter.automatik, wetter.wetter); },
   setWeather: (art) => wetterSetzen(art),
   weatherState: () => wetter.zustand(),
   soundState: () => sound.zustand(),

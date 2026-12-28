@@ -19,7 +19,7 @@ NEU IN v1.1.3 WOLF + QUEST-NAVI:
 NEU IN v1.0.0 MMORPG-KERN:
 - Hauptstory "Die Aschekrone" + Nebenquests, Questlog J,
   Leitfaden oben links zeigt immer den naechsten Schritt
-- Inventar I (Waffen/Ruestung ausruesten), Loot-Beam am
+- Charakter/Waffe C (Schmied Bram: verbessern/verzaubern), Inventar I (Waffen/Ruestung ausruesten), Loot-Beam am
   Boden mit E aufheben, Seltenheit grau bis orange
 - Material sammeln mit E (Baum/Fels/Erz), Hausbau mit B
   auf dem Grundstueck oestlich von Grauwacht (86,86):
