@@ -11,6 +11,15 @@ export interface ChangelogEintrag {
 
 export const CHANGELOG: ChangelogEintrag[] = [
   {
+    version: '1.7.1', datum: '29.12.2026',
+    titel: 'Editor auf v1.7-Stand: PBR-Modelle platzierbar',
+    punkte: [
+      '📷 Die Foto-Modelle (Fass, Holzkiste, Tisch, Felsen) sind jetzt echte Map-Objekte: im Editor unter „PBR-Modelle“ platzieren, verschieben, löschen – auch im Dungeon.',
+      '🗺 Editor-Karte zeigt Ereignis-Orte (orange) und Questgeber (gold). Gasthaus, Gildenhaus und neue Häuser stehen im Katalog unter „Gebäude“.',
+      '☁ Alte Live-Map ohne PBR-Objekte: Die bisherigen Orte werden einmalig übernommen, nichts verschwindet. Einmal im Editor veröffentlichen, dann sind sie fest drin.',
+    ],
+  },
+  {
     version: '1.7.0', datum: '28.12.2026',
     titel: 'Ruhe in der Stadt, Charakter-Bühne, PBR-Modelle',
     punkte: [

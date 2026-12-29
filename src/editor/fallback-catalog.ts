@@ -137,6 +137,25 @@ export const FALLBACK_CATALOG: Catalog = {
     part('planks', [cyl(0.42, 0.42, 1.05, 0, 0.53, 0, 12)]),
     part('farbe:#3a3d44', [cyl(0.45, 0.45, 0.09, 0, 0.22, 0, 12), cyl(0.45, 0.45, 0.09, 0, 0.85, 0, 12)]),
   ]),
+  'pbr-fass': entry('Fass (PBR, Foto-Textur)', 'PBR-Modelle', 0.36, 0.95, () => [
+    part('planks', [cyl(0.32, 0.32, 0.92, 0, 0.47, 0, 14)]),
+  ]),
+  'pbr-kiste': entry('Holzkiste (PBR, Foto-Textur)', 'PBR-Modelle', 0.42, 0.58, () => [
+    part('planks', [box(0.58, 0.58, 0.58, 0, 0.29, 0)]),
+  ]),
+  'pbr-tisch': entry('Tisch (PBR, Foto-Textur)', 'PBR-Modelle', 0.65, 0.82, () => [
+    part('planks', [
+      box(1.4, 0.07, 0.8, 0, 0.79, 0),
+      box(0.09, 0.76, 0.09, -0.6, 0.38, -0.3), box(0.09, 0.76, 0.09, 0.6, 0.38, -0.3),
+      box(0.09, 0.76, 0.09, -0.6, 0.38, 0.3), box(0.09, 0.76, 0.09, 0.6, 0.38, 0.3),
+    ]),
+  ]),
+  'pbr-felsen': entry('Felsen (PBR, Foto-Textur)', 'PBR-Modelle', 0.85, 1.5, () => {
+    const g = new THREE.DodecahedronGeometry(0.85, 0);
+    g.scale(1.05, 0.92, 0.95);
+    g.translate(0, 0.68, 0);
+    return [part('stone', [g])];
+  }),
   marktstand: entry('Marktstand', 'Stadt & Deko', 2.4, 3.2, () => [
     part('planks', [
       box(3.4, 0.15, 1.6, 0, 1.05, 0.4),

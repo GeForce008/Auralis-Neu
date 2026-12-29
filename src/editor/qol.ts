@@ -5,6 +5,7 @@
 import type { GameMap } from '../world/mapformat';
 import type { Catalog, Selection } from './types';
 import type { PortalTargetInfo } from './panels';
+import { EREIGNISSE } from '../game/welt-ereignisse';
 
 // ---------------------------------------------------------- Validierung
 
@@ -396,6 +397,7 @@ const CATEGORY_COLORS: Record<string, string> = {
   'Deko': '#d98cb3',
   'Hafen': '#7fb3d9',
   'Ruinen': '#a08bb0',
+  'PBR-Modelle': '#ff8c3a',
 };
 
 /**
@@ -503,15 +505,36 @@ export function drawMinimapBase(
     ctx.fillRect(px - size / 2, py - size / 2, size, size);
   }
 
-  // NPCs (türkis), Portale (violette Raute), Spawn (grüner Ring).
+  // Dynamische Ereignis-Orte (v1.7.1, nur Oberwelt): orange Raute am
+  // Zentrum, damit der Mapper sieht, wo Markttag/Karawane/Banditen
+  // spawnen und dort nichts zubaut. Reine Anzeige, keine Map-Daten.
+  if (map.id === 'welt') {
+    for (const ev of EREIGNISSE) {
+      const { px, py } = pt(ev.x, ev.z);
+      ctx.fillStyle = '#ff8c3a';
+      ctx.beginPath();
+      ctx.moveTo(px, py - 6);
+      ctx.lineTo(px + 5, py);
+      ctx.lineTo(px, py + 6);
+      ctx.lineTo(px - 5, py);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(10,14,20,0.85)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    }
+  }
+
+  // NPCs (türkis, Questgeber gold mit Ring), Portale, Spawn.
   for (const n of map.npcs) {
     const { px, py } = pt(n.x, n.z);
-    ctx.fillStyle = '#3ec6b8';
+    const questgeber = n.kind === 'questgeber';
+    ctx.fillStyle = questgeber ? '#ffd75e' : '#3ec6b8';
     ctx.beginPath();
-    ctx.arc(px, py, 2.6, 0, Math.PI * 2);
+    ctx.arc(px, py, questgeber ? 3.2 : 2.6, 0, Math.PI * 2);
     ctx.fill();
-    ctx.strokeStyle = 'rgba(10,14,20,0.8)';
-    ctx.lineWidth = 1;
+    ctx.strokeStyle = questgeber ? '#8a6a14' : 'rgba(10,14,20,0.8)';
+    ctx.lineWidth = questgeber ? 1.6 : 1;
     ctx.stroke();
   }
   for (const p of map.portals) {

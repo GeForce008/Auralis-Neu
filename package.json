@@ -1,6 +1,6 @@
 {
   "name": "auralis-neu",
-  "version": "1.7.0",
+  "version": "1.7.1",
   "private": true,
   "type": "module",
   "scripts": {
@@ -12,7 +12,8 @@
     "test:bruecke": "node tools/test-bruecke.mjs",
     "test:charakter": "node tools/test-charakter.mjs",
     "test:story": "node tools/test-story.mjs",
-    "test:nachtraege": "node tools/test-nachtraege.mjs"
+    "test:nachtraege": "node tools/test-nachtraege.mjs",
+    "test:editor": "node tools/test-editor-v171.mjs"
   },
   "dependencies": {
     "firebase": "^13.5.1",

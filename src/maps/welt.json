@@ -14136,6 +14136,249 @@
    "z": -86,
    "ry": 3.14,
    "s": 1
+  },
+  {
+   "id": "pbr-fass-seed-1",
+   "type": "pbr-fass",
+   "x": 12.5,
+   "y": 0,
+   "z": 4.5,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "pbr-fass-seed-2",
+   "type": "pbr-fass",
+   "x": 13.3,
+   "y": 0,
+   "z": 5.4,
+   "ry": 1.2,
+   "s": 1
+  },
+  {
+   "id": "pbr-fass-seed-3",
+   "type": "pbr-fass",
+   "x": 12.9,
+   "y": 0,
+   "z": 3.6,
+   "ry": 2.4,
+   "s": 1
+  },
+  {
+   "id": "pbr-fass-seed-4",
+   "type": "pbr-fass",
+   "x": 13.2,
+   "y": 0,
+   "z": 26.5,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "pbr-fass-seed-5",
+   "type": "pbr-fass",
+   "x": 14.1,
+   "y": 0,
+   "z": 27.3,
+   "ry": 0.7,
+   "s": 1
+  },
+  {
+   "id": "pbr-fass-seed-6",
+   "type": "pbr-fass",
+   "x": -57.5,
+   "y": 0,
+   "z": -584,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "pbr-fass-seed-7",
+   "type": "pbr-fass",
+   "x": -56.6,
+   "y": 0,
+   "z": -585.2,
+   "ry": 1.9,
+   "s": 1
+  },
+  {
+   "id": "pbr-fass-seed-8",
+   "type": "pbr-fass",
+   "x": -58.4,
+   "y": 0,
+   "z": -585.6,
+   "ry": 0.4,
+   "s": 1
+  },
+  {
+   "id": "pbr-fass-seed-9",
+   "type": "pbr-fass",
+   "x": -62,
+   "y": 0,
+   "z": -596,
+   "ry": 2.8,
+   "s": 1
+  },
+  {
+   "id": "pbr-fass-seed-10",
+   "type": "pbr-fass",
+   "x": 521,
+   "y": 0,
+   "z": -52,
+   "ry": 0,
+   "s": 1
+  },
+  {
+   "id": "pbr-fass-seed-11",
+   "type": "pbr-fass",
+   "x": 522,
+   "y": 0,
+   "z": -53.2,
+   "ry": 1.1,
+   "s": 1
+  },
+  {
+   "id": "pbr-kiste-seed-1",
+   "type": "pbr-kiste",
+   "x": 11.2,
+   "y": 0,
+   "z": 6.2,
+   "ry": 0.3,
+   "s": 1
+  },
+  {
+   "id": "pbr-kiste-seed-2",
+   "type": "pbr-kiste",
+   "x": 11.3,
+   "y": 0,
+   "z": 6.1,
+   "ry": 0.9,
+   "s": 0.92
+  },
+  {
+   "id": "pbr-kiste-seed-3",
+   "type": "pbr-kiste",
+   "x": -55.8,
+   "y": 0,
+   "z": -583.4,
+   "ry": -0.4,
+   "s": 1
+  },
+  {
+   "id": "pbr-kiste-seed-4",
+   "type": "pbr-kiste",
+   "x": -55.7,
+   "y": 0,
+   "z": -583.3,
+   "ry": 0.2,
+   "s": 0.9
+  },
+  {
+   "id": "pbr-kiste-seed-5",
+   "type": "pbr-kiste",
+   "x": -60.5,
+   "y": 0,
+   "z": -594.5,
+   "ry": 1.4,
+   "s": 1
+  },
+  {
+   "id": "pbr-kiste-seed-6",
+   "type": "pbr-kiste",
+   "x": 519.5,
+   "y": 0,
+   "z": -50.5,
+   "ry": 0.6,
+   "s": 1
+  },
+  {
+   "id": "pbr-kiste-seed-7",
+   "type": "pbr-kiste",
+   "x": 18.5,
+   "y": 0,
+   "z": 25.2,
+   "ry": -0.8,
+   "s": 1
+  },
+  {
+   "id": "pbr-tisch-seed-1",
+   "type": "pbr-tisch",
+   "x": 20.5,
+   "y": 0,
+   "z": 26.8,
+   "ry": 0.15,
+   "s": 1
+  },
+  {
+   "id": "pbr-tisch-seed-2",
+   "type": "pbr-tisch",
+   "x": -59.5,
+   "y": 0,
+   "z": -589,
+   "ry": 1.57,
+   "s": 1
+  },
+  {
+   "id": "pbr-tisch-seed-3",
+   "type": "pbr-tisch",
+   "x": 14.5,
+   "y": 0,
+   "z": -8.5,
+   "ry": -0.2,
+   "s": 1
+  },
+  {
+   "id": "pbr-felsen-seed-1",
+   "type": "pbr-felsen",
+   "x": 10,
+   "y": 0,
+   "z": 610,
+   "ry": 0.8,
+   "s": 1
+  },
+  {
+   "id": "pbr-felsen-seed-2",
+   "type": "pbr-felsen",
+   "x": -9,
+   "y": 0,
+   "z": 642,
+   "ry": 2.2,
+   "s": 1.5
+  },
+  {
+   "id": "pbr-felsen-seed-3",
+   "type": "pbr-felsen",
+   "x": 62,
+   "y": 0,
+   "z": 38,
+   "ry": 1.5,
+   "s": 1.2
+  },
+  {
+   "id": "pbr-felsen-seed-4",
+   "type": "pbr-felsen",
+   "x": -70,
+   "y": 0,
+   "z": -560,
+   "ry": 0.3,
+   "s": 1.8
+  },
+  {
+   "id": "pbr-felsen-seed-5",
+   "type": "pbr-felsen",
+   "x": 505,
+   "y": 0,
+   "z": -38,
+   "ry": 2.9,
+   "s": 1.1
+  },
+  {
+   "id": "pbr-felsen-seed-6",
+   "type": "pbr-felsen",
+   "x": -240,
+   "y": 0,
+   "z": 180,
+   "ry": 1,
+   "s": 1.4
   }
  ],
  "npcs": [
@@ -16142,5 +16385,6 @@
    "toMap": "salzgrotte",
    "toPortal": "salzgrotte-ausgang"
   }
- ]
+ ],
+ "pbrSeedMigriert": true
 }

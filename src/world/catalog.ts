@@ -66,7 +66,7 @@ export interface RaumSpec {
 export interface CatalogEntry {
   /** Deutscher Anzeigename (Editor/UI). */
   name: string;
-  category: 'Gebäude' | 'Natur' | 'Deko' | 'Befestigung' | 'Hafen' | 'Ruinen';
+  category: 'Gebäude' | 'Natur' | 'Deko' | 'Befestigung' | 'Hafen' | 'Ruinen' | 'PBR-Modelle';
   /** Kollisionsradius in Metern (0 = keine Kollision, z. B. Tor-Durchgang).
    *  Gilt nur, wenn der Typ keine ColliderSpecs liefert (siehe colliders). */
   footprint: number;
@@ -4891,7 +4891,61 @@ export const CATALOG: Record<string, CatalogEntry> = {
       return ende(p, 'haus-berg');
     },
   },
+  // ---- PBR-Modelle (v1.7.1, Editor-Anpassung): Echte Map-Objekte statt
+  // hartcodierter Platzierungen. Im Spiel rendert src/world/pbr-modelle.ts
+  // das CC0-glTF (Foto-Texturen); die Geometrie hier ist die maßgenaue
+  // Editor-Vorschau (gleiche Höhe/Fußabdruck) und wird von den Chunks
+  // NICHT gezeichnet (kein Doppelbild). Kollision über footprint.
+  'pbr-fass': {
+    name: 'Fass (PBR, Foto-Textur)', category: 'PBR-Modelle', footprint: 0.36, height: 0.95,
+    build() {
+      const p = new Parts();
+      p.cyl(0.3, 0.3, 0.92, 'planks', 0x7d5c3a, 0, 0.47, 0, 14);
+      p.cyl(0.345, 0.345, 0.44, 'planks', 0x8a6844, 0, 0.47, 0, 14);
+      for (const y of [0.14, 0.47, 0.8])
+        p.cyl(0.355, 0.355, 0.07, 'plain', 0x33302c, 0, y, 0, 14);
+      p.cyl(0.29, 0.29, 0.05, 'planks', 0x96754e, 0, 0.94, 0, 14);
+      return p.list;
+    },
+  },
+  'pbr-kiste': {
+    name: 'Holzkiste (PBR, Foto-Textur)', category: 'PBR-Modelle', footprint: 0.42, height: 0.58,
+    build() {
+      const p = new Parts();
+      p.box(0.58, 0.58, 0.58, 'planks', 0x9a7a52, 0, 0.29, 0);
+      for (const y of [0.06, 0.52]) p.box(0.63, 0.1, 0.63, 'planks', HOLZ_DUNKEL, 0, y, 0);
+      for (const sx of [-1, 1]) for (const sz of [-1, 1])
+        p.box(0.1, 0.6, 0.1, 'planks', HOLZ_DUNKEL, sx * 0.27, 0.3, sz * 0.27);
+      return p.list;
+    },
+  },
+  'pbr-tisch': {
+    name: 'Tisch (PBR, Foto-Textur)', category: 'PBR-Modelle', footprint: 0.65, height: 0.82,
+    build() {
+      const p = new Parts();
+      p.box(1.4, 0.07, 0.8, 'planks', 0x8a6844, 0, 0.79, 0);
+      p.box(1.24, 0.1, 0.64, 'planks', HOLZ_DUNKEL, 0, 0.7, 0);
+      for (const sx of [-1, 1]) for (const sz of [-1, 1])
+        p.box(0.09, 0.76, 0.09, 'planks', HOLZ_DUNKEL, sx * 0.6, 0.38, sz * 0.3);
+      return p.list;
+    },
+  },
+  'pbr-felsen': {
+    name: 'Felsen (PBR, Foto-Textur)', category: 'PBR-Modelle', footprint: 0.85, height: 1.5,
+    build() {
+      const p = new Parts();
+      felsBlock(p, 0.85, 'stone', 0xb8b2a4, 0, 0.68, 0, 1.05, 0.92, 0.95, 0.4, 17);
+      stein(p, 0.42, 'stone', 0xa8a294, 0.72, 0.28, 0.42, 1, 0.72, 0.92, 1.1, 23);
+      return p.list;
+    },
+  },
 };
+
+/** PBR-Typen: Spiel rendert glTF statt Katalog-Geometrie (Chunks überspringen). */
+export const PBR_TYPES = ['pbr-fass', 'pbr-kiste', 'pbr-tisch', 'pbr-felsen'] as const;
+export function istPbrTyp(type: string): boolean {
+  return (PBR_TYPES as readonly string[]).includes(type);
+}
 
 export const CATALOG_TYPES = Object.keys(CATALOG);
 

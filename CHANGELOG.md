@@ -2,6 +2,41 @@
 
 Alle nennenswerten Änderungen, neueste zuerst. Format: Version – Datum – Stufe. Jeder Eintrag sagt ehrlich, was drin ist und was noch offen ist. Einzelne Bugfixes stehen zusätzlich in [HOTFIXES.md](HOTFIXES.md).
 
+## v1.7.1 – Editor an v1.7.0 angepasst: PBR-Modelle sind Map-Objekte (2026-12-29)
+- **PBR-Modelle platzierbar (Ronnys Auftrag 28.12. 22:18):** Fass,
+  Holzkiste, Tisch und Felsen (CC0 glTF aus v1.7.0) waren hartcodiert
+  in `pbr-modelle.ts` – im Editor unsichtbar und nicht editierbar.
+  Jetzt echte Katalog-Typen `pbr-fass/-kiste/-tisch/-felsen`, eigene
+  Kategorie „PBR-Modelle“ (📷) im Editor-Katalog, in jeder Map inkl.
+  Dungeon platzierbar/verschiebbar/löschbar, Kollision über den
+  Fußabdruck. Spiel rendert das glTF instanziert aus den Map-Daten
+  (Chunks zeichnen die maßgenaue Editor-Vorschau-Geometrie nicht –
+  kein Doppelbild); Editor zeigt die Vorschau-Form, das Spiel die
+  Foto-Textur.
+- **Migration ohne Verlust:** Die 27 bisherigen Orte stehen als Seed
+  in `src/world/pbr-seed.ts` und fest in `welt.json`
+  (`pbrSeedMigriert: true`, Format v1 bleibt, Feld optional). Eine
+  alte Live-Map aus der Cloud (ohne PBR-Objekte/Marker) zeigt im
+  Spiel weiter die Seed-Orte; der Editor übernimmt sie einmalig als
+  Objekte und markiert ehrlich „unveröffentlicht“, bis einmal
+  veröffentlicht wird. Wer alle PBR löscht und veröffentlicht,
+  bekommt sie nicht wiederbelebt.
+- **Schon im Katalog, jetzt geprüft:** Gasthaus, Gildenhaus,
+  Reihen-/Fischer-/Berghaus und beide Brücken erbt der Editor aus
+  dem Spiel-Katalog (Gebäude/Deko); Werkzeugleiste, Dreifach-
+  Autosave, Unveröffentlicht-Badge und Schließ-Warnung unverändert.
+- **Editor-Karte:** Dynamische Ereignis-Orte als orange Rauten
+  (nur Oberwelt, reine Anzeige), Questgeber gold mit Ring statt
+  türkis wie alle NPCs, Legende ergänzt.
+- **Version:** Spiel und Editor weiter eine Nummer (`src/version.ts`),
+  jetzt v1.7.1; Hauptmenü-Changelog ergänzt.
+- Geprüft: tsc/Build, Test-Suiten inkl. neuem `test:editor`,
+  Playwright Editor (Katalog/Platzieren) + Spiel (siehe Bericht).
+- Ehrlich offen: Look/FPS auf Ronnys RTX 3060; einmal aus dem Editor
+  veröffentlichen, damit die Cloud-Live-Map die PBR-Objekte fest
+  trägt; 22 entsättigte Textur-Dateien aus v1.2.0 weiter nur per
+  Browser-Upload (binäres KTX2 geht nicht über den Connector).
+
 ## v1.7.0 – Ruhe, Charakter-Bühne, Changelog, PBR-Modelle (2026-12-28)
 - **Stimmen (Ronny):** Nur noch Questgeber (aus den Quest-Definitionen)
   und Hauptstory/Cutscenes sprechen hörbar. Alle anderen NPCs

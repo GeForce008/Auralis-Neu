@@ -1,5 +1,20 @@
 # Editor – Bedienung (Stufe 2)
 
+**Neu in v1.7.1 (Editor an v1.7.0 angepasst):** Die PBR-Foto-Modelle
+(Fass, Holzkiste, Tisch, Felsen) stehen im Katalog unter der eigenen
+Kategorie **📷 PBR-Modelle** und sind echte Map-Objekte: platzieren,
+verschieben, drehen, skalieren, löschen – in jeder Map, auch im
+Dungeon. Im Editor siehst du die maßgenaue Vorschau-Form, im Spiel
+das Foto-Modell. Die 27 bisherigen Orte wurden einmalig als Objekte
+übernommen: Lädt der Editor eine alte Live-Map ohne PBR-Objekte,
+setzt er sie automatisch ein und zeigt „● Unveröffentlichte
+Änderungen“ – einmal **☁ Online veröffentlichen**, dann sind sie
+fest in der Live-Map. Gasthaus/Gildenhaus und die neuen Häuser
+(Reihen-/Fischer-/Berghaus) stehen unter **Gebäude**. Auf der Karte
+rechts sind **Ereignis-Orte** orange Rauten (Markttag, Karawane,
+Banditen … – dort spawnt zeitweise etwas, am besten nichts zubauen)
+und **Questgeber** gold statt türkis.
+
 **Neu in v0.6.0:** Bodenpinsel im Katalog-Tab (Art + Radius wählen, „Boden malen“, in der Welt klicken, ESC fertig) – Übergänge entstehen automatisch weich; Weg/Fluss malen erzeugt ebenfalls weiche Boden-Übergänge wie im Spiel. **v0.5.0:** 23 neue Katalog-Typen (Fachwerk groß, Steinhaus, kaputt/verlassen, Ruinen-Tempel/Turm, Friedhof, Teleporter, Höhle, Wassermühle, Steinbrücke u. a.), NPCs/Portale wie bisher setzbar (Mob-Spawns = NPC Art „gegner“ mit Name Wildschwein/Spinne/Skelett/Bandit). **v0.4.0:** Eine Welt + Dungeon links oben (Grauwacht/Eichenwald/Salzbucht sind Regionen in einer Map, Klick fliegt dorthin; Keller lädt als Dungeon). Landschaft-Werkzeuge im Katalog-Tab: „Weg malen“ und „Fluss setzen“ (Punkte klicken, Enter/Doppelklick fertig, ESC abbricht), Weg-Art/Breite und Fluss-Breite/Tiefe/Wasserhöhe in den Eigenschaften, Flora-Dichte in den Map-Einstellungen, Bäume/Büsche/Gras/Schilf/Farn/Blumen einzeln im Katalog. Weiterhin: Mehrfachauswahl, Kopieren/Einfügen, Snap-Stufen, Kategorie-Filter, Autosave-Status.
 
 Der Editor ist Ronnys Mapping-Werkzeug: Welt bauen, ohne Code anzufassen. Er arbeitet auf denselben Map-Dateien wie das Spiel (`src/maps/*.json`, Format v1) und demselben Objekt-Katalog – was du im Editor siehst, steht so im Spiel.

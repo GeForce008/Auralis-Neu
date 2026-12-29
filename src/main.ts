@@ -164,7 +164,9 @@ const effekte = new EffektSystem(scene);
 const loader = new ResourceLoader(renderer);
 const chunks = new ChunkManager(loader);
 scene.add(chunks.group);
-// PBR-Modelle (v1.7.0, CC0 glTF): lazy nach Welt-Load, nur Oberwelt.
+// PBR-Modelle (v1.7.0 CC0 glTF, v1.7.1 echte Map-Objekte): lazy laden,
+// Platzierungen kommen aus der aktuellen Map (Editor), Seed-Fallback
+// für Maps von vor v1.7.1 in pbr-modelle.ts.
 const pbrModelle = new PbrModelle((x, z) => terrain?.heightAt(x, z) ?? 0);
 scene.add(pbrModelle.gruppe);
 let pbrGestartet = false;
@@ -1950,10 +1952,12 @@ async function loadMap(id: string, arrivalPortalId?: string): Promise<void> {
   if (map.id === WELT_ID) {
     for (const e of weltEreignisse.sichtbare()) ereignisSpawnen(e.def, e.startTag);
   }
-  // PBR-Modelle: nur Oberwelt. Laden startet erst, wenn das
-  // Chunk-Streaming durch ist (visTimer unten) – sonst hungert das
-  // glTF-Parsen hinter den Merge-Zeitscheiben (VM-Befund v1.7.0).
-  pbrModelle.gruppe.visible = map.id === WELT_ID;
+  // PBR-Modelle: Platzierungen aus dieser Map (v1.7.1, auch Dungeon).
+  // Laden startet erst, wenn das Chunk-Streaming durch ist (visTimer
+  // unten) – sonst hungert das glTF-Parsen hinter den Merge-
+  // Zeitscheiben (VM-Befund v1.7.0).
+  pbrModelle.setzeMap(map);
+  pbrModelle.gruppe.visible = pbrModelle.anzahl > 0;
 
   // Umgebung je Map: Keller = dunkel mit Laternenlicht, Wetter aus.
   // Draußen steuert das WetterSystem Sonne/Himmel/Nebel (Tag/Nacht).
@@ -3473,7 +3477,7 @@ function frame(now: number): void {
         || performance.now() - pbrWartenSeit > 20000)) {
         pbrGestartet = true;
         void pbrModelle.laden(import.meta.env.BASE_URL || './').then(() => {
-          log.info(`PBR-Modelle geladen: ${pbrModelle.geladen}/4 (CC0 glTF, instanziert)` +
+          log.info(`PBR-Modelle geladen: ${pbrModelle.geladen}/4 (CC0 glTF, ${pbrModelle.anzahl} Vorkommen aus der Map, instanziert)` +
             (pbrModelle.fehler.length ? ` · Fehler: ${pbrModelle.fehler.join('; ')}` : ''));
           pbrModelle.update(player.pos);
         });
@@ -4114,6 +4118,7 @@ const hooks: AuralisHooks = {
     stimmenAn: stimmen.aktiv, cutscene: cutsceneSpieler.laeuft(),
     kiRegistriert: kiRegistriert.size, kameraVorSpieler,
     pbrGeladen: pbrModelle.geladen, pbrDrawCalls: pbrModelle.drawCalls(),
+    pbrAnzahl: pbrModelle.anzahl,
     pbrFehler: pbrModelle.fehler, buehne: buehneRueckkehr !== null,
   }),
 };

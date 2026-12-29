@@ -29,7 +29,7 @@
 
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { CATALOG, buildGeometry, weltUv } from './catalog';
+import { CATALOG, buildGeometry, istPbrTyp, weltUv } from './catalog';
 import { floraSpots, pathGeometry, pathMaterialKey, riverWaterGeometry, type FloraSpot } from './landscape';
 import type { GameMap } from './mapformat';
 import type { Terrain } from './terrain';
@@ -406,6 +406,9 @@ export class ChunkManager {
     };
 
     for (const obj of auftrag.objekte) {
+      // PBR-Objekte (v1.7.1) rendert pbr-modelle.ts als glTF; die
+      // Katalog-Geometrie ist nur die Editor-Vorschau – kein Doppelbild.
+      if (istPbrTyp(obj.type)) { this.objectCount++; continue; }
       const y = terrain.heightAt(obj.x, obj.z) + obj.y;
       const cos = Math.cos(obj.ry), sin = Math.sin(obj.ry);
       const innenByMat = new Map<string, MergeEintrag[]>();

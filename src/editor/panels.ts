@@ -417,6 +417,8 @@ export class Panels {
         <div class="minimap-legend">
           <span><i class="legend-dot" style="background:#e8b34b"></i>Objekte</span>
           <span><i class="legend-dot" style="background:#3ec6b8"></i>NPCs</span>
+          <span><i class="legend-dot" style="background:#ffd75e"></i>Questgeber</span>
+          <span><i class="legend-dot" style="background:#ff8c3a"></i>Ereignis-Orte</span>
           <span><i class="legend-dot" style="background:#b07fe8"></i>Portale</span>
           <span><i class="legend-dot" style="background:#57c785"></i>Spawn</span>
           <span><i class="legend-dot" style="background:#fff"></i>Kamera</span>
@@ -859,6 +861,7 @@ export class Panels {
       fav: '★ Favoriten', recent: '↺ Zuletzt', '': 'Alle',
       'Gebäude': '🏠 Gebäude', Natur: '🌲 Natur', Hafen: '⚓ Hafen',
       Ruinen: '🏛 Ruinen', Deko: '🪑 Deko', Befestigung: '🧱 Befestigung',
+      'PBR-Modelle': '📷 PBR-Modelle',
     };
     const counts = new Map<string, number>();
     for (const e of Object.values(this.host.catalog)) counts.set(e.kategorie, (counts.get(e.kategorie) ?? 0) + 1);
@@ -913,7 +916,7 @@ export class Panels {
           ${items.map(([type, entry]) => `
             <button class="catalog-item ${placing === type ? 'active' : ''}" data-type="${esc(type)}"
               title="${esc(entry.name)} platzieren · Ø ${fmt(entry.radius * 2)} m · Höhe ${fmt(entry.hoehe)} m">
-              <span class="ci-icon">${({ 'Gebäude': '🏠', Natur: '🌲', Hafen: '⚓', Ruinen: '🏛', Deko: '🪑', Befestigung: '🧱' } as Record<string, string>)[cat] ?? '📦'}</span>
+              <span class="ci-icon">${({ 'Gebäude': '🏠', Natur: '🌲', Hafen: '⚓', Ruinen: '🏛', Deko: '🪑', Befestigung: '🧱', 'PBR-Modelle': '📷' } as Record<string, string>)[cat] ?? '📦'}</span>
               <span class="ci-main"><span class="ci-name">${esc(entry.name)}</span>
               <span class="ci-meta">Ø ${fmt(entry.radius * 2)} m · ${fmt(entry.hoehe)} m</span></span>
               <span class="ci-fav ${this.catalogFavs.has(type) ? 'on' : ''}" data-fav="${esc(type)}" title="Favorit an/aus">${this.catalogFavs.has(type) ? '★' : '☆'}</span>

@@ -42,7 +42,8 @@ check('Erzähler spricht (Hauptstory)', m.darfSprechen('Erzähler', geber));
 check('Malachar spricht (Hauptstory)', m.darfSprechen('Aschenfürst Malachar', geber));
 
 // ---------- Changelog ----------
-check('Changelog neueste zuerst v1.7.0', m.CHANGELOG[0]?.version === '1.7.0');
+check('Changelog neueste zuerst (v1.7.1 vor v1.7.0)',
+  m.CHANGELOG[0]?.version === '1.7.1' && m.CHANGELOG[1]?.version === '1.7.0');
 check('Changelog Einträge vollständig',
   m.CHANGELOG.every((e) => e.version && e.datum && e.titel && e.punkte.length >= 2),
   `${m.CHANGELOG.length} Einträge`);

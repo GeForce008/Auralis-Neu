@@ -16,6 +16,14 @@
 
 ## Einträge
 
+### HF-10: PBR-Modelle im Editor unsichtbar/nicht editierbar (v1.7.1, 2026-12-29)
+
+- **Symptom:** Ronnys Auftrag 28.12. 22:18 „denk an den editor den noch anzupassen an die neue version“ – die v1.7.0-PBR-Modelle standen hartcodiert in `src/world/pbr-modelle.ts`, waren in keiner Map, im Editor weder sichtbar noch platzierbar; eine veröffentlichte Map hätte sie nie mitgenommen.
+- **Ursache:** v1.7.0 hat die glTF-Modelle als feste Platzierungsliste statt als Katalog-/Map-Objekte eingebaut.
+- **Fix:** Katalog-Typen `pbr-fass/-kiste/-tisch/-felsen` (Kategorie „PBR-Modelle“, maßgenaue Editor-Vorschau, Fußabdruck-Kollision), Spiel rendert glTF instanziert aus den Map-Objekten (Chunks überspringen die Vorschau – kein Doppelbild), Seed-Migration alter Maps (`src/world/pbr-seed.ts`, `pbrSeedMigriert` optional in Format v1), 27 Seed-Objekte fest in `welt.json`, Ereignis-/Questgeber-Marker auf der Editor-Karte.
+- **Beweis:** `npm run test:editor` (Katalog, Migration alt/gelöscht/Dungeon, welt.json), tsc/Build, Playwright Editor-Katalog + PBR platzieren + Spiel laden (siehe Release-Bericht v1.7.1).
+- **Offen:** Einmal aus dem Editor veröffentlichen (Cloud-Live-Map trägt die Objekte dann fest); Look/FPS auf Ronnys RTX 3060.
+
 ### HF-9: Wasser-Endlossprung, Hofhund als Schaf, Sonne durch Wände (v1.6.1, 2026-12-28)
 
 - **Symptom:** Space im Wasser gehalten = endlos hochspringen; Hofhund sah aus wie ein Schaf und stand im Gesicht; Sonne/Sonnenfleck glitchte durch Wände.

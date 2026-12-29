@@ -13,6 +13,7 @@ import {
 } from '../world/mapformat';
 import { pathGeometry, pathMaterialKey, riverWaterGeometry } from '../world/landscape';
 import { weltUvLokal } from '../world/catalog';
+import { brauchtPbrSeed, pbrSeedObjekte } from '../world/pbr-seed';
 import type {
   Catalog, CatalogEntry, GebietInfo, SculptSettings, Selection, SnapMode, TextureSets, ToolMode,
 } from './types';
@@ -870,6 +871,19 @@ export class Editor implements EditorHost {
     this.liveBaselineJson = opts.baseline === undefined
       ? JSON.stringify(this.map)
       : opts.baseline === null ? null : JSON.stringify(opts.baseline);
+    // PBR-Migration (v1.7.1): Map von vor v1.7.1 hat die Foto-Modelle
+    // noch nicht als Objekte – Seed-Orte einmalig als echte, editierbare
+    // Objekte übernehmen (Baseline bleibt die alte Live-Map, also zeigt
+    // das Badge ehrlich „unveröffentlicht“, bis einmal veröffentlicht
+    // wird). Nichts geht verloren, nichts wird doppelt gesetzt.
+    let pbrMigriert = 0;
+    if (brauchtPbrSeed(this.map)) {
+      const seed = pbrSeedObjekte()
+        .filter((o) => !this.map.objects.some((v) => v.id === o.id));
+      this.map.objects.push(...seed);
+      this.map.pbrSeedMigriert = true;
+      pbrMigriert = seed.length;
+    }
     this.mapDirty = this.istUnveroeffentlicht();
     this.selection = null;
     this.selectionSet.clear();
@@ -890,7 +904,11 @@ export class Editor implements EditorHost {
     this.panels.refreshDynamic();
     this.updateSelectionVisuals();
     this.updateModeStatus();
-    if (!opts.silent) this.panels.toast(`Map „${this.map.name}“ geladen.`);
+    if (pbrMigriert > 0) {
+      this.panels.toast(
+        `📷 ${pbrMigriert} PBR-Modelle (Fass/Kiste/Tisch/Felsen) als echte Objekte übernommen – ` +
+        'jetzt im Katalog unter „PBR-Modelle“ platzierbar. Einmal „☁ Online veröffentlichen“, dann sind sie fest in der Live-Map.');
+    } else if (!opts.silent) this.panels.toast(`Map „${this.map.name}“ geladen.`);
   }
 
   private frameMap(): void {

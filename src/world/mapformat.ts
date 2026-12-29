@@ -147,6 +147,15 @@ export interface GameMap {
   flora?: FloraSettings;
   /** Ab v0.6.0 optional: Bodenpinsel-Kreise des Editors. */
   groundPaint?: GroundPaint[];
+  /**
+   * Ab v1.7.1 optional: Die früher hartcodierten PBR-Platzierungen wurden
+   * als echte Map-Objekte (pbr-fass/-kiste/-tisch/-felsen) übernommen.
+   * Fehlt das Feld UND gibt es keine PBR-Objekte, ist die Map von vor
+   * v1.7.1: Spiel zeigt die Seed-Platzierungen, Editor übernimmt sie
+   * einmalig als Objekte. Ist es true, heißt „keine PBR-Objekte“ echt
+   * keine (vom Mapper gelöscht) – nichts wird wiederbelebt.
+   */
+  pbrSeedMigriert?: boolean;
 }
 
 export function validateMap(raw: unknown): { ok: true; map: GameMap } | { ok: false; errors: string[] } {
@@ -228,6 +237,9 @@ export function validateMap(raw: unknown): { ok: true; map: GameMap } | { ok: fa
       || !['gras', 'moos', 'dirt', 'sand', 'fels', 'pflaster'].includes(g.kind)) {
       errors.push(`Bodenpinsel ungültig: ${JSON.stringify(g)}`);
     }
+  }
+  if (m.pbrSeedMigriert !== undefined && typeof m.pbrSeedMigriert !== 'boolean') {
+    errors.push('pbrSeedMigriert muss true/false sein');
   }
   if (errors.length) return { ok: false, errors };
   const map = m as GameMap;
