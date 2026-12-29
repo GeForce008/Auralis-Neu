@@ -1,4 +1,4 @@
-// v1.7.1 Editor-Anpassung: PBR-Modelle sind echte Map-Objekte.
+// v1.7.2 Editor-Anpassung: PBR-Modelle sind echte Map-Objekte.
 // Prüft Katalog (Typen/Kategorie/Gasthaus/Gildenhaus/Häuser), Seed-
 // Migration alter Maps (kein Verschwinden, kein Wiederbeleben nach
 // Löschen), welt.json-Stand und Versionsgleichheit Spiel/Editor.
@@ -32,10 +32,10 @@ const check = (n, ok, extra = '') => {
 };
 
 // ---------- Version ----------
-check('Version 1.7.1 (Spiel = Editor, eine Quelle)', m.SPIEL_VERSION === '1.7.1');
-check('Hauptmenü-Changelog oben v1.7.1', m.CHANGELOG[0]?.version === '1.7.1');
+check('Version 1.7.2 (Spiel = Editor, eine Quelle)', m.SPIEL_VERSION === '1.7.2');
+check('Hauptmenü-Changelog oben v1.7.2', m.CHANGELOG[0]?.version === '1.7.2');
 const pkg = JSON.parse(readFileSync(join(wurzel, 'package.json'), 'utf8'));
-check('package.json 1.7.1', pkg.version === '1.7.1');
+check('package.json 1.7.2', pkg.version === '1.7.2');
 
 // ---------- Katalog: neue Inhalte platzierbar ----------
 for (const typ of ['pbr-fass', 'pbr-kiste', 'pbr-tisch', 'pbr-felsen']) {
@@ -63,7 +63,7 @@ const ids = new Set(welt.objects.map((o) => o.id));
 check('PBR-IDs eindeutig', pbrInWelt.every((o) => ids.has(o.id))
   && new Set(pbrInWelt.map((o) => o.id)).size === pbrInWelt.length);
 
-// Alte Cloud-Map (vor v1.7.1): keine PBR-Objekte, kein Marker.
+// Alte Cloud-Map (vor v1.7.2): keine PBR-Objekte, kein Marker.
 const alt = structuredClone(welt);
 alt.objects = alt.objects.filter((o) => !m.istPbrTyp(o.type));
 delete alt.pbrSeedMigriert;
@@ -95,5 +95,5 @@ check('8 Ereignis-Orte mit Koordinaten',
   m.EREIGNISSE.length === 8
   && m.EREIGNISSE.every((e) => Number.isFinite(e.x) && Number.isFinite(e.z)));
 
-console.log(fails ? `\n${fails} FEHLER` : '\nAlle v1.7.1-Editor-Tests OK');
+console.log(fails ? `\n${fails} FEHLER` : '\nAlle v1.7.2-Editor-Tests OK');
 process.exit(fails ? 1 : 0);

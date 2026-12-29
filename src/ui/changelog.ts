@@ -11,6 +11,15 @@ export interface ChangelogEintrag {
 
 export const CHANGELOG: ChangelogEintrag[] = [
   {
+    version: '1.7.2', datum: '30.12.2026',
+    titel: 'Offenes Paket: Texturen, Lehm, Editor-Stand',
+    punkte: [
+      '🎨 Die entsättigten Texturen aus der Grafik-Überarbeitung sind jetzt wirklich live (als Textdateien im Repo, kein Extra-Upload nötig).',
+      '🟫 Lehmgruben in der Welt: sichtbare Gruben am Fluss und bei den Dörfern, Lehm mit der Spitzhacke abbauen – auch im Editor unter „Natur“ setzbar.',
+      '☁ Cloud-Entwurf des Editors ist vorbereitet; einmal Regeln in der Firebase-Console veröffentlichen und einmal im Editor online veröffentlichen, dann ist alles fest.',
+    ],
+  },
+  {
     version: '1.7.1', datum: '29.12.2026',
     titel: 'Editor auf v1.7-Stand: PBR-Modelle platzierbar',
     punkte: [

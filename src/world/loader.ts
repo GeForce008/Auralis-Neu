@@ -82,7 +82,29 @@ export class ResourceLoader {
   private async loadTexture(file: string, srgb: boolean): Promise<THREE.Texture> {
     const cached = this.textures.get(file);
     if (cached) return cached;
-    const tex = await this.ktx2.loadAsync(`${this.base}texturen/${file}`);
+    // v1.7.2: Entsättigte Diffuse-Texturen (v1.2.0) liegen als
+    // Base64-Textdatei (*_diff.ktx2.b64) im Repo, weil der
+    // GitHub-Connector keine Binärdateien pushen kann. Dekodieren
+    // und per Blob-URL an den KTX2Loader geben; fehlt die .b64
+    // (lokale Entwicklung), direkt die .ktx2 laden.
+    let tex: THREE.Texture;
+    if (file.endsWith('_diff.ktx2')) {
+      try {
+        const antwort = await fetch(`${this.base}texturen/${file}.b64`);
+        if (!antwort.ok) throw new Error(String(antwort.status));
+        const b64 = (await antwort.text()).trim();
+        const roh = atob(b64);
+        const bytes = new Uint8Array(roh.length);
+        for (let i = 0; i < roh.length; i++) bytes[i] = roh.charCodeAt(i);
+        const url = URL.createObjectURL(new Blob([bytes], { type: 'image/ktx2' }));
+        try { tex = await this.ktx2.loadAsync(url); }
+        finally { URL.revokeObjectURL(url); }
+      } catch {
+        tex = await this.ktx2.loadAsync(`${this.base}texturen/${file}`);
+      }
+    } else {
+      tex = await this.ktx2.loadAsync(`${this.base}texturen/${file}`);
+    }
     tex.wrapS = THREE.RepeatWrapping;
     tex.wrapT = THREE.RepeatWrapping;
     if (srgb) tex.colorSpace = THREE.SRGBColorSpace;

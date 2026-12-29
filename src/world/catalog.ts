@@ -1482,6 +1482,34 @@ export const CATALOG: Record<string, CatalogEntry> = {
       return p.list;
     },
   },
+  lehmgrube: {
+    name: 'Lehmgrube (Lehm abbauen)', category: 'Natur', footprint: 2.2, height: 1.4,
+    build() {
+      const p = new Parts();
+      // Sichtbare Lehmgrube (v1.7.2): ausgehobene Mulde mit braunen
+      // Lehmwänden, Lehmhaufen, Schaufel, Eimern und Holzstegen.
+      // Sammel-Knoten hängt an diesem Objekt (sammeln.ts: lehm).
+      p.cyl(2.6, 2.9, 0.3, 'dirt', 0x6e5138, 0, 0.12, 0, 14);          // Grubenrand
+      p.cyl(2.1, 1.7, 0.5, 'dirt', 0x7d5a3c, 0, 0.32, 0, 14);          // Lehmwand
+      p.cyl(1.55, 1.55, 0.12, 'plain', 0x5d4630, 0, 0.42, 0, 14);      // feuchter Grund
+      p.cyl(0.9, 0.9, 0.08, 'plain', 0x4a5a58, 0.3, 0.5, 0.2, 12);     // Pfütze
+      for (const [x, z, s] of [[2.3, 1.1, 0.85], [-2.2, 1.4, 0.7], [1.6, -2.2, 0.95], [-1.8, -1.9, 0.6]] as const) {
+        p.cone(s, s * 0.9, 'dirt', 0x8a6544, x, 0.35 + s * 0.4, z, 10); // Lehmhaufen
+        p.sph(s * 0.45, 'plain', 0x75543a, x + s * 0.5, 0.42, z + 0.3, 1, 0.7, 1);
+      }
+      for (let i = 0; i < 5; i++)                                       // Holzsteg in die Grube
+        p.box(1.1, 0.09, 0.34, 'planks', HOLZ, -0.4 + i * 0.18, 0.62 - i * 0.07, 1.85 - i * 0.3);
+      p.cyl(0.04, 0.04, 1.8, 'planks', HOLZ, 1.9, 0.95, -0.8, 6, { rz: 0.55 }); // Schaufel
+      p.box(0.34, 0.46, 0.07, 'plain', 0x8a929c, 2.42, 0.28, -0.8, { rz: 0.3 });
+      p.cyl(0.3, 0.24, 0.5, 'planks', 0x8a6844, -2.5, 0.55, -0.4, 10); // Eimer voll Lehm
+      p.cyl(0.27, 0.27, 0.1, 'plain', 0x7d5a3c, -2.5, 0.82, -0.4, 10);
+      p.cyl(0.3, 0.24, 0.5, 'planks', 0x7d5c3d, -2.85, 0.55, 0.25, 10);
+      p.box(0.14, 1.6, 0.14, 'planks', HOLZ_DUNKEL, 2.7, 0.8, 2.2);    // Schild
+      p.box(1.1, 0.48, 0.09, 'planks', 0x9a7a52, 2.7, 1.45, 2.2, { ry: -0.5 });
+      p.colliders.push({ x: 0, z: 0, r: 1.15 });
+      return ende(p, 'lehmgrube');
+    },
+  },
   lampe: {
     name: 'Straßenlaterne', category: 'Deko', footprint: 0.28, height: 3.6,
     build() {

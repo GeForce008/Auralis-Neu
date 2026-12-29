@@ -14379,6 +14379,96 @@
    "z": 180,
    "ry": 1,
    "s": 1.4
+  },
+  {
+   "id": "v172-lehmgrube-1",
+   "type": "lehmgrube",
+   "x": 215,
+   "y": 0,
+   "z": 35,
+   "ry": 0.7,
+   "s": 1
+  },
+  {
+   "id": "v172-lehmgrube-2",
+   "type": "lehmgrube",
+   "x": 245,
+   "y": 0,
+   "z": -90,
+   "ry": 1.4,
+   "s": 1
+  },
+  {
+   "id": "v172-lehmgrube-3",
+   "type": "lehmgrube",
+   "x": 150,
+   "y": 0,
+   "z": -240,
+   "ry": 2.1,
+   "s": 1
+  },
+  {
+   "id": "v172-lehmgrube-4",
+   "type": "lehmgrube",
+   "x": 48,
+   "y": 0,
+   "z": 345,
+   "ry": 2.8,
+   "s": 1
+  },
+  {
+   "id": "v172-lehmgrube-5",
+   "type": "lehmgrube",
+   "x": 140,
+   "y": 0,
+   "z": 440,
+   "ry": 3.5,
+   "s": 1
+  },
+  {
+   "id": "v172-lehmgrube-6",
+   "type": "lehmgrube",
+   "x": 260,
+   "y": 0,
+   "z": 560,
+   "ry": 4.2,
+   "s": 1
+  },
+  {
+   "id": "v172-lehmgrube-7",
+   "type": "lehmgrube",
+   "x": -400,
+   "y": 0,
+   "z": 530,
+   "ry": 4.9,
+   "s": 1
+  },
+  {
+   "id": "v172-lehmgrube-8",
+   "type": "lehmgrube",
+   "x": 530,
+   "y": 0,
+   "z": 380,
+   "ry": 5.6,
+   "s": 1
+  },
+  {
+   "id": "v172-lehmgrube-9",
+   "type": "lehmgrube",
+   "x": 450,
+   "y": 0,
+   "z": -10,
+   "ry": 6.3,
+   "s": 1
+  },
+  {
+   "id": "v172-lehmgrube-10",
+   "type": "lehmgrube",
+   "x": 65,
+   "y": 0,
+   "z": -540,
+   "ry": 7.0,
+   "s": 1
   }
  ],
  "npcs": [

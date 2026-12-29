@@ -2,6 +2,26 @@
 
 Alle nennenswerten Änderungen, neueste zuerst. Format: Version – Datum – Stufe. Jeder Eintrag sagt ehrlich, was drin ist und was noch offen ist. Einzelne Bugfixes stehen zusätzlich in [HOTFIXES.md](HOTFIXES.md).
 
+## v1.7.2 – Offenes Paket abgearbeitet (2026-12-30)
+- **Entsättigte Texturen live ohne Browser-Upload:** Die 11
+  Diffuse-KTX2 aus v1.2.0 liegen als Base64-Textdateien
+  `public/texturen/*_diff.ktx2.b64` im Repo; der Loader dekodiert
+  sie per Blob-URL (Fallback: direkte .ktx2 lokal). Die 11
+  PNG-Quellen bleiben lokal in `tools/texturen-src/` (nicht fürs
+  Spiel nötig).
+- **Lehm-Quelle:** Neuer Katalog-Typ `lehmgrube` (sichtbare Grube
+  mit Lehmhaufen/Schaufel/Eimern/Schild, Kategorie Natur, im Editor
+  setzbar), 10 Gruben in `welt.json` am Salzach-Ufer und bei den
+  Dörfern/Städten. Sammel-Knoten gab es schon (Spitzhacke, 2–3 Lehm).
+- **Firebase Cloud-Entwurf:** `firestore.rules` enthält
+  `editor-drafts/{uid}` + Chunks (nur eigenes Konto) und
+  `spieler/{uid}`; geprüft per `tools/test-v172.mjs`. Veröffentlichen
+  muss Ronny einmal in der Firebase-Console (siehe FIREBASE.md).
+- **Editor/Spiel-Konsistenz:** Eine Version 1.7.2 (`src/version.ts`),
+  Lehmgrube erbt der Editor aus dem Spiel-Katalog.
+- Ehrlich offen: Ronny einmal Editor „☁ Online veröffentlichen“,
+  Firebase-Regeln veröffentlichen, Benchmark-Log (kommt morgen).
+
 ## v1.7.1 – Editor an v1.7.0 angepasst: PBR-Modelle sind Map-Objekte (2026-12-29)
 - **PBR-Modelle platzierbar (Ronnys Auftrag 28.12. 22:18):** Fass,
   Holzkiste, Tisch und Felsen (CC0 glTF aus v1.7.0) waren hartcodiert
