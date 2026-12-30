@@ -47,6 +47,42 @@ unverändert). Geprüft 2026-12-28 über die Poly-Haven-API
 
 Texturen der v1.8.0-Modelle auf 512 JPEG q82 verkleinert (Farn-Alpha PNG), Geometrie unverändert, geprüft 2026-12-30.
 
+## PBR-Häuser und -Bäume (CC0, Strang 2)
+
+Echte Modelle statt prozeduraler Häuser/Bäume, alle **CC0 1.0**
+(Public Domain, Redistribution erlaubt, keine Namensnennung nötig –
+Autoren freiwillig genannt), geprüft 2026-12-30. Alle als
+eingebettete glTF unter `public/modelle/`, Texturen 512 (JPEG,
+Alpha als PNG), Geometrie quantisiert (KHR_mesh_quantization).
+
+### Häuser – KayKit Medieval Hexagon Pack
+
+Quelle: https://kaylousberg.itch.io/kaykit-medieval-hexagon
+(Pack-Repo: https://github.com/KayKit-Game-Assets/KayKit-Medieval-Hexagon-Pack-1.0,
+LICENSE.txt im Pack: „Creative Commons Zero, CC0“), Autor
+**Kay Lousberg**. Atlas-Textur 1024 → 512 JPEG, leicht entsättigt/
+abgedunkelt (weniger Bonbon), Geometrie unverändert.
+
+| Modell | Datei | Dreiecke |
+|---|---|---|
+| Building Home A (rot) | `public/modelle/building_home_a_red.gltf` | 1011 |
+| Building Home B (rot) | `public/modelle/building_home_b_red.gltf` | 1393 |
+| Building Blacksmith (rot, Schmiede) | `public/modelle/building_blacksmith_red.gltf` | 2410 |
+
+### Bäume – Poly Haven (Fotogrammetrie, dezimiert)
+
+Quelle: https://polyhaven.com/ (API `api.polyhaven.com/files/<modell>`,
+1k-glTF). Originale 125k–1,07 Mio. Dreiecke je Baum, mit
+gltf-transform/meshoptimizer auf <15k dezimiert; Zweig-/Blatt-Schicht
+gedreht dupliziert (dichteres Laub ohne Zusatzdatei), ARM-Texturen
+entfernt (Roughness fest), Laub-Normalmaps entfernt.
+
+| Modell | Quelle | Autor(en) | Datei | Dreiecke |
+|---|---|---|---|---|
+| Fir Sapling (Jungtanne, Variante a) | https://polyhaven.com/a/fir_sapling | Rob Tuytel, Rico Cilliers | `public/modelle/fir_sapling.gltf` | 12191 |
+| Pine Sapling Small (Jungkiefer, Variante a) | https://polyhaven.com/a/pine_sapling_small | Rob Tuytel, Rico Cilliers | `public/modelle/pine_sapling_small.gltf` | 11319 |
+| Island Tree 02 (Laubbaum) | https://polyhaven.com/a/island_tree_02 | Rob Tuytel, Rico Cilliers | `public/modelle/island_tree_02.gltf` | 14281 |
+
 ## Neue Assets aufnehmen (Checkliste)
 
 1. Lizenz an der Quelle prüfen und wörtlich festhalten (Link + Lizenzname). „Free“ auf einer Download-Seite ist keine Lizenz.

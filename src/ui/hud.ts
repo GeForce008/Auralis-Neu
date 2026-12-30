@@ -27,6 +27,8 @@ export interface InventarCallbacks {
 
 import { SPIEL_VERSION } from '../version';
 export { SPIEL_VERSION };
+// TOUCH (Strang 5): Handy-Preset-Werte (Sichtweite/Schatten/Flora).
+import { HANDY_PRESET } from './touch';
 // Strand B UI/Erklären: Hilfe, Berufe, Tutorial, Stadt-Dienste.
 import { HilfePanel, type HilfeReiter } from './hilfe';
 import { CHANGELOG } from './changelog';
@@ -233,6 +235,8 @@ export interface HudCallbacks {
    * öffnet das HUD selbst. Ohne Hook zeigen die Knöpfe einen Hinweis.
    */
   onHudAktion?: (aktion: 'inventar' | 'charakter' | 'bauen' | 'heiltrank') => void;
+  /** Kampf-Fähigkeit 1/2/3 per Knopf (Klick/Touch); Tasten macht main. */
+  onFaehigkeit?: (index: number) => void;
   /** „Weg zeigen“ zu einem Dienst wurde gewählt (Navi setzt das HUD selbst). */
   onDienstWeg?: (ort: DienstOrt) => void;
 }
@@ -313,6 +317,14 @@ export interface SzeneEntscheidung {
 }
 /** Quest-Navi (v1.1.3): Zielpeilung + Entfernung für Kompass/Rand-Pfeil. */
 export interface NaviInfo { bearingGrad: number; dist: number; label: string }
+
+/** Kampf-HUD (Strang 3): Ausdauer + 3 Fähigkeiten mit Cooldown, main meldet. */
+export interface KampfHudInfo {
+  ausdauer: number; maxAusdauer: number; blockt: boolean; gebrochen: boolean;
+  waffenLabel: string; waffenStufe: number;
+  waffenXp: number; waffenXpNaechste: number | null;
+  faehigkeiten: { icon: string; name: string; cooldownRest: number; cooldownAnteil: number }[];
+}
 
 function el(tag: string, cls: string, parent: HTMLElement, html = ''): HTMLElement {
   const e = document.createElement(tag);
@@ -423,6 +435,11 @@ export class Hud {
   private schilderBox!: HTMLElement;
   private schildChips: { box: HTMLElement; pfeil: HTMLElement; text: HTMLElement }[] = [];
   private hotbarBox!: HTMLElement;
+  // Kampf-HUD (Strang 3, Inline-Styles statt style.css)
+  private ausdauerFill!: HTMLElement; private ausdauerText!: HTMLElement;
+  private kampfBox!: HTMLElement; private kampfWaffe!: HTMLElement;
+  private kampfSlots: { knopf: HTMLButtonElement; icon: HTMLElement;
+    name: HTMLElement; cd: HTMLElement; overlay: HTMLElement }[] = [];
   private karteDienste!: HTMLElement;
   private dienstZiel: DienstOrt | null = null;
   private menuOffen = true;
@@ -569,8 +586,11 @@ export class Hud {
     }
   }
 
+  /** TOUCH: Handy-Preset manuell anwenden (auch aus der Einmal-Frage). */
+  handyPresetAnwenden(): void { this.presetAnwenden('handy'); }
+
   /** Grafik-Presets (manuell, keine Auto-Qualität) + Zurücksetzen. */
-  private presetAnwenden(name: 'max' | 'ausgewogen' | 'performance' | 'standard'): void {
+  private presetAnwenden(name: 'max' | 'ausgewogen' | 'performance' | 'handy' | 'standard'): void {
     if (name === 'standard') {
       Object.assign(this.einstellungen, { ...EINSTELLUNGEN_STANDARD });
       this.toast('⚙ Alle Einstellungen auf Standard zurückgesetzt');
@@ -595,10 +615,15 @@ export class Hud {
           floraDichte: 0.5, partikelDichte: 0.5, wasserQualitaet: 'niedrig',
           nebelDichte: 1.3, fpsLimit: 60,
         },
+        // TOUCH: Handy = nur Sichtweite/Schatten/Flora runter.
+        // PixelRatio (volle Schärfe) + Texturpaket bleiben unangetastet.
+        handy: { ...HANDY_PRESET },
       };
       Object.assign(this.einstellungen, presets[name]);
       this.toast(name === 'max' ? '✨ Preset: Schärfe/Max'
-        : name === 'ausgewogen' ? '⚖ Preset: Ausgewogen' : '🚀 Preset: Performance');
+        : name === 'ausgewogen' ? '⚖ Preset: Ausgewogen'
+        : name === 'handy' ? '📱 Preset: Handy (Sichtweite/Schatten/Flora)'
+        : '🚀 Preset: Performance');
     }
     this.einstellungenAnzeige();
     this.einstellungenSpeichern();
@@ -621,6 +646,7 @@ export class Hud {
     this.gradingOverlay.className = `grading-overlay stil-${e.stilPaket}`;
     const hudFrei = e.hudAn && !this.menuOffen && !this.escOpen;
     if (this.hotbarBox) this.hotbarBox.style.display = hudFrei ? '' : 'none';
+    if (this.kampfBox) this.kampfBox.style.display = hudFrei ? '' : 'none';
     if (this.schilderBox) this.schilderBox.style.display = hudFrei ? '' : 'none';
   }
 
@@ -708,14 +734,18 @@ export class Hud {
     const grafik = seite('grafik');
     el('div', 'admin-label', grafik, 'Presets (manuell – keine Auto-Qualität):');
     const presetReihe = el('div', 'option-row', grafik);
-    const presetBtn = (label: string, name: 'max' | 'ausgewogen' | 'performance' | 'standard') => {
+    const presetBtn = (label: string, name: 'max' | 'ausgewogen' | 'performance' | 'handy' | 'standard') => {
       const b = el('button', 'btn small option', presetReihe, label) as HTMLButtonElement;
       b.onclick = () => this.presetAnwenden(name);
     };
     presetBtn('✨ Schärfe/Max', 'max');
     presetBtn('⚖ Ausgewogen', 'ausgewogen');
     presetBtn('🚀 Performance', 'performance');
+    presetBtn('📱 Handy', 'handy'); // TOUCH
     presetBtn('↩ Standard', 'standard');
+    // TOUCH: ehrlich sagen, was das Handy-Preset (nicht) anfasst.
+    this.hinweis(grafik, '📱 Handy: Sichtweite 180 m, Schatten mittel (1024, 44 m), Flora 75 % – ' +
+      'Schärfe und Texturpaket bleiben voll. Nur deine Wahl, nie automatisch.');
     this.auswahlZeile(grafik, 'pixelRatio', 'Auflösung / PixelRatio (Standard: volle Schärfe):', [
       [0, 'Volle Schärfe (Gerät)'], [2, '2,0'], [1.5, '1,5'], [1.25, '1,25'],
       [1, '1,0'], [0.75, '0,75'], [0.5, '0,5'],
@@ -784,6 +814,12 @@ export class Hud {
     this.hinweis(steuerung, 'F7 gibt die Maus frei oder fängt sie wieder ein – praktisch, wenn du ' +
       'zwischendurch etwas anderes am PC machen willst, ohne das Spiel zu pausieren. ' +
       'Ein Klick ins Spielfenster fängt die Maus auch wieder.');
+    // TOUCH: Handy-Steuerung erklären (erscheint nur auf Touch-Geräten).
+    this.hinweis(steuerung, '📱 Handy: Joystick links = laufen (ganz durchdrücken = Sprint), ' +
+      'rechts wischen = Kamera (zwei Finger = Zoom). Angriff tippen = leichter Schlag, ' +
+      'halten = schwerer Angriff bzw. Bogen spannen. Dazu Ausweichen, Blocken, Springen, ' +
+      'E (Sprechen/Tun), Heiltrank und oben Inventar/Charakter/Quest/Karte/PERF/Pause. ' +
+      'Querformat spielt sich am besten.');
     el('div', 'controls einstellungen-tasten', steuerung, `
       <div class="controls-titel">Tastenübersicht</div>
       <div class="controls-grid">
@@ -904,6 +940,14 @@ export class Hud {
     this.hpBar = el('div', 'bar hp', bars);
     this.hpFill = el('div', 'fill', this.hpBar);
     this.hpText = el('span', 'bar-text', this.hpBar, '❤ 100 / 100');
+    // Ausdauer (Kampf): grüner Balken, Blocken/Ausweichen/schwerer Angriff
+    const ausdauerBar = el('div', 'bar ausdauer', bars);
+    ausdauerBar.style.height = '13px';
+    this.ausdauerFill = el('div', 'fill', ausdauerBar);
+    this.ausdauerFill.style.background = 'linear-gradient(180deg, #7ed957, #3f8f2a)';
+    this.ausdauerFill.style.width = '100%';
+    this.ausdauerText = el('span', 'bar-text', ausdauerBar, '⚡ 100');
+    this.ausdauerText.style.fontSize = '10px';
     const xp = el('div', 'bar xp', bars);
     this.xpFill = el('div', 'fill', xp);
     this.levelText = el('span', 'bar-text', xp, 'Stufe 1 · 0/100 XP');
@@ -920,6 +964,29 @@ export class Hud {
     const qKopf = el('div', 'quest-kopf', this.questBox);
     this.questTitle = el('span', 'quest-title', qKopf, 'Quest');
     el('span', 'quest-taste', qKopf, 'J = Questlog');
+    // TOUCH: Quest-Tracker auf dem Handy einklappbar (Knopf per CSS nur
+    // auf Touch-Geräten sichtbar, Desktop unverändert). Zustand bleibt.
+    const qKlapp = el('button', 'quest-klapp', qKopf, '▾') as HTMLButtonElement;
+    qKlapp.type = 'button';
+    qKlapp.setAttribute('aria-label', 'Quest-Tracker ein-/ausklappen');
+    const qKlappAnwenden = () => {
+      const zu = this.questBox.classList.contains('eingeklappt');
+      qKlapp.textContent = zu ? '▸' : '▾';
+      qKlapp.setAttribute('aria-expanded', String(!zu));
+    };
+    try {
+      if (localStorage.getItem('auralis-neu-quest-eingeklappt') === '1') {
+        this.questBox.classList.add('eingeklappt');
+      }
+    } catch { /* egal */ }
+    qKlappAnwenden();
+    qKlapp.onclick = () => {
+      const zu = this.questBox.classList.toggle('eingeklappt');
+      try {
+        localStorage.setItem('auralis-neu-quest-eingeklappt', zu ? '1' : '0');
+      } catch { /* egal */ }
+      qKlappAnwenden();
+    };
     this.questText = el('div', 'quest-text', this.questBox, '');
     this.questZiel = el('div', 'quest-ziel hidden', this.questBox, '');
     this.questFortschritt = el('div', 'quest-fortschritt hidden', this.questBox);
@@ -994,6 +1061,47 @@ export class Hud {
       b.onclick = a.klick;
     }
 
+    // Kampf-Fähigkeiten 1/2/3 über der Hotbar (Cooldown als Abdunklung
+    // von oben + Sekunden-Zahl). Knöpfe sind klick-/touchbar.
+    this.kampfBox = el('div', 'kampf-leiste', r);
+    this.kampfBox.style.cssText = 'position:absolute;left:50%;bottom:86px;'
+      + 'transform:translateX(-50%);display:flex;flex-direction:column;'
+      + 'align-items:center;gap:3px;z-index:5;pointer-events:none;'
+      + 'font-family:inherit;text-shadow:0 1px 3px #000';
+    this.kampfWaffe = el('div', 'kampf-waffe', this.kampfBox, '');
+    this.kampfWaffe.style.cssText = 'font-size:11px;font-weight:700;color:#ffe9b0;'
+      + 'background:rgba(9,10,12,.66);border:1px solid rgba(176,141,74,.4);'
+      + 'border-radius:999px;padding:1px 10px';
+    const kampfReihe = el('div', 'kampf-reihe', this.kampfBox);
+    kampfReihe.style.cssText = 'display:flex;gap:6px';
+    for (let i = 0; i < 3; i++) {
+      const knopf = el('button', 'kampf-slot', kampfReihe) as HTMLButtonElement;
+      knopf.style.cssText = 'position:relative;width:62px;min-height:54px;'
+        + 'display:flex;flex-direction:column;align-items:center;gap:0;'
+        + 'padding:4px 2px 3px;cursor:pointer;color:#f2e7cf;overflow:hidden;'
+        + 'background:linear-gradient(180deg,rgba(20,24,30,.88),rgba(9,10,12,.88));'
+        + 'border:1px solid rgba(201,162,39,.65);border-radius:8px;font:inherit;'
+        + 'pointer-events:auto;box-shadow:0 6px 18px rgba(0,0,0,.45)';
+      const icon = el('span', 'kampf-icon', knopf, '⚔️');
+      icon.style.cssText = 'font-size:19px;line-height:1.15';
+      const name = el('span', 'kampf-name', knopf, '');
+      name.style.cssText = 'font-size:9.5px;font-weight:700;line-height:1.15;'
+        + 'max-width:58px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis';
+      const taste = el('kbd', 'kampf-taste', knopf, String(i + 1));
+      taste.style.cssText = 'position:absolute;top:2px;left:4px;font-size:10px;'
+        + 'font-weight:800;color:#ffd75e';
+      const overlay = el('span', 'kampf-cd-overlay', knopf);
+      overlay.style.cssText = 'position:absolute;left:0;top:0;width:100%;height:0%;'
+        + 'background:rgba(4,6,10,.72);pointer-events:none';
+      const cd = el('span', 'kampf-cd', knopf, '');
+      cd.style.cssText = 'position:absolute;inset:0;display:flex;align-items:center;'
+        + 'justify-content:center;font-size:17px;font-weight:800;color:#fff;'
+        + 'pointer-events:none';
+      const index = i;
+      knopf.onclick = () => this.cb.onFaehigkeit?.(index);
+      this.kampfSlots.push({ knopf, icon, name, cd, overlay });
+    }
+
     // Debug-Log
     this.logBox = el('div', 'log-panel hidden', r);
     el('div', 'panel-title', this.logBox, 'Debug-Log (L)');
@@ -1030,6 +1138,9 @@ export class Hud {
     const invKopf = el('div', 'panel-kopf', this.invBox);
     el('div', 'panel-title', invKopf, '🎒 Inventar');
     el('span', 'panel-taste', invKopf, 'I schließt · Klick = ausrüsten/benutzen');
+    // TOUCH: Schließen-Knopf (per CSS nur auf Touch sichtbar, sonst I/ESC).
+    const invZu = el('button', 'btn small touch-panel-zu', invKopf, '✕ Schließen') as HTMLButtonElement;
+    invZu.onclick = () => this.hideInventar();
     const invLegende = el('div', 'inv-legende', this.invBox);
     invLegende.innerHTML =
       '<span class="inv-legende-text">Oben: Ausrüstung (Klick = ablegen) · ' +
@@ -1060,6 +1171,9 @@ export class Hud {
     const qlKopf = el('div', 'panel-kopf', this.questlogBox);
     el('div', 'panel-title', qlKopf, '📜 Questlog');
     el('span', 'panel-taste', qlKopf, 'Klick = Quest verfolgen · J schließt');
+    // TOUCH: Schließen-Knopf (per CSS nur auf Touch sichtbar, sonst J/ESC).
+    const qlZu = el('button', 'btn small touch-panel-zu', qlKopf, '✕ Schließen') as HTMLButtonElement;
+    qlZu.onclick = () => this.showQuestlog(false);
     this.questlogBody = el('div', 'questlog-body', this.questlogBox);
 
     // Admin
@@ -1424,6 +1538,39 @@ export class Hud {
     this.levelText.textContent = `Stufe ${level} · ${xp}/${xpNext} XP`;
     this.levelBadge.textContent = String(level);
     this.goldText.textContent = `🪙 ${gold} Gold`;
+  }
+  /** Kampf-HUD aktualisieren: Ausdauer-Balken + Fähigkeiten/Cooldowns. */
+  setKampf(info: KampfHudInfo): void {
+    if (!this.ausdauerFill) return;
+    const anteil = info.maxAusdauer > 0
+      ? Math.max(0, Math.min(1, info.ausdauer / info.maxAusdauer)) : 0;
+    this.ausdauerFill.style.width = `${anteil * 100}%`;
+    this.ausdauerFill.style.background = info.gebrochen
+      ? 'linear-gradient(180deg, #e0564b, #a52a24)'
+      : anteil < 0.35
+        ? 'linear-gradient(180deg, #e8c33c, #b8860b)'
+        : 'linear-gradient(180deg, #7ed957, #3f8f2a)';
+    this.ausdauerText.textContent = info.gebrochen
+      ? '⚡ BLOCK GEBROCHEN!'
+      : `⚡ ${Math.floor(info.ausdauer)} / ${info.maxAusdauer}${info.blockt ? ' · 🛡 Block' : ''}`;
+    const xpText = info.waffenXpNaechste === null
+      ? 'MAX' : `${info.waffenXp}/${info.waffenXpNaechste} XP`;
+    this.kampfWaffe.textContent =
+      `⚔ ${info.waffenLabel} Stufe ${info.waffenStufe} · ${xpText} · 1/2/3 Fähigkeit · F Block · Alt Ausweichen`;
+    info.faehigkeiten.forEach((faehigkeit, i) => {
+      const slot = this.kampfSlots[i];
+      if (!slot) return;
+      slot.icon.textContent = faehigkeit.icon;
+      slot.name.textContent = faehigkeit.name;
+      slot.knopf.title = `${faehigkeit.name} (Taste ${i + 1})`;
+      slot.knopf.setAttribute('aria-label', slot.knopf.title);
+      const bereit = faehigkeit.cooldownRest <= 0;
+      slot.overlay.style.height = `${Math.max(0, Math.min(1, faehigkeit.cooldownAnteil)) * 100}%`;
+      slot.cd.textContent = bereit ? '' : faehigkeit.cooldownRest.toFixed(1).replace('.', ',');
+      slot.knopf.style.borderColor = bereit
+        ? 'rgba(255,215,94,.95)' : 'rgba(176,141,74,.4)';
+      slot.knopf.style.opacity = bereit ? '1' : '0.75';
+    });
   }
   setCoords(x: number, y: number, z: number, mapName: string): void {
     this.coordsText.textContent = `${mapName} · ${x.toFixed(0)}, ${y.toFixed(0)}, ${z.toFixed(0)}`;

@@ -2,6 +2,36 @@
 
 Alle nennenswerten Änderungen, neueste zuerst. Format: Version – Datum – Stufe. Jeder Eintrag sagt ehrlich, was drin ist und was noch offen ist. Einzelne Bugfixes stehen zusätzlich in [HOTFIXES.md](HOTFIXES.md).
 
+## v1.9.0 – Großes Paket Punkte 2–5 (2026-12-30)
+- **Häuser/Bäume echte CC0-Modelle:** 3 KayKit-Fachwerkhäuser/Schmiede
+  (CC0, Kay Lousberg) + 3 Poly-Haven-Bäume (Tanne/Kiefer/Laubbaum,
+  fotogrammetrisch, auf <15k Dreiecke dezimiert, Texturen 512),
+  eingebettete glTF, Katalog-Typen `pbr-haus-*`/`pbr-baum-*`,
+  15 Orte in `welt.json`, im Editor platzierbar, Kollision
+  Fußabdruck/Stamm. Ehrlich: Häuser stilisiert/nicht betretbar,
+  Bäume Jungbäume – Ergänzung, kein Ersatz aller prozeduralen.
+- **Kampf wie New World:** Ausdauer 100, Ausweichen Alt (35, i-Frames
+  0,35 s), Blocken F (50 %, Schild 80 %, Block-Bruch), leicht/schwer
+  (Klick/halten, Faktor bis 1,9, Stagger), 3 Fähigkeiten je
+  Waffengruppe auf 1/2/3 mit Cooldown, Waffen-Stufen 1–10 je
+  Waffentyp mit Boni, Save rückwärtskompatibel (`kampf`).
+- **Endgame:** 2 Weltbosse (Pyroth Ruinen, Fenrir Eichenwald) mit
+  Spawn-Terminen, Phasen/Adds/Flächenwarnung/Enrage; Raid
+  „Malachars Thron“ 3 Bosse + Wochensperre; PvP-Arena Salzstraße
+  mit Ehre/Rangliste; Gilden-Krieg Feldlager mit Wellen/Punkten/
+  Gebiets-Bonus. Ehrlich NPC-Kämpfer, kein Fake-Multiplayer
+  (Ronny: Multiplayer in früher Phase nicht).
+- **Handy:** Touch-Joystick/Kamera/Pinch, Knöpfe Angriff (tippen/
+  halten, Bogen spannen), Ausweichen/Blocken/Springen/E/Trank,
+  Menü-Reihe, kompaktes HUD nur auf Touch, Quest einklappbar,
+  Safe-Areas, Querformat-Hinweis, manuelles Handy-Preset
+  (Sichtweite 180, Schatten mittel, Flora 75 %; Schärfe/Texturen
+  unangetastet, keine Auto-Qualität), einmalige Ja/Nein-Frage.
+- Editor mitgezogen: gleiche Version 1.9.0, neue PBR-Typen im
+  Katalog. Tests: kampf/endgame/touch/v190 + alle Suiten.
+- Ehrlich offen: Look/Balance/Handy-Gefühl/FPS auf Ronnys Geräten,
+  Benchmark-Log, Bauen ohne Touch-UI.
+
 ## v1.8.0 – Grafik-Paket: weg vom Kindergame-Look (2026-12-30, über Nacht lokal, Live nach Ronnys Freigabe)
 - **Figuren komplett neu:** erwachsene Proportionen, Gesicht/Haare/Bart,
   Kleidung mit Falten/Saum/Gürtel/Stiefeln, Stoff-Variation statt

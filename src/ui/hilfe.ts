@@ -18,7 +18,7 @@ import { materialName } from '../game/lager';
 import { BERUFE } from './berufe';
 import { DIENSTE, wegText, type DienstOrt } from './orte';
 
-export type HilfeReiter = 'start' | 'stadt' | 'inventar' | 'bauen' | 'berufe';
+export type HilfeReiter = 'start' | 'stadt' | 'inventar' | 'bauen' | 'berufe' | 'endgame';
 
 export interface HilfeCallbacks {
   /** Weg per Kompass-Navi zeigen (hud verdrahtet das intern). */
@@ -36,6 +36,7 @@ const REITER: { id: HilfeReiter; label: string }[] = [
   { id: 'inventar', label: '🎒 Inventar' },
   { id: 'bauen', label: '🏠 Bauen' },
   { id: 'berufe', label: '⚒ Berufe' },
+  { id: 'endgame', label: '🏆 Endgame' },
 ];
 
 const STEUERUNG: [string, string][] = [
@@ -44,8 +45,12 @@ const STEUERUNG: [string, string][] = [
   ['F7', 'Maus frei / wieder fangen'],
   ['V', 'Ansicht wechseln (von hinten / aus den Augen)'],
   ['E', 'Sprechen, Portal, Spiegeltisch, Schmied'],
-  ['Linksklick', 'Angriff / Schuss'],
-  ['Rechtsklick halten', 'Zielen / Bogen spannen'],
+  ['Linksklick', 'Leichter Angriff / Schuss (schnell, weniger Schaden)'],
+  ['Linksklick halten', 'Schwerer Angriff aufladen, loslassen = wuchtiger Schlag (Gegner taumelt, kostet Ausdauer)'],
+  ['Rechtsklick halten', 'Zielen / Bogen spannen (loslassen = Schuss)'],
+  ['1 / 2 / 3', 'Waffen-Fähigkeiten (je Waffentyp andere, mit Abklingzeit – Anzeige unten)'],
+  ['F halten', 'Blocken: viel weniger Schaden, kostet Ausdauer – mit Schild noch besser'],
+  ['Alt', 'Ausweichen/Rolle in Laufrichtung (kurz unverwundbar, kostet Ausdauer)'],
   ['Q', 'Heiltrank trinken'],
   ['I', 'Inventar öffnen/schließen'],
   ['M', 'Karte öffnen/schließen'],
@@ -138,6 +143,7 @@ export class HilfePanel {
       case 'inventar': this.reiterInventar(); break;
       case 'bauen': this.reiterBauen(); break;
       case 'berufe': this.reiterBerufe(); break;
+      case 'endgame': this.reiterEndgame(); break;
     }
     this.inhalt.scrollTop = 0;
   }
@@ -160,8 +166,13 @@ export class HilfePanel {
       el('span', 'hilfe-was', tabelle, was);
     }
     this.absatz('Meldungen erscheinen klein links. Das ❤-Band oben links ist dein Leben, ' +
-      'darunter Erfahrung und Gold. Die Minikarte rechts oben zeigt Dienste als ' +
-      'farbige Punkte – Klick darauf öffnet die große Karte.');
+      'darunter die grüne <b>Ausdauer</b> (⚡) und Erfahrung. Ausweichen (<kbd>Alt</kbd>), ' +
+      'Blocken (<kbd>F</kbd> halten) und schwere Angriffe verbrauchen Ausdauer – ist sie ' +
+      'leer, bricht dein Block und du bist kurz wehrlos. Mit Schild blockst du am besten. ' +
+      'Unten stehen deine drei <b>Waffen-Fähigkeiten</b> (<kbd>1</kbd>/<kbd>2</kbd>/<kbd>3</kbd>) ' +
+      'mit Abklingzeit. Jede Waffengattung (Schwert, Bogen, Stab …) steigt durch Benutzen ' +
+      'in Stufen auf und gibt Boni auf Schaden, Ausdauer, Krit und Abklingzeit. ' +
+      'Die Minikarte rechts oben zeigt Dienste als farbige Punkte – Klick darauf öffnet die große Karte.');
   }
 
   private reiterStadt(): void {
@@ -254,5 +265,21 @@ export class HilfePanel {
       '<b>nur an der Schmiede beim Schmied</b> – überall sonst ist das im ' +
       'Charakter-Fenster (<kbd>C</kbd>) gesperrt. Aussehen änderst du am ' +
       '<b>Spiegeltisch</b> in Marlas Taverne.');
+  }
+
+  private reiterEndgame(): void {
+    this.absatz('<b>Endgame</b> ist für starke Helden (Stufe 10+). Einstieg über das ' +
+      '<b>Gildenhaus</b> oder die <b>Gerüchte im Gasthaus</b> (Taste <kbd>E</kbd>) – ' +
+      'dort stehen Termine, Sperren und die Rangliste. Der ◆-Marker zeigt dann zum Ziel.');
+    this.absatz('<b>Ehrlich gesagt:</b> Auralis ist Einzelspieler. Arena- und ' +
+      'Krieg-Gegner sind <b>NPC-Kämpfer</b>, keine echten Spieler – kein Fake-Multiplayer.');
+    const liste = el('ul', 'hilfe-liste', this.inhalt);
+    for (const punkt of [
+      '<b>☠ Weltbosse:</b> Pyroth, der Glutkoloss (Alte Ruinen, alle 3 Tage um 18 Uhr, empfohlen Stufe 12) und Fenrir, Leitwolf der Schatten (Steinkreis im Eichenwald, alle 3 Tage um 21 Uhr, empfohlen Stufe 10). Ankündigung 1 Stunde vorher. Phase 2 ruft Helfer, ein <b>roter Kreis</b> warnt vor dem Flächenangriff – raus da! Phase 3 = Enrage (mehr Schaden). Fette Beute: Gold, XP, Elixiere, Goldbarren.',
+      '<b>👑 Raid „Malachars Thron“</b> (Aschenkern, empfohlen Stufe 15, ab Stufe 10): 3 Bosse hintereinander – Pyroth, Sethos, Malachar. Nach dem Sieg ist der Raid <b>bis Montag gesperrt</b> (wöchentlich, lokal). Der normale Aschenkern-Dungeon bleibt immer offen.',
+      '<b>🏟 PvP-Arena an der Salzstraße</b> (roter Ring): Betreten warnt dich, dann fordern dich NPC-Kämpfer heraus – jeder Sieg macht den nächsten härter. Siege geben <b>Ehre-Punkte</b> und Gold, Niederlage kostet Ehre. Die <b>Rangliste</b> (NPC-Kämpfer + du) hängt im Endgame-Panel. Rauslaufen beendet die Herausforderungen.',
+      '<b>⚔ Gilden-Krieg:</b> Deine Gilde gegen eine Beispielgilde um das Feldlager östlich von Grauwacht (roter Ring). 3 Wellen NPC-Kämpfer, deine Gilden-NPCs kämpfen mit. <b>180 Punkte</b> oder alle Wellen = Gebiet erobert (<b>+5 % Gold</b>, solange es deiner Gilde gehört). Ein Krieg pro Spieltag, Fortschritt wird gespeichert.',
+      '<b>Tracker:</b> Boss-Leben, Raid-Fortschritt, Krieg-Punkte und Ehre stehen oben im Banner und links im Quest-Tracker.',
+    ]) el('li', '', liste, punkt);
   }
 }

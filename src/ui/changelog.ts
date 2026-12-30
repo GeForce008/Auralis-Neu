@@ -11,6 +11,16 @@ export interface ChangelogEintrag {
 
 export const CHANGELOG: ChangelogEintrag[] = [
   {
+    version: '1.9.0', datum: '30.12.2026',
+    titel: 'Großes Paket: Modelle, Kampf, Endgame, Handy',
+    punkte: [
+      '🏠 Echte CC0-Modelle: 3 Fachwerkhäuser/Schmiede und 3 Bäume (Tanne, Kiefer, Laubbaum) in der Welt und im Editor unter „PBR-Modelle“.',
+      '⚔ Kampf wie New World: Ausdauer, Ausweichen mit i-Frames (Alt), Blocken (F halten, Schild besser), leichter/schwerer Angriff (Klick/halten), 3 Waffen-Fähigkeiten (1/2/3) mit Cooldown und Waffen-Stufen 1–10.',
+      '🏆 Endgame: 2 Weltbosse mit Terminen/Phasen, Raid „Malachars Thron“ (3 Bosse, Wochensperre), PvP-Arena und Gilden-Krieg – ehrlich gegen NPC-Kämpfer, kein Fake-Multiplayer. Einstieg über Gildenhaus/Gasthaus.',
+      '📱 Handy-Version: Joystick, Kamera-Wischen, Touch-Knöpfe für Kampf/Menüs, kompaktes HUD und manuelles Handy-Preset (Schärfe/Texturen bleiben voll, keine Auto-Qualität).',
+    ],
+  },
+  {
     version: '1.8.0', datum: '30.12.2026',
     titel: 'Grafik-Paket: weg vom Kindergame-Look',
     punkte: [

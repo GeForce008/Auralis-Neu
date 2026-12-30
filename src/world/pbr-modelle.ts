@@ -15,7 +15,7 @@
 //
 // Performance: Laden erst NACH Spielstart (lazy, blockiert nichts),
 // je Modell EIN InstancedMesh pro Teil für alle Vorkommen zusammen,
-// Distanz-Gating 170 m, Schatten an. Map-Wechsel baut nur die
+// Distanz-Gating 170 m (Häuser 320 m, Bäume 220 m), Schatten an. Map-Wechsel baut nur die
 // Instanzen neu, die glTF-Modelle bleiben geladen.
 
 import * as THREE from 'three';
@@ -35,7 +35,7 @@ interface GeladenesModell { szene: THREE.Group; box: THREE.Box3 }
 
 export class PbrModelle {
   readonly gruppe = new THREE.Group();
-  private teile: { mesh: THREE.InstancedMesh; orte: PbrPlatzierung[] }[] = [];
+  private teile: { mesh: THREE.InstancedMesh; orte: PbrPlatzierung[]; sichtweite: number }[] = [];
   private cache = new Map<string, GeladenesModell>();
   private aktuelle = new Map<string, PbrPlatzierung[]>();
   private ladenLaeuft = false;
@@ -130,7 +130,7 @@ export class PbrModelle {
         inst.instanceMatrix.needsUpdate = true;
         inst.computeBoundingSphere();
         this.gruppe.add(inst);
-        this.teile.push({ mesh: inst, orte });
+        this.teile.push({ mesh: inst, orte, sichtweite: def.sichtweite ?? 170 });
       }
     }
   }
@@ -139,7 +139,7 @@ export class PbrModelle {
   update(pos: THREE.Vector3): void {
     for (const t of this.teile) {
       t.mesh.visible = t.orte.some(
-        (p) => Math.hypot(p.x - pos.x, p.z - pos.z) < 170);
+        (p) => Math.hypot(p.x - pos.x, p.z - pos.z) < t.sichtweite);
     }
   }
 

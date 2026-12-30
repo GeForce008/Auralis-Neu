@@ -5019,10 +5019,91 @@ export const CATALOG: Record<string, CatalogEntry> = {
       return p.list;
     },
   },
+  // ---- PBR-Häuser/Bäume (Strang 2): echte CC0-Modelle statt prozedural.
+  // Häuser KayKit Medieval Hexagon (CC0, Kay Lousberg), Bäume Poly Haven
+  // (CC0, Fotogrammetrie, aggressiv dezimiert <15k Dreiecke, 512er
+  // Texturen) – Quellen/Autoren in LIZENZEN.md. Geometrie hier ist die
+  // maßgenaue Editor-Vorschau; im Spiel rendert pbr-modelle.ts das glTF.
+  // Kollision: Haus-Fußabdruck als Box, Baum nur Stamm-Kreis.
+  'pbr-haus-a': {
+    name: 'Fachwerkhaus klein (PBR-Modell)', category: 'PBR-Modelle', footprint: 2.6, height: 5.6,
+    build() {
+      const p = new Parts();
+      p.box(4.4, 0.5, 4.7, 'stone', 0x8d877c, 0, 0.25, 0);
+      p.box(4.0, 2.6, 4.3, 'plaster', 0xd8cfc0, 0, 1.8, 0);
+      p.prism(4.8, 2.2, 5.1, 'roof', 0x9a4438, 0, 3.1, 0);
+      p.box(0.9, 1.9, 0.12, 'planks', 0x6b4a30, 0, 1.35, 2.18);
+      p.box(0.7, 1.4, 0.7, 'stone', 0x7d766c, 1.2, 4.6, -0.8);
+      p.colliders.push({ x: 0, z: 0, w: 4.4, d: 4.7 });
+      return ende(p, 'pbr-haus-a');
+    },
+  },
+  'pbr-haus-b': {
+    name: 'Fachwerkhaus groß (PBR-Modell)', category: 'PBR-Modelle', footprint: 3.0, height: 7.2,
+    build() {
+      const p = new Parts();
+      p.box(4.5, 0.6, 5.6, 'stone', 0x8d877c, 0, 0.3, 0);
+      p.box(4.1, 3.9, 5.2, 'plaster', 0xd8cfc0, 0, 2.55, 0);
+      p.prism(4.9, 2.5, 6.2, 'roof', 0x9a4438, 0, 4.5, 0);
+      p.box(0.95, 2.0, 0.12, 'planks', 0x6b4a30, 0, 1.4, 2.63);
+      p.box(0.75, 1.6, 0.75, 'stone', 0x7d766c, -1.1, 6.2, -1.2);
+      p.colliders.push({ x: 0, z: 0, w: 4.5, d: 5.6 });
+      return ende(p, 'pbr-haus-b');
+    },
+  },
+  'pbr-haus-schmiede': {
+    name: 'Schmiede mit Esse (PBR-Modell)', category: 'PBR-Modelle', footprint: 4.0, height: 6.2,
+    build() {
+      const p = new Parts();
+      p.box(7.4, 0.5, 7.0, 'stone', 0x8d877c, 0, 0.25, 0);
+      p.box(3.6, 2.7, 4.6, 'plaster', 0xd0c4b2, -1.9, 1.85, 0);
+      p.prism(4.2, 1.9, 5.2, 'roof', 0x9a4438, -1.9, 3.2, 0);
+      p.cyl(1.55, 1.85, 3.6, 'stone', 0x9a948a, 1.9, 2.3, 0, 12);
+      p.cyl(0.62, 0.78, 1.6, 'stone', 0x7d766c, 1.9, 5.2, 0, 10);
+      p.box(1.1, 1.5, 0.14, 'plain', 0x3a2c22, 1.9, 1.15, 1.78);
+      p.colliders.push({ x: 0, z: 0, w: 7.4, d: 7.0 });
+      return ende(p, 'pbr-haus-schmiede');
+    },
+  },
+  'pbr-baum-tanne': {
+    name: 'Jungtanne (PBR, Foto-Textur)', category: 'PBR-Modelle', footprint: 0.35, height: 5.5,
+    build() {
+      const p = new Parts();
+      p.cyl(0.09, 0.16, 1.6, 'planks', 0x5d4630, 0, 0.8, 0, 8);
+      p.cone(1.9, 2.6, 'plain', 0x2e4c30, 0, 2.5, 0, 10);
+      p.cone(1.45, 2.3, 'plain', 0x35573a, 0, 3.7, 0, 10);
+      p.cone(0.95, 2.0, 'plain', 0x3d6242, 0, 4.8, 0, 9);
+      return p.list;
+    },
+  },
+  'pbr-baum-kiefer': {
+    name: 'Jungkiefer (PBR, Foto-Textur)', category: 'PBR-Modelle', footprint: 0.35, height: 6.0,
+    build() {
+      const p = new Parts();
+      p.cyl(0.09, 0.17, 2.4, 'planks', 0x6b4f36, 0, 1.2, 0, 8);
+      p.cone(1.8, 2.4, 'plain', 0x33543a, 0, 3.3, 0, 10);
+      p.cone(1.3, 2.2, 'plain', 0x3a5f42, 0.15, 4.6, 0.1, 10);
+      p.cone(0.8, 1.7, 'plain', 0x42684a, -0.1, 5.6, -0.05, 9);
+      return p.list;
+    },
+  },
+  'pbr-baum-laub': {
+    name: 'Laubbaum knorrig (PBR, Foto-Textur)', category: 'PBR-Modelle', footprint: 0.55, height: 6.5,
+    build() {
+      const p = new TreeParts();
+      p.wurzeln(0.5, 0x54402e);
+      p.limb(0, -0.1, 0, 0.25, 2.6, 0.1, 0.42, 0.24, 'planks', 0x5d4630);
+      p.limb(0.25, 2.4, 0.1, 1.7, 4.0, 0.6, 0.2, 0.09, 'planks', 0x5d4630);
+      p.limb(0.2, 2.5, 0.05, -1.6, 4.2, -0.5, 0.19, 0.09, 'planks', 0x54402e);
+      krone(p, 0.2, 5.1, 0, 2.3, 0x3a5c2e, 0x6d8a44, 31);
+      return p.list;
+    },
+  },
 };
 
 /** PBR-Typen: Spiel rendert glTF statt Katalog-Geometrie (Chunks überspringen). */
-export const PBR_TYPES = ['pbr-fass', 'pbr-kiste', 'pbr-tisch', 'pbr-felsen', 'pbr-bank', 'pbr-laterne', 'pbr-eimer', 'pbr-feuerstelle', 'pbr-farn'] as const;
+export const PBR_TYPES = ['pbr-fass', 'pbr-kiste', 'pbr-tisch', 'pbr-felsen', 'pbr-bank', 'pbr-laterne', 'pbr-eimer', 'pbr-feuerstelle', 'pbr-farn', 'pbr-haus-a', 'pbr-haus-b', 'pbr-haus-schmiede',
+  'pbr-baum-tanne', 'pbr-baum-kiefer', 'pbr-baum-laub'] as const;
 export function istPbrTyp(type: string): boolean {
   return (PBR_TYPES as readonly string[]).includes(type);
 }

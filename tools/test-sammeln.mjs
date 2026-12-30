@@ -95,8 +95,9 @@ for (const map of maps) {
       .every((k) => ['heuballen', 'heuschober'].includes(k.objektTyp)));
   check('Welt: Eis-Kristall (Bergdorf) ist kein Knoten',
     knoten.every((k) => k.objektTyp !== 'eis-kristall'));
-  check('Welt: kein Lehm-/Schwefel-Knoten ohne sichtbares Objekt',
-    knoten.every((k) => k.art !== 'lehmgrube' && k.art !== 'schwefel'));
+  check('Welt: Lehm nur an sichtbarer Lehmgrube, kein Schwefel ohne Objekt',
+    knoten.filter((k) => k.art === 'lehmgrube').every((k) => k.objektTyp === 'lehmgrube')
+    && knoten.every((k) => k.art !== 'schwefel'));
 }
 
 // 3) Eishöhle: Kristalle sind Deko, Stalagmiten Stein – kein Salz.

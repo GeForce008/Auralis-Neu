@@ -74,7 +74,8 @@ for (const datei of dateien) {
     for (const k of m[1].matchAll(/([a-z][a-z0-9-]*)\s*:/g)) merke(k[1], `${datei}:${zeileVon(m.index)}`);
   }
 }
-const fehlend = [...gefunden.keys()].filter((id) => !katalog.has(id));
+// Raid-Boss-IDs (endgame.ts) sind keine Items – Muster-Fehlalarm ausschließen.
+const fehlend = [...gefunden.keys()].filter((id) => !katalog.has(id) && !id.startsWith('raid-'));
 check(`Audit: alle ${gefunden.size} ID-Literale im Katalog`, fehlend.length === 0,
   fehlend.map((id) => `${id} (${gefunden.get(id).join(', ')})`).join('; '));
 

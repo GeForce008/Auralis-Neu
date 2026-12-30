@@ -1,6 +1,6 @@
 {
   "name": "auralis-neu",
-  "version": "1.8.0",
+  "version": "1.9.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -13,7 +13,11 @@
     "test:charakter": "node tools/test-charakter.mjs",
     "test:story": "node tools/test-story.mjs",
     "test:nachtraege": "node tools/test-nachtraege.mjs",
-    "test:editor": "node tools/test-editor-v171.mjs"
+    "test:editor": "node tools/test-editor-v171.mjs",
+    "test:kampf": "node tools/test-kampf.mjs",
+    "test:endgame": "node tools/test-endgame.mjs",
+    "test:touch": "node tools/test-touch.mjs",
+    "test:v190": "node tools/test-v190.mjs"
   },
   "dependencies": {
     "firebase": "^13.5.1",

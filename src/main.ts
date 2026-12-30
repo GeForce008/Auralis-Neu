@@ -28,6 +28,8 @@ import {
   type FigureAction, type CreatureAction,
 } from './entities/figures';
 import { Hud, SPIEL_VERSION, type GebietInfo, type Einstellungen } from './ui/hud';
+// TOUCH (Strang 5): Handy-Steuerung (nur auf Touch-Geräten sichtbar).
+import { TouchSteuerung } from './ui/touch';
 import {
   benchmarkAuswerten, benchmarkLogErstellen, benchmarkSysteminfo,
   type BenchmarkBericht, type BenchmarkSegment, type BenchmarkRohdaten,
@@ -54,7 +56,14 @@ import eishoehleText from './maps/eishoehle.json?raw';
 import salzgrotteText from './maps/salzgrotte.json?raw';
 import aschenreichText from './maps/aschenreich.json?raw';
 import aschenkernText from './maps/aschenkern.json?raw';
-import { Inventar, startInventar, itemDef } from './game/items';
+import { Inventar, startInventar, itemDef, type WaffenArt } from './game/items';
+import {
+  KampfSystem, WAFFEN_LABELS, WAFFEN_STUFEN_XP, faehigkeitenFuer,
+  schwererFaktor, schwereLadung, staggerDauer, xpFuerTreffer,
+  AUSWEICHEN_DISTANZ, AUSWEICHEN_DAUER, SCHWER_AUSDAUER,
+  SCHWER_COOLDOWN_FAKTOR, KRIT_CHANCE_BASIS, KRIT_FAKTOR,
+  type FaehigkeitDef,
+} from './game/kampf';
 import { LootSystem, lootFuerGegner, dropName } from './game/loot';
 import { QuestSystem } from './game/quests';
 import { ALLE_QUESTS, ALLE_LORE, CHARAKTERE, npcErinnerung } from './game/story';
@@ -69,6 +78,12 @@ import {
   GasthausBuffs, GildenStand, GASTHAUS_KARTE, GASTHAEUSER, BEISPIELGILDEN,
   GILDEN_GRUENDUNG, RANG_LABELS, buffsKombinieren, type BuffWirkung,
 } from './game/gasthaus-gilde';
+import {
+  WELTBOSSE, weltbossStatus, BossKampf, RAID, RaidLauf, PVP_ZONE,
+  herausfordererFuer, PVP_NIEDERLAGE_EHRE, pvpRangliste, pvpRangTitel,
+  GILDEN_KRIEG, kriegWelle, kriegVerbuendete, KriegLauf, EndgameStand,
+  type WeltbossDef, type RaidBossDef, type EndgameBelohnung,
+} from './game/endgame';
 import { patrolZiel, heimatKorrigieren, type HindernisKreis } from './game/npc-ziele';
 import { NachtlichtPool, type LichtQuelle } from './engine/nachtlicht';
 import { GRAFIK_UNIFORMS } from './engine/grafik-material';
@@ -305,6 +320,17 @@ let erstePerson = (() => { try { return localStorage.getItem('auralis-neu-ansich
 let zielen = false;
 let bogenLaedt = false;
 let bogenLadung = 0;
+// Kampf wie New World (Strang 3, game/kampf.ts): Ausdauer/Blocken/
+// Ausweichen/Fähigkeiten 1-2-3/Waffen-Fortschritt. Tasten: Alt =
+// Ausweichen (wie bisher), F halten = Blocken, 1/2/3 = Fähigkeiten
+// (E Interagieren, Q Trank, R Bauen – darum nicht Q/E/R).
+const kampf = new KampfSystem();
+let dashT = 0;
+let dashDauer = AUSWEICHEN_DAUER;
+let dashDistanz = AUSWEICHEN_DISTANZ;
+const dashRichtung = new THREE.Vector3(0, 0, -1);
+let linkeMaustasteSeit = 0; // performance.now() beim Drücken, 0 = los
+let ausdauerHinweisT = 0;   // Toast-Drossel „Ausdauer leer“
 let bogenKlangT = 0;
 let trefferMarkeT = 0;
 let schwimmt = false;
@@ -317,6 +343,7 @@ const spielerAktion = new AktionsSpieler();
 scene.add(camera); // für Viewmodel (Waffe in Ego-Ansicht)
 let viewWeapon: THREE.Group | null = null;
 function waffenArtJetzt(): string { return inventar.ausgeruesteteDef('waffe')?.waffenArt ?? 'schwert'; }
+function waffenArtTyp(): WaffenArt { return waffenArtJetzt() as WaffenArt; }
 function istFernkampf(): boolean { const a = waffenArtJetzt(); return a === 'bogen' || a === 'stab' || a === 'armbrust'; }
 function viewWeaponNeu(): void {
   if (viewWeapon) { camera.remove(viewWeapon); disposeFigure(viewWeapon); }
@@ -358,7 +385,11 @@ interface RuntimeNpc {
   hpBar: HpBar;
   cart?: Cart; horse?: Creature; routeIdx?: number; routeDir?: number; routeWait?: number;
   aktion?: AktionsSpieler; todT?: number; sprechenT?: number;
+  /** Taumeln nach schwerem Treffer/Fähigkeit: keine Bewegung/Angriff. */
+  staggerT?: number;
   kiId?: string; ereignisId?: string; kiAktion?: string;
+  /** Endgame-Tag (Strang 4): 'weltboss:<id>' | 'raid:<id>' | 'pvp' | 'krieg' | 'krieg-ally' | 'add'. */
+  endgameId?: string;
 }
 let npcs: RuntimeNpc[] = [];
 let portalVisuals: { def: MapPortal; group: THREE.Group; ring: THREE.Mesh }[] = [];
@@ -533,6 +564,7 @@ const hud = new Hud(document.getElementById('ui')!, {
     } else if (aktion === 'heiltrank') usePotion();
   },
   onDienstWeg: (ort) => log.info(`Weg zeigen: ${ort.name}`),
+  onFaehigkeit: (index) => faehigkeitAusloesen(index),
   onResume: () => { paused = false; hud.showEsc(false); mausFangen(); },
   onMainMenu: () => { charakterSpeichernBald(); charakterSlotsAnzeigen(); paused = true; hud.showEsc(false); hud.showMenu(true); started = false; mausFreigeben(); },
   onDialogClose: () => { hud.hideDialog(); mausFangen(); },
@@ -616,6 +648,10 @@ einstellungenAnwenden(hud.einstellungen);
 interface StandV160 {
   name: string; erstellungFertig: boolean; berufe: BerufeStand;
   buffs: unknown; gilde: unknown; spielTag: number; kapitelGesehen: number[];
+  /** Waffen-Fortschritt (Kampf); fehlt in alten Ständen = Stufe 1 überall. */
+  kampf?: unknown;
+  /** Endgame (Strang 4), optional: alte Saves ohne Feld laden als frisch. */
+  endgame?: unknown;
 }
 const STAND_V160_KEY = 'auralis-neu-stand-v160';
 const hatteAnpassung = (() => {
@@ -626,6 +662,7 @@ let erstellungFertig = false;
 let berufeStand: BerufeStand = {};
 let gasthausBuffs = new GasthausBuffs();
 let gildenStand = new GildenStand();
+let endgameStand = new EndgameStand();
 let spielTag = 1;
 let kapitelGesehen = new Set<number>();
 const weltEreignisse = new WeltEreignisse();
@@ -642,6 +679,8 @@ function standV160Snapshot(): StandV160 {
     name: spielerName, erstellungFertig, berufe: { ...berufeStand },
     buffs: gasthausBuffs.serialisieren(), gilde: gildenStand.serialisieren(),
     spielTag, kapitelGesehen: [...kapitelGesehen],
+    endgame: endgameStand.serialisieren(),
+    kampf: kampf.serialisieren(),
   };
 }
 function standV160Anwenden(roh: unknown): void {
@@ -652,10 +691,12 @@ function standV160Anwenden(roh: unknown): void {
   if (d.berufe && typeof d.berufe === 'object') berufeStand = { ...d.berufe };
   gasthausBuffs = GasthausBuffs.laden(d.buffs);
   gildenStand = GildenStand.laden(d.gilde);
+  endgameStand = EndgameStand.laden(d.endgame); // alte Saves: Feld fehlt -> frisch
   if (typeof d.spielTag === 'number' && d.spielTag >= 1) spielTag = Math.floor(d.spielTag);
   if (Array.isArray(d.kapitelGesehen)) {
     kapitelGesehen = new Set(d.kapitelGesehen.filter((k) => typeof k === 'number'));
   }
+  kampf.laden(d.kampf); // alte Stände ohne Feld: alles Stufe 1, kein Fehler
   hud.setBerufe(berufeStand);
 }
 function standV160Speichern(): void {
@@ -669,13 +710,16 @@ try {
 } catch { /* frischer Stand */ }
 if (hatteAnpassung && !erstellungFertig) erstellungFertig = true; // Altspieler nicht neu erstellen lassen
 
-/** Alle Buff-Quellen kombiniert: Gasthaus + Gilde + Welt-Ereignisse. */
+/** Alle Buff-Quellen kombiniert: Gasthaus + Gilde + Welt-Ereignisse
+ *  + Endgame (erobertes Kriegsgebiet = +5 % Gold). */
 function buffFaktoren(): BuffWirkung {
   const e = weltEreignisse.faktoren();
-  return buffsKombinieren(gasthausBuffs.faktoren(), gildenStand.faktoren(), {
+  const f = buffsKombinieren(gasthausBuffs.faktoren(), gildenStand.faktoren(), {
     xpFaktor: e.xp, goldFaktor: e.gold, schadenFaktor: e.schaden,
     maxHpBonus: 0, tempoFaktor: 1,
   });
+  f.goldFaktor *= endgameStand.goldFaktor(gildenStand.gilde?.name ?? null);
+  return f;
 }
 const effektivesMaxHp = (): number => player.maxHp + buffFaktoren().maxHpBonus;
 const goldMitBuff = (betrag: number): number =>
@@ -825,6 +869,11 @@ function gasthausOeffnen(wirtName: string): void {
         },
       })),
       {
+        label: '🏆 Gerüchte: Weltbosse, Raid, Arena, Gilden-Krieg',
+        detail: 'Endgame-Übersicht mit Terminen und Rangliste',
+        aktion: () => endgamePanelOeffnen(),
+      },
+      {
         label: '🪞 Spiegeltisch – Aussehen ändern',
         detail: 'Frisur, Bart, Kleidung und Farben, Kamera von vorne',
         aktion: () => { wahlPanelSchliessen(); spiegelOeffnen(); },
@@ -891,8 +940,595 @@ function gildeOeffnen(): void {
       },
     });
   }
+  optionen.push({
+    label: '🏆 Endgame: Weltbosse · Raid · PvP-Arena · Gilden-Krieg',
+    detail: 'Termine, Sperren, Ehre und Rangliste ansehen / starten',
+    aktion: () => endgamePanelOeffnen(),
+  });
   wahlPanelZeigen('🛡 Gildenhaus', status, optionen);
   log.info(`Gildenhaus geöffnet (Gilde: ${gildenStand.anzeige() ?? 'keine'})`);
+}
+
+
+// ---------- Endgame (Strang 4): Weltbosse, Raid, PvP-Arena, Gilden-Krieg ----------
+// Logik/Daten: game/endgame.ts. Hier nur Spawnen/Anzeige/Beute.
+// EHRLICH: Einzelspieler – PvP/Gilden-Krieg laufen gegen NPC-Kämpfer,
+// das sagen Panel + Hilfe auch so. Einstieg: Gildenhaus/Gasthaus-Panel.
+interface WeltbossRuntime { npc: RuntimeNpc; kampf: BossKampf; instanzTag: number }
+const weltbossRuntime = new Map<string, WeltbossRuntime>();
+const weltbossGemeldet = new Set<string>();
+const raidLauf = new RaidLauf();
+let raidBossNpc: RuntimeNpc | null = null;
+let raidKampf: BossKampf | null = null;
+const pvp = { inZone: false, npc: null as RuntimeNpc | null,
+  def: null as ReturnType<typeof herausfordererFuer>['def'] | null,
+  siegeInFolge: 0, spawnTimer: 0 };
+const kriegLauf = new KriegLauf();
+const kriegGegner = new Set<RuntimeNpc>();
+const kriegAllies: { npc: RuntimeNpc; cd: number }[] = [];
+let flaecheWarnung: { mesh: THREE.Mesh; x: number; z: number; bossName: string } | null = null;
+let endgameMarkierungen: THREE.Group | null = null;
+/** Arena + Kriegs-Feldlager sichtbar markieren (roter Ring + Schild). */
+function endgameMarkierungenSetzen(): void {
+  if (endgameMarkierungen || map?.id !== WELT_ID || !terrain) return;
+  const gruppe = new THREE.Group();
+  for (const z of [
+    { x: PVP_ZONE.x, z: PVP_ZONE.z, r: PVP_ZONE.radius, label: '🏟 Arena – Kampfzone (NPC-Herausforderer)' },
+    { x: GILDEN_KRIEG.x, z: GILDEN_KRIEG.z, r: GILDEN_KRIEG.radius, label: '⚔ Feldlager – Gilden-Krieg' },
+  ]) {
+    const ring = new THREE.Mesh(new THREE.RingGeometry(z.r - 1.2, z.r, 64),
+      new THREE.MeshBasicMaterial({ color: 0xc0392b, transparent: true, opacity: 0.55,
+        side: THREE.DoubleSide, depthWrite: false }));
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.set(z.x, terrain.groundAt(z.x, z.z) + 0.22, z.z);
+    gruppe.add(ring);
+    const schild = makeNameSprite(z.label, '#ff9a8a');
+    schild.scale.set(7, 1.75, 1);
+    schild.position.set(z.x, terrain.groundAt(z.x, z.z) + 5.2, z.z);
+    gruppe.add(schild);
+  }
+  scene.add(gruppe);
+  endgameMarkierungen = gruppe;
+}
+let endgameZiel: { x: number; z: number; label: string; mapId: string } | null = null;
+let endgameStatusTimer = 0;
+
+// Boss-/Status-Banner oben mittig (eigenes DOM wie wahlPanel, kein CSS nötig).
+const endgameBanner = document.createElement('div');
+endgameBanner.style.cssText = 'position:fixed;left:50%;top:64px;transform:translateX(-50%);'
+  + 'z-index:55;width:min(520px,92vw);padding:8px 14px;text-align:center;pointer-events:none;'
+  + 'background:rgba(24,16,10,.82);border:1px solid #c0392b;border-radius:10px;'
+  + 'color:#f2ead6;font-family:Georgia,serif;display:none';
+document.getElementById('ui')!.appendChild(endgameBanner);
+function endgameBannerZeigen(titel: string, hpAnteil: number | null, zeile: string): void {
+  const balken = hpAnteil === null ? '' :
+    `<div style="height:10px;background:#3a2a1c;border-radius:5px;margin:5px 0;overflow:hidden">`
+    + `<div style="height:100%;width:${Math.max(0, Math.min(100, hpAnteil * 100)).toFixed(1)}%;`
+    + `background:linear-gradient(90deg,#c0392b,#e67e22)"></div></div>`;
+  endgameBanner.innerHTML = `<div style="font-weight:700">☠ ${titel}</div>${balken}`
+    + `<div style="font-size:13px;opacity:.92">${zeile}</div>`;
+  endgameBanner.style.display = 'block';
+}
+
+function endgameNpcSpawnen(name: string, level: number, x: number, z: number,
+                           tag: string, patrol = 14): RuntimeNpc | null {
+  if (!terrain || !map) return null;
+  const rt = npcErstellen({ id: `endgame-${tag}-${Math.round(x)}-${Math.round(z)}`,
+    name, kind: 'gegner', level, x, z, ry: Math.random() * Math.PI * 2, patrol } as MapNpc,
+    terrain, true);
+  rt.endgameId = tag;
+  rt.aggroT = 12;
+  return rt;
+}
+function endgameNpcEntfernen(n: RuntimeNpc): void {
+  scene.remove(n.group); disposeFigure(n.group); n.hpBar.dispose();
+  ki.entferne(kiIdVon(n)); kiRegistriert.delete(kiIdVon(n));
+  const i = npcs.indexOf(n);
+  if (i >= 0) npcs.splice(i, 1);
+}
+function endgameBelohnung(b: EndgameBelohnung, label: string): void {
+  const gold = goldMitBuff(b.gold);
+  player.gold += gold;
+  for (const it of b.items) itemErhalten(it.id, it.anzahl, true);
+  hud.toast(`🎁 ${label}: +${gold} Gold · +${b.xp} XP`
+    + (b.items.length ? ` · ${b.items.map((i) => `${itemDef(i.id)?.name ?? i.id} ×${i.anzahl}`).join(', ')}` : ''));
+  gainXp(b.xp);
+  updateStatsHud();
+}
+/** Enrage-Schadensfaktor für den NPC-Angriff in logicStep. */
+function endgameSchadenFaktor(n: RuntimeNpc): number {
+  if (raidBossNpc === n && raidKampf) return raidKampf.schadenFaktor();
+  for (const r of weltbossRuntime.values())
+    if (r.npc === n) return r.kampf.schadenFaktor();
+  return 1;
+}
+function endgameTrackerText(): string | null {
+  const teile: string[] = [];
+  if (raidLauf.aktiv) teile.push(raidLauf.trackerText());
+  if (kriegLauf.aktiv) teile.push(kriegLauf.trackerText());
+  if (pvp.inZone) teile.push(`🏟 Arena: ${endgameStand.daten.pvpEhre} Ehre (${pvpRangTitel(endgameStand.daten.pvpEhre)})`
+    + (pvp.npc?.alive ? ` · Gegner: ${pvp.npc.def.name}` : ' · nächster Herausforderer kommt …'));
+  for (const [id, r] of weltbossRuntime)
+    if (r.npc.alive) teile.push(`☠ Weltboss aktiv: ${WELTBOSSE.find((w) => w.id === id)?.name ?? id}`);
+  return teile.length ? teile.join(' · ') : null;
+}
+
+// --- Weltbosse: Zeitplan, Ankündigung, Spawn/Abzug ---
+function weltbossTick(): void {
+  for (const def of WELTBOSSE) {
+    const st = weltbossStatus(def, spielTag, wetter.stunde,
+      endgameStand.daten.weltbossBesiegt[def.id] ?? null);
+    const meldeKey = `${def.id}:${st.instanzTag}:${st.phase}`;
+    if (started && (st.phase === 'angekuendigt' || st.phase === 'aktiv')
+      && !weltbossGemeldet.has(meldeKey)) {
+      weltbossGemeldet.add(meldeKey);
+      hud.toast(st.text);
+      log.info(`Weltboss ${def.id}: ${st.phase} (Tag ${st.instanzTag})`);
+      if (st.phase === 'aktiv') {
+        endgameZiel = { x: def.x, z: def.z, label: def.name, mapId: WELT_ID };
+        updateQuestHud();
+      }
+    }
+    const lauf = weltbossRuntime.get(def.id);
+    if (st.phase === 'aktiv' && !lauf && started && map?.id === WELT_ID) {
+      const npc = endgameNpcSpawnen(def.name, def.level, def.x, def.z, `weltboss:${def.id}`, 18);
+      if (npc) {
+        npc.group.scale.setScalar(1.55); // Weltboss = deutlich größer
+        weltbossRuntime.set(def.id, { npc, instanzTag: st.instanzTag,
+          kampf: new BossKampf({ name: def.name, addsAnzahl: def.adds.anzahl, flaeche: def.flaeche }) });
+        effekte.teleportGlitzer(npc.pos.clone().add(new THREE.Vector3(0, 1, 0)), 0xff6a3a);
+        log.info(`Weltboss gespawnt: ${def.name} (${npc.hp} HP) bei ${def.x},${def.z}`);
+        updateQuestHud();
+      }
+    } else if (st.phase !== 'aktiv' && lauf) {
+      if (lauf.npc.alive) {
+        hud.toast(`☠ ${def.name} zieht sich zurück – Zeitfenster vorbei. ${st.text}`);
+        endgameNpcEntfernen(lauf.npc);
+      }
+      weltbossRuntime.delete(def.id);
+      updateQuestHud();
+    }
+  }
+}
+
+// --- Boss-Phasen: Adds, Flächenangriff mit Warnkreis, Enrage ---
+function bossKampfTick(npc: RuntimeNpc, kampf: BossKampf,
+                       def: { name: string; adds: { name: string; level: number; anzahl: number } },
+                       dt: number): void {
+  if (!npc.alive || !started || paused) return;
+  const dist = npc.pos.distanceTo(player.pos);
+  for (const ev of kampf.tick(dt, npc.maxHp > 0 ? npc.hp / npc.maxHp : 0, dist < 48)) {
+    if (ev.art === 'phase' || ev.art === 'enrage') {
+      hud.toast(ev.text); sound.fehler();
+      effekte.teleportGlitzer(npc.pos.clone().add(new THREE.Vector3(0, 1, 0)), 0xff3a2a);
+      log.info(`Boss ${def.name}: ${ev.text}`);
+    } else if (ev.art === 'adds') {
+      for (let i = 0; i < ev.anzahl; i++) {
+        const a = (i / ev.anzahl) * Math.PI * 2;
+        endgameNpcSpawnen(def.adds.name, def.adds.level,
+          npc.pos.x + Math.sin(a) * 5, npc.pos.z + Math.cos(a) * 5, 'add', 16);
+      }
+      hud.toast(`☠ ${def.name} ruft ${ev.anzahl}× ${def.adds.name} (Stufe ${def.adds.level})!`);
+    } else if (ev.art === 'flaeche-warnung') {
+      if (flaecheWarnung) { scene.remove(flaecheWarnung.mesh); }
+      const mesh = new THREE.Mesh(new THREE.CircleGeometry(ev.radius, 36),
+        new THREE.MeshBasicMaterial({ color: 0xff2a1a, transparent: true, opacity: 0.4,
+          side: THREE.DoubleSide, depthWrite: false }));
+      mesh.rotation.x = -Math.PI / 2;
+      const y = terrain ? terrain.groundAt(player.pos.x, player.pos.z) : player.pos.y;
+      mesh.position.set(player.pos.x, y + 0.18, player.pos.z);
+      scene.add(mesh);
+      flaecheWarnung = { mesh, x: player.pos.x, z: player.pos.z, bossName: def.name };
+      hud.toast(`🔴 Flächenangriff von ${def.name} – raus aus dem roten Kreis!`);
+    } else if (ev.art === 'flaeche-explosion') {
+      const w = flaecheWarnung;
+      if (w) { scene.remove(w.mesh); flaecheWarnung = null; }
+      const zx = w?.x ?? player.pos.x, zz = w?.z ?? player.pos.z;
+      effekte.trefferFunken(new THREE.Vector3(zx, player.pos.y + 0.6, zz), 0xff5a2a, 70);
+      sound.schaden();
+      if (Math.hypot(player.pos.x - zx, player.pos.z - zz) <= ev.radius)
+        hurtPlayer(ev.schaden, `${def.name} (Flächenangriff)`);
+      else hud.toast('💨 Flächenangriff ausgewichen!');
+    }
+  }
+}
+
+// --- Raid: 3 Bosse im Aschenkern, wöchentliche Sperre ---
+function raidBossSpawnen(def: RaidBossDef): void {
+  const npc = endgameNpcSpawnen(def.name, def.level, def.x, def.z, `raid:${def.id}`, 12);
+  if (!npc) return;
+  npc.group.scale.setScalar(1.35);
+  raidBossNpc = npc;
+  raidKampf = new BossKampf({ name: def.name, addsAnzahl: def.adds.anzahl, flaeche: def.flaeche });
+  endgameZiel = { x: def.x, z: def.z, label: def.name, mapId: RAID.mapId };
+  hud.toast(`👑 Raid-Boss ${raidLauf.bossIndex + 1}/${RAID.bosse.length}: ${def.name} (Stufe ${def.level}) wartet im Norden des Aschenkerns.`);
+  log.info(`Raid-Boss gespawnt: ${def.name} (${npc.hp} HP)`);
+  updateQuestHud();
+}
+async function raidStarten(): Promise<void> {
+  if (player.level < RAID.minLevel) {
+    hud.toast(`⚠ Raid erst ab Stufe ${RAID.minLevel} (empfohlen ${RAID.empfohlen}, du: ${player.level}).`);
+    sound.fehler(); return;
+  }
+  if (endgameStand.raidGesperrt(new Date())) {
+    hud.toast('🔒 Raid diese Woche schon geschafft – Sperre bis Montag. Der normale Aschenkern bleibt offen.');
+    sound.fehler(); return;
+  }
+  if (raidLauf.aktiv) { hud.toast('👑 Raid läuft schon – Navi zeigt zum Boss.'); return; }
+  wahlPanelSchliessen();
+  if (map?.id !== RAID.mapId) {
+    traveling = true;
+    try { await loadMap(RAID.mapId); } catch (err) { showFatal(err); return; }
+    finally { traveling = false; }
+  }
+  // Normaler Map-Malachar würde sonst doppelt neben dem Raidboss stehen.
+  for (const n of npcs)
+    if (n.def.name.includes('Malachar') && !n.endgameId) {
+      n.alive = false; n.group.visible = false; n.respawnT = 1e9;
+    }
+  raidLauf.starten();
+  hud.toast(`👑 ${RAID.name} gestartet (Solo gegen NPC-Bosse, empfohlen Stufe ${RAID.empfohlen}).`);
+  raidBossSpawnen(RAID.bosse[0]);
+  mausFangen();
+}
+
+// --- PvP-Arena: NPC-Herausforderer, Ehre, Rangliste ---
+function pvpHerausfordererSpawnen(): void {
+  const { def, level } = herausfordererFuer(pvp.siegeInFolge, player.level);
+  const a = Math.random() * Math.PI * 2;
+  const npc = endgameNpcSpawnen(def.name, level,
+    PVP_ZONE.x + Math.sin(a) * 14, PVP_ZONE.z + Math.cos(a) * 14, 'pvp', 30);
+  if (!npc) return;
+  pvp.npc = npc; pvp.def = def;
+  hud.toast(`🏟 ${def.name} (Stufe ${level}, NPC-Kämpfer) fordert dich heraus! Sieg = +${def.ehre} Ehre, +${def.gold} Gold.`);
+  log.info(`PvP-Arena: Herausforderer ${def.name} Stufe ${level}`);
+  updateQuestHud();
+}
+function pvpTick(dt: number): void {
+  const inZone = map?.id === WELT_ID
+    && Math.hypot(player.pos.x - PVP_ZONE.x, player.pos.z - PVP_ZONE.z) < PVP_ZONE.radius;
+  if (inZone && !pvp.inZone && started) {
+    pvp.inZone = true; pvp.siegeInFolge = 0; pvp.spawnTimer = 1.2;
+    hud.toast(`⚠🏟 ${PVP_ZONE.name}: Kampfzone! NPC-Herausforderer greifen an (keine echten Spieler). Rauslaufen beendet es.`);
+    log.info('PvP-Arena betreten');
+    updateQuestHud();
+  } else if (!inZone && pvp.inZone) {
+    pvp.inZone = false;
+    if (pvp.npc?.alive) endgameNpcEntfernen(pvp.npc);
+    pvp.npc = null; pvp.def = null;
+    hud.toast(`🏟 Arena verlassen. Ehre: ${endgameStand.daten.pvpEhre} (${pvpRangTitel(endgameStand.daten.pvpEhre)}).`);
+    updateQuestHud();
+  }
+  if (pvp.inZone && started && !paused) {
+    if (pvp.npc?.alive) pvp.npc.aggroT = 12; // Herausforderer jagt dich in der Zone
+    else if (!pvp.npc) {
+      pvp.spawnTimer -= dt;
+      if (pvp.spawnTimer <= 0) pvpHerausfordererSpawnen();
+    }
+  }
+}
+
+// --- Gilden-Krieg: Wellen um das Feldlager, Verbündete kämpfen mit ---
+function kriegWelleSpawnen(): void {
+  for (const g of kriegWelle(kriegLauf.welle, player.level, kriegLauf.gegnerGilde)) {
+    const a = Math.random() * Math.PI * 2, r = 8 + Math.random() * 14;
+    const npc = endgameNpcSpawnen(g.name, g.level,
+      GILDEN_KRIEG.x + Math.sin(a) * r, GILDEN_KRIEG.z + Math.cos(a) * r, 'krieg', 26);
+    if (npc) kriegGegner.add(npc);
+  }
+  hud.toast(`⚔ Krieg-Welle ${kriegLauf.welle}/${GILDEN_KRIEG.wellen}: ${kriegLauf.gegnerUebrig} Kämpfer der ${kriegLauf.gegnerGilde}!`);
+  updateQuestHud();
+}
+function kriegStarten(): void {
+  const eigene = gildenStand.gilde;
+  if (!eigene) {
+    hud.toast('⚠ Für den Gilden-Krieg brauchst du eine Gilde (beitreten oder gründen).');
+    sound.fehler(); return;
+  }
+  if (kriegLauf.aktiv) { hud.toast('⚔ Krieg läuft schon – Navi zeigt zum Feldlager.'); return; }
+  if (endgameStand.daten.kriegLetzterTag >= spielTag) {
+    hud.toast('⚠ Heute war schon ein Gilden-Krieg – morgen wieder (ein Krieg pro Spieltag).');
+    sound.fehler(); return;
+  }
+  const gegner = BEISPIELGILDEN.find((g) => g.id !== eigene.id) ?? BEISPIELGILDEN[0];
+  wahlPanelSchliessen();
+  kriegLauf.starten(eigene.name, gegner.name);
+  endgameStand.daten.kriegLetzterTag = spielTag;
+  standV160Speichern();
+  endgameZiel = { x: GILDEN_KRIEG.x, z: GILDEN_KRIEG.z,
+    label: `Gilden-Krieg: ${GILDEN_KRIEG.gebiet}`, mapId: WELT_ID };
+  // Verbündete Gilden-NPCs (wache = greift den Spieler nie an, kämpft per Tick).
+  for (const v of kriegVerbuendete(eigene.name, player.level)) {
+    if (!terrain) break;
+    const rt = npcErstellen({ id: `endgame-ally-${v.name}`, name: v.name, kind: 'wache',
+      level: v.level, x: GILDEN_KRIEG.x - 10, z: GILDEN_KRIEG.z + 6,
+      ry: 0, patrol: 0 } as MapNpc, terrain, true);
+    rt.endgameId = 'krieg-ally';
+    rt.maxHp = 420 + v.level * 30; rt.hp = rt.maxHp;
+    kriegAllies.push({ npc: rt, cd: 0 });
+  }
+  kriegWelleSpawnen();
+  hud.toast(`⚔ Gilden-Krieg: „${eigene.name}“ gegen „${gegner.name}“ um das ${GILDEN_KRIEG.gebiet}. `
+    + `Ziel: ${GILDEN_KRIEG.zielPunkte} Punkte. Folge dem ◆-Marker! (NPC-Kämpfer, kein Multiplayer)`);
+  log.info(`Gilden-Krieg gestartet: ${eigene.name} vs ${gegner.name}`);
+  mausFangen();
+}
+function kriegBeenden(ausgang: 'sieg' | 'niederlage'): void {
+  const punkte = kriegLauf.punkte;
+  endgameStand.daten.kriegPunkteGesamt += punkte;
+  if (ausgang === 'sieg') {
+    endgameStand.daten.kriegSiege++;
+    endgameStand.daten.gebietBesitzer = kriegLauf.eigeneGilde;
+    hud.toast(`🏆 Gilden-Krieg GEWONNEN (${punkte} Punkte)! Das Feldlager gehört „${kriegLauf.eigeneGilde}“ (+5 % Gold).`);
+    endgameBelohnung({ gold: GILDEN_KRIEG.belohnungSieg.gold, xp: GILDEN_KRIEG.belohnungSieg.xp,
+      items: [{ id: 'goldbarren', anzahl: 1 }] }, 'Kriegsbeute');
+    sound.levelUp();
+  } else {
+    endgameStand.daten.kriegNiederlagen++;
+    hud.toast(`⚔ Gilden-Krieg verloren (${punkte}/${GILDEN_KRIEG.zielPunkte} Punkte). Das Feldlager bleibt umkämpft – morgen neuer Versuch.`);
+    sound.fehler();
+  }
+  kriegLauf.beenden();
+  for (const n of [...kriegGegner]) if (n.alive) endgameNpcEntfernen(n);
+  kriegGegner.clear();
+  for (const a of kriegAllies) if (a.npc.alive) endgameNpcEntfernen(a.npc);
+  kriegAllies.length = 0;
+  if (endgameZiel?.label.startsWith('Gilden-Krieg')) endgameZiel = null;
+  standV160Speichern();
+  updateQuestHud();
+}
+function kriegTick(dt: number): void {
+  if (!kriegLauf.aktiv) return;
+  if (map?.id !== WELT_ID) { // Map gewechselt: Krieg verfällt ohne Strafe
+    hud.toast('⚔ Gilden-Krieg abgebrochen (Gebiet verlassen).');
+    kriegLauf.beenden();
+    kriegGegner.clear(); kriegAllies.length = 0;
+    updateQuestHud();
+    return;
+  }
+  const nah = Math.hypot(player.pos.x - GILDEN_KRIEG.x, player.pos.z - GILDEN_KRIEG.z)
+    < GILDEN_KRIEG.radius + 35;
+  if (!started || paused || !nah) return; // Timer/Kampf erst, wenn du da bist
+  const ausgang = kriegLauf.tick(dt);
+  if (ausgang !== 'laeuft') { kriegBeenden(ausgang); return; }
+  // Verbündete: nächsten Feind jagen und zuschlagen.
+  for (const ally of kriegAllies) {
+    const n = ally.npc;
+    if (!n.alive) continue;
+    ally.cd -= dt;
+    let ziel: RuntimeNpc | null = null, bestD = Infinity;
+    for (const g of kriegGegner) {
+      if (!g.alive) continue;
+      const d = g.pos.distanceTo(n.pos);
+      if (d < bestD) { bestD = d; ziel = g; }
+    }
+    if (!ziel) continue;
+    const yaw = Math.atan2(ziel.pos.x - n.pos.x, ziel.pos.z - n.pos.z);
+    if (bestD > 1.8) {
+      n.speedNow = npcBewegen(n, yaw, 3.6, dt);
+      // logicStep kennt die Ally-Bewegung nicht (speedNow=0) -> selbst animieren.
+      if (n.fig) animateFigure(n.fig, dt, n.speedNow, -1);
+      n.group.position.copy(n.pos); n.group.rotation.y = n.yaw;
+    } else {
+      n.speedNow = 0; n.yaw = yaw;
+      if (ally.cd <= 0) {
+        ally.cd = 1.4;
+        if (!n.aktion) n.aktion = new AktionsSpieler();
+        n.aktion.trigger('sammeln', 0.45, 3);
+        const dmg = Math.round(14 + n.def.level * 2.2);
+        ziel.hp -= dmg;
+        ziel.hpBar.set(Math.max(0, ziel.hp / ziel.maxHp));
+        effekte.trefferFunken(ziel.pos.clone().add(new THREE.Vector3(0, 1.3, 0)), 0xffd75e, 14);
+        if (ziel.hp <= 0) killNpc(ziel);
+      }
+    }
+  }
+}
+
+// --- Kill-/Tod-Hooks (aus killNpc / hurtPlayer) ---
+function endgameKill(n: RuntimeNpc): void {
+  if (!n.endgameId) return;
+  n.respawnT = 1e9; // Endgame-Gegner respawnen nie von selbst
+  const tag = n.endgameId;
+  if (tag.startsWith('weltboss:')) {
+    const def = WELTBOSSE.find((w) => w.id === tag.slice(9));
+    const lauf = def ? weltbossRuntime.get(def.id) : undefined;
+    if (def && lauf) {
+      endgameStand.daten.weltbossBesiegt[def.id] = lauf.instanzTag;
+      endgameStand.daten.weltbossSiege++;
+      weltbossRuntime.delete(def.id);
+      hud.toast(`🏆 WELTBOSS GELEGT: ${def.name}! Siege gesamt: ${endgameStand.daten.weltbossSiege}.`);
+      endgameBelohnung(def.belohnung, 'Weltboss-Beute');
+      sound.levelUp();
+      if (endgameZiel?.label === def.name) endgameZiel = null;
+      standV160Speichern(); updateQuestHud();
+    }
+  } else if (tag.startsWith('raid:') && raidLauf.aktiv) {
+    const def = RAID.bosse.find((b) => b.id === tag.slice(5));
+    if (def) endgameBelohnung(def.belohnung, `Raid-Beute (${def.name})`);
+    raidBossNpc = null; raidKampf = null;
+    const r = raidLauf.bossBesiegt();
+    if (r.geschafft) {
+      endgameStand.raidSieg(new Date());
+      hud.toast(`👑 RAID GESCHAFFT! Malachars Thron ist dein. Siege: ${endgameStand.daten.raidSiege}. Sperre bis Montag.`);
+      sound.levelUp();
+      endgameZiel = null;
+    } else if (r.naechster) {
+      hud.toast(`👑 Boss gelegt! Weiter zu Boss ${raidLauf.bossIndex + 1}/${RAID.bosse.length}.`);
+      raidBossSpawnen(r.naechster);
+    }
+    standV160Speichern(); updateQuestHud();
+  } else if (tag === 'pvp' && pvp.def) {
+    endgameStand.daten.pvpEhre += pvp.def.ehre;
+    endgameStand.daten.pvpSiege++;
+    pvp.siegeInFolge++;
+    player.gold += goldMitBuff(pvp.def.gold);
+    hud.toast(`🏟 Arena-Sieg! +${pvp.def.ehre} Ehre (gesamt ${endgameStand.daten.pvpEhre}, ${pvpRangTitel(endgameStand.daten.pvpEhre)}) · +${pvp.def.gold} Gold · Serie: ${pvp.siegeInFolge}`);
+    sound.quest();
+    pvp.npc = null; pvp.def = null; pvp.spawnTimer = 3.5;
+    standV160Speichern(); updateStatsHud(); updateQuestHud();
+  } else if (tag === 'krieg' && kriegLauf.aktiv) {
+    kriegGegner.delete(n);
+    const r = kriegLauf.gegnerBesiegt();
+    if (r.welleGeschafft && r.ausgang === 'laeuft') {
+      hud.toast(`⚔ Welle geschafft (+${GILDEN_KRIEG.punkteWelle} Punkte, gesamt ${r.punkte})!`);
+      kriegWelleSpawnen();
+    } else {
+      hud.toast(`⚔ Krieg: +${GILDEN_KRIEG.punkteGegner} Punkte (gesamt ${r.punkte}/${GILDEN_KRIEG.zielPunkte}, noch ${kriegLauf.gegnerUebrig} Gegner)`);
+    }
+    if (r.ausgang !== 'laeuft') kriegBeenden(r.ausgang);
+    updateQuestHud();
+  } else if (tag === 'krieg-ally') {
+    hud.toast(`⚔ Dein Verbündeter ${n.def.name} ist gefallen!`);
+  }
+}
+function endgameSpielerGestorben(): void {
+  if (pvp.inZone) {
+    const verlust = Math.min(PVP_NIEDERLAGE_EHRE, endgameStand.daten.pvpEhre);
+    endgameStand.daten.pvpEhre -= verlust;
+    endgameStand.daten.pvpNiederlagen++;
+    pvp.siegeInFolge = 0;
+    if (pvp.npc?.alive) endgameNpcEntfernen(pvp.npc);
+    pvp.npc = null; pvp.def = null; pvp.inZone = false;
+    hud.toast(`🏟 Arena-Niederlage: −${verlust} Ehre (gesamt ${endgameStand.daten.pvpEhre}).`);
+    standV160Speichern();
+  }
+  if (kriegLauf.aktiv) {
+    const ausgang = kriegLauf.spielerGestorben();
+    hud.toast(`⚔ Krieg: Du bist gefallen (${GILDEN_KRIEG.punkteTod} Punkte, gesamt ${kriegLauf.punkte}). Zurück zum Feldlager!`);
+    if (ausgang !== 'laeuft') kriegBeenden(ausgang);
+  }
+  if (raidLauf.aktiv)
+    hud.toast('👑 Raid: Du wachst am Eingang des Aschenkerns auf – der Boss wartet weiter (Leben bleibt, wie es ist).');
+  updateQuestHud();
+}
+
+// --- Panel: Übersicht + Start (Gildenhaus/Gasthaus) ---
+function endgamePanelOeffnen(): void {
+  const d = endgameStand.daten;
+  const bossZeilen = WELTBOSSE.map((def) =>
+    weltbossStatus(def, spielTag, wetter.stunde, d.weltbossBesiegt[def.id] ?? null).text).join('\n');
+  const raidZeile = endgameStand.raidGesperrt(new Date())
+    ? `🔒 ${RAID.name}: diese Woche geschafft (Siege: ${d.raidSiege}), wieder ab Montag.`
+    : `👑 ${RAID.name}: offen (empfohlen Stufe ${RAID.empfohlen}, Siege: ${d.raidSiege}).`;
+  const kriegZeile = `⚔ Gilden-Krieg um das Feldlager: Besitzer ${d.gebietBesitzer ?? '– umkämpft –'}`
+    + ` · deine Siege/Niederlagen: ${d.kriegSiege}/${d.kriegNiederlagen}`
+    + (gildenStand.gilde ? '' : ' · Du brauchst erst eine Gilde!');
+  const status = `${bossZeilen}\n${raidZeile}\n`
+    + `🏟 ${PVP_ZONE.name}: ${d.pvpEhre} Ehre (${pvpRangTitel(d.pvpEhre)}), Siege/Niederlagen ${d.pvpSiege}/${d.pvpNiederlagen}.\n`
+    + `${kriegZeile}\n`
+    + 'Ehrlich gesagt: Auralis ist Einzelspieler – Arena- und Krieg-Gegner sind NPC-Kämpfer, keine echten Spieler.';
+  const optionen: WahlOption[] = [
+    ...WELTBOSSE.map((def) => ({
+      label: `☠ Weg zeigen: ${def.name}`,
+      detail: `${def.ort} · empfohlen Stufe ${def.empfohlen}`,
+      aktion: () => {
+        endgameZiel = { x: def.x, z: def.z, label: def.name, mapId: WELT_ID };
+        wahlPanelSchliessen();
+        hud.toast(`🧭 Navi zeigt zu: ${def.ort}. ${weltbossStatus(def, spielTag, wetter.stunde, d.weltbossBesiegt[def.id] ?? null).text}`);
+        if (started && !paused) mausFangen();
+      },
+    })),
+    { label: `👑 Raid starten: ${RAID.name}`,
+      detail: `3 Bosse, empfohlen Stufe ${RAID.empfohlen}, Sperre bis Montag nach Sieg`,
+      aktion: () => { void raidStarten(); } },
+    { label: `🏟 Weg zeigen: ${PVP_ZONE.name} (PvP-Arena)`,
+      detail: 'NPC-Herausforderer, Ehre-Punkte, Rangliste',
+      aktion: () => {
+        endgameZiel = { x: PVP_ZONE.x, z: PVP_ZONE.z, label: PVP_ZONE.name, mapId: WELT_ID };
+        wahlPanelSchliessen();
+        hud.toast('🧭 Navi zeigt zur Arena an der Salzstraße. Betreten = Kampfzone!');
+        if (started && !paused) mausFangen();
+      } },
+    { label: '⚔ Gilden-Krieg starten (Feldlager an der Salzstraße)',
+      detail: gildenStand.gilde
+        ? `„${gildenStand.gilde.name}“ gegen eine Beispielgilde · 3 Wellen · ein Krieg pro Spieltag`
+        : 'Erst einer Gilde beitreten oder eine gründen',
+      aktion: () => kriegStarten() },
+    { label: '🏟 Arena-Rangliste ansehen (lokal, NPC-Kämpfer + du)',
+      detail: `Deine Ehre: ${d.pvpEhre} (${pvpRangTitel(d.pvpEhre)})`,
+      aktion: () => {
+        const liste = pvpRangliste(spielerName, d.pvpEhre)
+          .map((r, i) => `${i + 1}. ${r.name}${r.spieler ? ' (du)' : ''} – ${r.ehre} Ehre`).join('\n');
+        wahlPanelZeigen('🏟 Arena-Rangliste (lokal)',
+          `${liste}\n\nDie anderen sind NPC-Kämpfer dieser Welt – echte Spieler gibt es noch nicht.`,
+          [{ label: '← Zurück zur Endgame-Übersicht', aktion: () => endgamePanelOeffnen() }]);
+      } },
+  ];
+  wahlPanelZeigen('🏆 Endgame – Weltbosse · Raid · Arena · Gilden-Krieg', status, optionen);
+  log.info('Endgame-Panel geöffnet');
+}
+
+// --- Tick (aus weltTick, jeden Frame) + Aufräumen bei Map-Wechsel ---
+function endgameTick(dt: number): void {
+  if (!map || benchmarkLaeuft) return;
+  endgameMarkierungenSetzen();
+  endgameStatusTimer -= dt;
+  if (endgameStatusTimer <= 0) { endgameStatusTimer = 0.5; weltbossTick(); }
+  for (const [id, r] of weltbossRuntime) {
+    const def = WELTBOSSE.find((w) => w.id === id);
+    if (def) bossKampfTick(r.npc, r.kampf, def, dt);
+  }
+  if (raidLauf.aktiv) {
+    if (map.id !== RAID.mapId) {
+      raidLauf.abbrechen(); raidBossNpc = null; raidKampf = null;
+      hud.toast('👑 Raid abgebrochen (Aschenkern verlassen) – keine Sperre, neuer Versuch jederzeit.');
+      updateQuestHud();
+    } else if (raidBossNpc && raidKampf) {
+      const def = raidLauf.aktuellerBoss();
+      if (def) bossKampfTick(raidBossNpc, raidKampf, def, dt);
+    }
+  }
+  pvpTick(dt);
+  kriegTick(dt);
+  // Warnkreis pulsieren lassen.
+  if (flaecheWarnung) {
+    const m = flaecheWarnung.mesh.material as THREE.MeshBasicMaterial;
+    m.opacity = 0.3 + Math.abs(Math.sin(performance.now() / 160)) * 0.35;
+  }
+  // Navi-Ziel erreicht -> wieder Quest-Navi.
+  if (endgameZiel && map.id === endgameZiel.mapId
+    && Math.hypot(player.pos.x - endgameZiel.x, player.pos.z - endgameZiel.z) < 7
+    && !raidLauf.aktiv && !kriegLauf.aktiv) {
+    hud.toast(`📍 Ziel erreicht: ${endgameZiel.label}`);
+    endgameZiel = null;
+  }
+  // Banner: Raidboss > Weltboss (nah) > Krieg > Arena.
+  if (raidBossNpc?.alive && raidLauf.aktiv) {
+    endgameBannerZeigen(raidBossNpc.def.name, raidBossNpc.hp / raidBossNpc.maxHp,
+      `${raidLauf.trackerText()} · Phase ${raidKampf?.phase ?? 1}${raidKampf?.enrage ? ' · ENRAGE' : ''}`);
+  } else {
+    let gezeigt = false;
+    for (const r of weltbossRuntime.values()) {
+      if (r.npc.alive && r.npc.pos.distanceTo(player.pos) < 95) {
+        endgameBannerZeigen(r.npc.def.name, r.npc.hp / r.npc.maxHp,
+          `Weltboss · Phase ${r.kampf.phase}${r.kampf.enrage ? ' · ENRAGE' : ''} · roter Kreis = raus!`);
+        gezeigt = true; break;
+      }
+    }
+    if (!gezeigt && kriegLauf.aktiv
+      && Math.hypot(player.pos.x - GILDEN_KRIEG.x, player.pos.z - GILDEN_KRIEG.z) < GILDEN_KRIEG.radius + 35) {
+      endgameBannerZeigen(`Gilden-Krieg: ${kriegLauf.eigeneGilde} vs. ${kriegLauf.gegnerGilde}`,
+        null, kriegLauf.trackerText());
+    } else if (!gezeigt && pvp.inZone && pvp.npc?.alive) {
+      endgameBannerZeigen(pvp.npc.def.name, pvp.npc.hp / pvp.npc.maxHp,
+        `Arena (NPC-Kämpfer) · deine Ehre: ${endgameStand.daten.pvpEhre} · Serie: ${pvp.siegeInFolge}`);
+    } else if (!gezeigt) {
+      endgameBanner.style.display = 'none';
+    }
+  }
+}
+function endgameWeltGeraeumt(): void {
+  weltbossRuntime.clear();
+  pvp.npc = null; pvp.def = null; pvp.inZone = false;
+  kriegGegner.clear(); kriegAllies.length = 0;
+  raidBossNpc = null; raidKampf = null;
+  if (flaecheWarnung) { scene.remove(flaecheWarnung.mesh); flaecheWarnung = null; }
+  if (endgameMarkierungen) {
+    scene.remove(endgameMarkierungen); disposeFigure(endgameMarkierungen);
+    endgameMarkierungen = null;
+  }
+  endgameBanner.style.display = 'none';
 }
 
 // Charakter-Panel-Modi: Erstellung / Spiegel (Kamera vorne) / Übersicht.
@@ -1140,7 +1776,8 @@ function frischerCharakterStand(): CharakterStand {
     anpassung: structuredClone(STANDARD_ANPASSUNG),
     v160: {
       name: 'Reisender', erstellungFertig: false, berufe: {},
-      buffs: null, gilde: null, spielTag: 1, kapitelGesehen: [],
+      buffs: null, gilde: null, spielTag: 1, kapitelGesehen: [], endgame: null,
+      kampf: new KampfSystem().serialisieren(),
     },
   };
 }
@@ -1208,8 +1845,10 @@ async function charakterAnwenden(standRoh: CharakterStand): Promise<void> {
   if (stand.v160) standV160Anwenden(stand.v160);
   else {
     spielerName = 'Reisender'; erstellungFertig = true;
+    kampf.laden(null);
     berufeStand = {}; gasthausBuffs = new GasthausBuffs();
     gildenStand = new GildenStand(); spielTag = 1; kapitelGesehen = new Set();
+    endgameStand = new EndgameStand();
     hud.setBerufe(berufeStand);
   }
   spielerFigurNeu();
@@ -1578,6 +2217,7 @@ function weltTick(dt: number): void {
       updateStatsHud(); standV160Speichern();
     }
   }
+  endgameTick(dt); // Strang 4: Weltbosse/Raid/Arena/Krieg (jeden Frame)
   weltTickT -= dt;
   if (weltTickT > 0) return;
   weltTickT = 1;
@@ -1796,6 +2436,7 @@ function spawnPortals(m: GameMap, terr: Terrain): void {
 }
 
 function clearWorld(): void {
+  endgameWeltGeraeumt(); // Strang 4: Boss-/Arena-/Krieg-Referenzen lösen
   for (const n of npcs) {
     scene.remove(n.group); disposeFigure(n.group); n.hpBar.dispose();
     if (n.cart) { scene.remove(n.cart.group); disposeFigure(n.cart.group); }
@@ -2257,8 +2898,13 @@ let naviZiel: { x: number; z: number; label: string; dist: number } | null = nul
 
 function naviAktualisieren(): void {
   const nq = naviQuest();
-  const ziel = started && !benchmarkLaeuft && nq.marker
-    ? naviZielAufloesen(nq.marker) : null;
+  // Strang 4: Endgame-Ziel (Weltboss/Raid/Arena/Krieg) schlägt Quest-Navi,
+  // bis erreicht/fertig – dann wieder Leitfaden.
+  const ziel = started && !benchmarkLaeuft && endgameZiel
+    ? naviZielAufloesen({ region: '', mapId: endgameZiel.mapId,
+        x: endgameZiel.x, z: endgameZiel.z, label: endgameZiel.label })
+    : started && !benchmarkLaeuft && nq.marker
+      ? naviZielAufloesen(nq.marker) : null;
   if (!ziel) {
     naviZiel = null;
     hud.setNavi(null);
@@ -2282,7 +2928,9 @@ function naviAktualisieren(): void {
 function updateQuestHud(): void {
   const nq = naviQuest();
   const lf = quests.leitfaden();
-  hud.setQuest(lf.fertig && !verfolgteQuest ? '' : `📜 ${nq.titel}`, nq.anweisung);
+  const endgameZeile = endgameTrackerText(); // Strang 4: Boss/Raid/Krieg/Arena im Tracker
+  hud.setQuest(lf.fertig && !verfolgteQuest && !endgameZeile ? '' : `📜 ${nq.titel}`,
+    endgameZeile ? `${nq.anweisung}\n${endgameZeile}` : nq.anweisung);
   hud.setQuestlog(quests.questlog().map((q) => ({
     titel: q.titel, text: q.text, status: q.status, questId: q.questId,
     zielLabel: quests.marker(q.questId)?.label
@@ -2494,6 +3142,8 @@ function interact(): void {
 interface Projektil {
   gruppe: THREE.Group; vel: THREE.Vector3; schaden: number;
   art: 'pfeil' | 'zauber'; leben: number; reichweite: number; geflogen: number;
+  /** Kampf: Taumeln + Waffen-XP-Art + Waffengattung beim Abschuss. */
+  stagger: number; xpArt: 'leicht' | 'schwer' | 'faehigkeit'; waffenArt: WaffenArt;
 }
 const projektile: Projektil[] = [];
 
@@ -2504,8 +3154,25 @@ function blickRichtung(): THREE.Vector3 {
 }
 
 function gegnerTreffen(n: RuntimeNpc, dmg: number, kritisch: boolean,
-                       richtung?: THREE.Vector3): void {
+                       richtung?: THREE.Vector3,
+                       opts: { stagger?: number;
+                         xpArt?: 'leicht' | 'schwer' | 'faehigkeit';
+                         waffenArt?: WaffenArt } = {}): void {
   n.hp -= dmg;
+  if (opts.stagger && opts.stagger > 0) {
+    n.staggerT = Math.max(n.staggerT ?? 0, opts.stagger);
+  }
+  if (opts.xpArt) {
+    const art = opts.waffenArt ?? waffenArtTyp();
+    const r = kampf.waffenXpGeben(art, xpFuerTreffer(opts.xpArt, n.def.level ?? 1));
+    if (r.aufgestiegen) {
+      hud.toast(`⚔ ${WAFFEN_LABELS[art]} Stufe ${r.stufe}! Boni: Schaden/Ausdauer/Krit/Abklingzeit`);
+      sound.levelUp();
+      effekte.heilGlitzer(player.pos.clone().add(new THREE.Vector3(0, 0.4, 0)), 0xffd75e, 40);
+      charakterSpeichernBald();
+    }
+    kampfHudAktualisieren();
+  }
   n.aggroT = 12;
   ki.provoziere(kiIdVon(n)); // Rudel/Herde alarmieren (KI)
   if (!n.aktion) n.aktion = new AktionsSpieler();
@@ -2520,7 +3187,8 @@ function gegnerTreffen(n: RuntimeNpc, dmg: number, kritisch: boolean,
   n.hpBar.set(Math.max(0, n.hp / n.maxHp));
   if (richtung) {
     const l = Math.hypot(richtung.x, richtung.z);
-    if (l > 0.01) { n.pos.x += (richtung.x / l) * 0.55; n.pos.z += (richtung.z / l) * 0.55; }
+    const schub = 0.55 + (opts.stagger ?? 0) * 0.55; // schwerer Treffer schiebt weiter
+    if (l > 0.01) { n.pos.x += (richtung.x / l) * schub; n.pos.z += (richtung.z / l) * schub; }
   }
   effekte.trefferFunken(n.pos.clone().add(new THREE.Vector3(0, 1.3, 0)),
     kritisch ? 0xffd75e : 0xff8a6a, kritisch ? 34 : 20);
@@ -2530,9 +3198,12 @@ function gegnerTreffen(n: RuntimeNpc, dmg: number, kritisch: boolean,
   if (n.hp <= 0) killNpc(n);
 }
 
-function projektilStarten(art: 'pfeil' | 'zauber', kraft: number): void {
+function projektilStarten(art: 'pfeil' | 'zauber', kraft: number,
+  extra: { faktor?: number; stagger?: number;
+    xpArt?: 'leicht' | 'schwer' | 'faehigkeit'; yawVersatz?: number } = {}): void {
   const st = inventar.stats(player.level);
   const dir = blickRichtung();
+  if (extra.yawVersatz) dir.applyAxisAngle(new THREE.Vector3(0, 1, 0), extra.yawVersatz);
   player.yaw = camYaw;
   const start = player.pos.clone().add(new THREE.Vector3(0, 1.55, 0)).addScaledVector(dir, 0.7);
   const gruppe = new THREE.Group();
@@ -2562,8 +3233,12 @@ function projektilStarten(art: 'pfeil' | 'zauber', kraft: number): void {
   const tempo = art === 'pfeil' ? 17 + kraft * 30 : 24;
   projektile.push({
     gruppe, vel: dir.multiplyScalar(tempo),
-    schaden: st.schaden * waffenBonus(anpassung.waffe) * buffFaktoren().schadenFaktor * (art === 'pfeil' ? 0.45 + kraft * 0.95 : 1),
+    schaden: st.schaden * waffenBonus(anpassung.waffe) * buffFaktoren().schadenFaktor
+      * kampf.boni(waffenArtTyp()).schadenFaktor
+      * (art === 'pfeil' ? 0.45 + kraft * 0.95 : 1) * (extra.faktor ?? 1),
     art, leben: 4, reichweite: Math.max(18, st.reichweite * 2.2), geflogen: 0,
+    stagger: extra.stagger ?? 0, xpArt: extra.xpArt ?? 'leicht',
+    waffenArt: waffenArtTyp(),
   });
 }
 
@@ -2586,9 +3261,13 @@ function projektileUpdate(dt: number): void {
         if (!n.alive || n.def.kind !== 'gegner') continue;
         const ziel = n.pos.clone().add(new THREE.Vector3(0, 1.15, 0));
         if (pr.gruppe.position.distanceTo(ziel) < 0.95) {
-          const kritisch = Math.random() < 0.14;
-          const dmg = Math.max(1, Math.round(pr.schaden * (0.85 + Math.random() * 0.3) * (kritisch ? 1.8 : 1)));
-          gegnerTreffen(n, dmg, kritisch, pr.vel);
+          const kritisch = Math.random()
+            < KRIT_CHANCE_BASIS + 0.02 + kampf.boni(pr.waffenArt).kritBonus;
+          const dmg = Math.max(1, Math.round(pr.schaden * (0.85 + Math.random() * 0.3) * (kritisch ? KRIT_FAKTOR : 1)));
+          gegnerTreffen(n, dmg, kritisch, pr.vel, {
+            stagger: staggerDauer(1, kritisch, pr.stagger),
+            xpArt: pr.xpArt, waffenArt: pr.waffenArt,
+          });
           weg = true;
           break;
         }
@@ -2629,10 +3308,79 @@ function zielImFadenkreuz(): boolean {
   return false;
 }
 
-function attack(): void {
+/** Nahkampf-Treffer auswerten (leichter/schwerer Angriff + Fähigkeiten).
+ *  radius > 0 = Fläche um den Spieler (alle Richtungen), sonst Bogen vor
+ *  der Blickrichtung. Rückgabe: Anzahl getroffener Gegner. */
+function nahkampfTreffer(faktor: number, reichweite: number,
+  xpArt: 'leicht' | 'schwer' | 'faehigkeit', staggerBonus = 0, radius = 0): number {
+  const st = inventar.stats(player.level);
+  const boni = kampf.boni(waffenArtTyp());
+  const fx = Math.sin(player.yaw), fz = Math.cos(player.yaw);
+  let treffer = 0;
+  for (const n of npcs) {
+    if (!n.alive || n.def.kind !== 'gegner') continue;
+    const dx = n.pos.x - player.pos.x, dz = n.pos.z - player.pos.z;
+    const d = Math.hypot(dx, dz);
+    if (d > Math.max(radius, reichweite)) continue;
+    if (radius <= 0) {
+      const dot = d > 0.01 ? (dx * fx + dz * fz) / d : 1;
+      if (dot < 0.25 && d > 1.4) continue;
+    }
+    const kritisch = Math.random() < KRIT_CHANCE_BASIS + boni.kritBonus;
+    const dmg = Math.max(1, Math.round(st.schaden * waffenBonus(anpassung.waffe)
+      * buffFaktoren().schadenFaktor * boni.schadenFaktor * faktor
+      * (0.85 + Math.random() * 0.3) * (kritisch ? KRIT_FAKTOR : 1)));
+    gegnerTreffen(n, dmg, kritisch, new THREE.Vector3(dx, 0, dz), {
+      stagger: staggerDauer(faktor, kritisch, staggerBonus), xpArt,
+    });
+    treffer++;
+  }
+  return treffer;
+}
+
+function ausdauerHinweis(text: string): void {
+  const jetzt = performance.now();
+  if (jetzt - ausdauerHinweisT < 2500) return;
+  ausdauerHinweisT = jetzt;
+  hud.toast(text);
+}
+
+/** Kampf-HUD (Ausdauer + Fähigkeiten/Cooldowns) sofort aktualisieren. */
+function kampfHudAktualisieren(): void {
+  const art = waffenArtTyp();
+  const boni = kampf.boni(art);
+  hud.setKampf({
+    ausdauer: kampf.ausdauer, maxAusdauer: kampf.maxAusdauer(art),
+    blockt: kampf.blockt, gebrochen: kampf.blockGebrochen,
+    waffenLabel: WAFFEN_LABELS[art], waffenStufe: boni.stufe,
+    waffenXp: kampf.waffenXp[art],
+    waffenXpNaechste: boni.stufe < WAFFEN_STUFEN_XP.length
+      ? WAFFEN_STUFEN_XP[boni.stufe] : null,
+    faehigkeiten: faehigkeitenFuer(art).map((def) => ({
+      icon: def.icon, name: def.name,
+      cooldownRest: kampf.cooldownRest(def),
+      cooldownAnteil: kampf.cooldownAnteil(def, art),
+    })),
+  });
+}
+
+/**
+ * Angriff: Klick = leicht (schnell), Linksklick halten = schwer
+ * (Faktor 1,3–1,9, Gegner taumelt, kostet Ausdauer, langsamere
+ * Erholung). Bogen behält sein Spannen per Rechtsklick, Stab lädt
+ * den Zauber schwer auf.
+ */
+function attack(schwerFaktorWert = 1, ladung = 0): void {
   if (player.swingCooldown > 0 || hud.dialogOpen || eigenesPanelOffen || cutsceneSpieler.laeuft()) return;
+  if (kampf.blockt || kampf.blockGebrochen) return;
   const art = waffenArtJetzt();
   const st = inventar.stats(player.level);
+  let faktor = schwerFaktorWert;
+  if (faktor > 1 && !kampf.ausgeben(Math.round(SCHWER_AUSDAUER * Math.max(0.4, ladung)))) {
+    faktor = 1; // erschöpft: nur leichter Schlag statt gar nichts
+    ausdauerHinweis('⚡ Ausdauer leer – schwerer Angriff geht gerade nicht (kurz warten).');
+  }
+  const schwer = faktor > 1;
   if (art === 'bogen' || art === 'armbrust') {
     // Bogen: ohne Spannen schwacher Schnellschuss, gespannt schießt
     // Loslassen. Armbrust: kein Spannen, voller Bolzen, langsameres
@@ -2640,35 +3388,127 @@ function attack(): void {
     player.swingCooldown = 1 / Math.max(0.2, st.tempo);
     const kraft = art === 'armbrust' ? 1 : Math.max(0.25, bogenLadung);
     spielerAktion.trigger('bogen', 0.45, kraft);
-    projektilStarten('pfeil', kraft);
+    projektilStarten('pfeil', kraft, {
+      xpArt: kraft >= 0.95 ? 'schwer' : 'leicht',
+      stagger: kraft >= 0.95 ? 0.5 : 0,
+    });
     sound.schuss(kraft);
     bogenLadung = 0; bogenLaedt = false;
+    kampfHudAktualisieren();
     return;
   }
   if (art === 'stab') {
-    player.swingCooldown = 1 / Math.max(0.2, st.tempo);
+    player.swingCooldown = (1 / Math.max(0.2, st.tempo))
+      * (schwer ? SCHWER_COOLDOWN_FAKTOR : 1);
     spielerAktion.trigger('zauber', AKTIONS_DAUER.zauber, 3);
-    projektilStarten('zauber', 1);
-    effekte.teleportGlitzer(player.pos.clone().add(new THREE.Vector3(0, 1.4, 0)), 0x9a7bff);
+    projektilStarten('zauber', 1, {
+      faktor, xpArt: schwer ? 'schwer' : 'leicht',
+      stagger: schwer ? 0.6 : 0,
+    });
+    effekte.teleportGlitzer(player.pos.clone().add(new THREE.Vector3(0, 1.4, 0)),
+      schwer ? 0xffd75e : 0x9a7bff);
     sound.zauber();
+    kampfHudAktualisieren();
     return;
   }
-  player.swingCooldown = 1 / Math.max(0.2, st.tempo);
+  player.swingCooldown = (1 / Math.max(0.2, st.tempo))
+    * (schwer ? SCHWER_COOLDOWN_FAKTOR : 1);
   player.swingT = 0;
-  if (zielen || erstePerson) player.yaw = camYaw;
+  if (zielen || erstePerson || schwer) player.yaw = camYaw;
   sound.schwert();
-  const fx = Math.sin(player.yaw), fz = Math.cos(player.yaw);
-  for (const n of npcs) {
-    if (!n.alive || n.def.kind !== 'gegner') continue;
-    const dx = n.pos.x - player.pos.x, dz = n.pos.z - player.pos.z;
-    const d = Math.hypot(dx, dz);
-    if (d > Math.max(2.6, st.reichweite)) continue;
-    const dot = d > 0.01 ? (dx * fx + dz * fz) / d : 1;
-    if (dot < 0.25 && d > 1.4) continue;
-    const kritisch = Math.random() < 0.12;
-    const dmg = Math.round(st.schaden * waffenBonus(anpassung.waffe) * buffFaktoren().schadenFaktor * (0.85 + Math.random() * 0.3) * (kritisch ? 1.8 : 1));
-    gegnerTreffen(n, dmg, kritisch, new THREE.Vector3(dx, 0, dz));
+  nahkampfTreffer(faktor, Math.max(2.6, st.reichweite),
+    schwer ? 'schwer' : 'leicht');
+  kampfHudAktualisieren();
+}
+
+/** Waffen-Fähigkeit 1/2/3 auslösen (Cooldown je Fähigkeit, kampf.ts). */
+function faehigkeitAusloesen(index: number): void {
+  if (!started || paused || hud.dialogOpen || eigenesPanelOffen
+    || cutsceneSpieler.laeuft() || bauen.istModusAn()) return;
+  const art = waffenArtTyp();
+  const def: FaehigkeitDef | undefined = faehigkeitenFuer(art)[index];
+  if (!def) return;
+  if (kampf.blockt) { ausdauerHinweis('🛡 Erst Block loslassen (F), dann Fähigkeit.'); return; }
+  if (kampf.blockGebrochen) { ausdauerHinweis('⚡ Block gebrochen – kurz wehrlos!'); return; }
+  const rest = kampf.cooldownRest(def);
+  if (rest > 0) {
+    ausdauerHinweis(`${def.icon} ${def.name} noch ${rest.toFixed(1).replace('.', ',')} s Abklingzeit.`);
+    return;
   }
+  if (!kampf.faehigkeitStarten(def, art)) return;
+  const st = inventar.stats(player.level);
+  player.yaw = camYaw;
+  hud.toast(`${def.icon} ${def.name}`);
+  log.info(`Fähigkeit: ${def.name} (${WAFFEN_LABELS[art]}, Cooldown ${def.cooldown} s)`);
+  if (def.art === 'schuss') {
+    const fern = art === 'bogen' || art === 'armbrust';
+    spielerAktion.trigger(fern ? 'bogen' : 'zauber', 0.5, 1);
+    for (let i = 0; i < def.projektile; i++) {
+      const versatz = def.projektile > 1 ? (i - (def.projektile - 1) / 2) * 0.055 : 0;
+      projektilStarten(fern ? 'pfeil' : 'zauber', 1, {
+        faktor: def.faktor, stagger: def.stagger,
+        xpArt: 'faehigkeit', yawVersatz: versatz,
+      });
+    }
+    if (fern) sound.schuss(1); else sound.zauber();
+  } else if (def.art === 'flaeche') {
+    player.swingT = 0;
+    spielerAktion.trigger(art === 'stab' ? 'zauber' : 'ausweichen', 0.45, 4);
+    effekte.trefferFunken(player.pos.clone().add(new THREE.Vector3(0, 0.7, 0)),
+      art === 'stab' ? 0x9a7bff : 0xffd75e, 46);
+    sound.schwert();
+    nahkampfTreffer(def.faktor, def.radius, 'faehigkeit', def.stagger, def.radius);
+  } else {
+    // schlag + stoss (Dash nach vorn, Treffer deckt die Dash-Strecke ab)
+    if (def.art === 'stoss') {
+      dashRichtung.set(Math.sin(camYaw), 0, Math.cos(camYaw));
+      dashDauer = 0.32; dashDistanz = 3.4; dashT = dashDauer;
+      effekte.trefferFunken(player.pos.clone().add(new THREE.Vector3(0, 0.5, 0)), 0xd8d2c4, 16);
+    }
+    player.swingT = 0;
+    player.swingCooldown = Math.max(player.swingCooldown, 0.35);
+    sound.schwert();
+    nahkampfTreffer(def.faktor,
+      Math.max(2.6, st.reichweite) + def.reichweiteBonus
+        + (def.art === 'stoss' ? 1.6 : 0),
+      'faehigkeit', def.stagger);
+  }
+  kampfHudAktualisieren();
+}
+
+/** Ausweichen (Alt): Rolle in WASD-Richtung (sonst rückwärts), i-Frames. */
+function ausweichenStartenSpieler(): void {
+  if (!started || paused || hud.dialogOpen || eigenesPanelOffen
+    || cutsceneSpieler.laeuft() || bauen.istModusAn() || schwimmt) return;
+  if (!kampf.ausweichenStarten()) {
+    if (!kampf.blockGebrochen) {
+      ausdauerHinweis('⚡ Zu wenig Ausdauer zum Ausweichen (Alt) – kurz warten.');
+    }
+    kampfHudAktualisieren();
+    return;
+  }
+  const fwd = new THREE.Vector3(Math.sin(camYaw), 0, Math.cos(camYaw));
+  const right = new THREE.Vector3(-fwd.z, 0, fwd.x);
+  const wunsch = new THREE.Vector3();
+  if (keys.has('KeyW') || keys.has('ArrowUp')) wunsch.add(fwd);
+  if (keys.has('KeyS') || keys.has('ArrowDown')) wunsch.sub(fwd);
+  if (keys.has('KeyD') || keys.has('ArrowRight')) wunsch.add(right);
+  if (keys.has('KeyA') || keys.has('ArrowLeft')) wunsch.sub(right);
+  // TOUCH: Ausweich-Richtung vom Joystick (sonst rückwärts wie bisher).
+  if (touch.vektor.staerke > 0) {
+    wunsch.addScaledVector(fwd, -touch.vektor.y);
+    wunsch.addScaledVector(right, touch.vektor.x);
+  }
+  if (wunsch.lengthSq() < 0.01) {
+    wunsch.set(-Math.sin(player.yaw), 0, -Math.cos(player.yaw)); // rückwärts
+  }
+  dashRichtung.copy(wunsch.normalize());
+  dashDauer = AUSWEICHEN_DAUER; dashDistanz = AUSWEICHEN_DISTANZ; dashT = dashDauer;
+  bogenLaedt = false; bogenLadung = 0; linkeMaustasteSeit = 0;
+  const seite = dashRichtung.dot(right) < -0.2 ? -1 : 1;
+  spielerAktion.trigger('ausweichen', AUSWEICHEN_DAUER, 4, seite);
+  effekte.trefferFunken(player.pos.clone().add(new THREE.Vector3(0, 0.5, 0)), 0xd8d2c4, 14);
+  kampfHudAktualisieren();
 }
 
 let killsOhneAusruestung = 0;
@@ -2689,25 +3529,72 @@ function killNpc(n: RuntimeNpc): void {
   hud.toast(`⚔ ${n.def.name} besiegt: +${xp} XP · Beute: ${drops.map(dropName).join(', ')} (E / Minimap-Punkte)`);
   log.info(`${n.def.name} besiegt (+${xp} XP), Loot-Beam gespawnt`);
   for (const e of quests.onKill(n.def.name)) questEreignis(e);
+  endgameKill(n); // Strang 4: Weltboss/Raid/Arena/Krieg Fortschritt + Beute
   updateStatsHud(); charakterSpeichernBald();
 }
 
-function hurtPlayer(dmgRoh: number, from: string): void {
-  const dmg = Math.max(1, Math.round(dmgRoh * inventar.stats(player.level).schadensFaktor));
+function hurtPlayer(dmgRoh: number, from: string, vonPos?: THREE.Vector3): void {
+  // Ausweichen: i-Frames schlucken den Treffer komplett.
+  if (kampf.unverwundbar) {
+    effekte.trefferFunken(player.pos.clone().add(new THREE.Vector3(0, 1.1, 0)), 0xd8f4ff, 12);
+    hud.schadenszahl('💨 Ausgewichen', window.innerWidth / 2, window.innerHeight / 2 + 46);
+    log.info(`${from} trifft ins Leere (Ausweichen/i-Frames)`);
+    return;
+  }
+  let roh = dmgRoh;
+  let geblockt = false;
+  if (kampf.blockt) {
+    // Blocken wirkt nur nach vorn – Rücken-Treffer gehen voll durch.
+    let frontal = true;
+    if (vonPos) {
+      const dx = vonPos.x - player.pos.x, dz = vonPos.z - player.pos.z;
+      const d = Math.hypot(dx, dz);
+      if (d > 0.01) {
+        frontal = (dx * Math.sin(player.yaw) + dz * Math.cos(player.yaw)) / d > -0.15;
+      }
+    }
+    if (frontal) {
+      const hatSchild = !!inventar.ausgeruesteteDef('schild');
+      const ergebnis = kampf.blockTreffer(dmgRoh, hatSchild);
+      sound.blocken();
+      effekte.trefferFunken(player.pos.clone().add(new THREE.Vector3(
+        Math.sin(player.yaw) * 0.7, 1.3, Math.cos(player.yaw) * 0.7)), 0xffd75e, 22);
+      if (ergebnis.gebrochen) {
+        hud.toast('⚡ BLOCK GEBROCHEN – Ausdauer leer, kurz wehrlos!');
+        log.warn(`Block gebrochen durch ${from} (Ausdauer leer)`);
+      } else {
+        geblockt = true;
+        roh = ergebnis.schaden;
+        hud.schadenszahl(`🛡 Geblockt −${Math.round(roh)}`,
+          window.innerWidth / 2, window.innerHeight / 2 + 46);
+        log.info(`${from} geblockt${hatSchild ? ' (Schild)' : ''}: `
+          + `${dmgRoh} → ${Math.round(roh)} Rohschaden, −${ergebnis.ausdauerKosten} Ausdauer`);
+      }
+      kampfHudAktualisieren();
+    } else {
+      log.warn(`${from} trifft dich von hinten – Block wirkt nicht`);
+    }
+  }
+  const dmg = geblockt
+    ? Math.max(0, Math.round(roh * inventar.stats(player.level).schadensFaktor))
+    : Math.max(1, Math.round(roh * inventar.stats(player.level).schadensFaktor));
   player.hp -= dmg;
-  spielerAktion.trigger('treffer', AKTIONS_DAUER.treffer, 5);
+  if (!geblockt) spielerAktion.trigger('treffer', AKTIONS_DAUER.treffer, 5);
   effekte.trefferFunken(player.pos.clone().add(new THREE.Vector3(0, 1.3, 0)), 0xff6a5e, 16);
-  sound.schaden();
+  if (!geblockt) sound.schaden();
   updateStatsHud();
   log.warn(`${from} trifft dich: −${dmg} HP (${Math.max(0, Math.ceil(player.hp))}/${player.maxHp})`);
   if (player.hp <= 0) {
     spielerAktion.trigger('tod', AKTIONS_DAUER.tod, 9);
     effekte.teleportGlitzer(player.pos.clone(), 0xff6a5e);
     player.hp = effektivesMaxHp();
+    kampf.ausdauer = kampf.maxAusdauer(waffenArtTyp());
     if (map) teleport(map.spawn.x, map.spawn.z);
     hud.toast('💀 Du wurdest besiegt und wachst am Spawn wieder auf.');
     log.warn('Spieler besiegt → Respawn am Spawn');
+    endgameSpielerGestorben(); // Strang 4: Ehre-/Krieg-/Raid-Folgen
     updateStatsHud();
+    kampfHudAktualisieren();
   }
 }
 
@@ -2734,7 +3621,92 @@ let downTime = 0;
 let lastMouse = { x: 0, y: 0 };
 let mausGefangen = false;
 
+// TOUCH (Strang 5): Handy-Steuerung, nur auf Touch-Geräten sichtbar
+// (src/ui/touch.ts). Knöpfe bilden die Desktop-Eingaben nach:
+// Angriff tippen = leichter Schlag, halten = schwerer Angriff bzw.
+// Bogen spannen (loslassen schießt), Blocken = F halten, Springen =
+// Space halten – so laufen Kampf/Ausdauer/Schwimmen unverändert.
+const touch = new TouchSteuerung(document.getElementById('ui')!, {
+  kamera: (dx, dy) => {
+    if (!started || paused) return;
+    hud.tutorialEreignis('kamera');
+    const yRichtung = mausYInvertiert ? -1 : 1;
+    camYaw -= dx * 0.0052 * mausFaktorX;
+    camPitch = THREE.MathUtils.clamp(
+      camPitch + dy * 0.0042 * mausFaktorY * yRichtung,
+      erstePerson ? -1.25 : -0.08, erstePerson ? 1.25 : 1.3);
+  },
+  zoom: (delta) => {
+    if (!started || paused || erstePerson) return;
+    camDist = THREE.MathUtils.clamp(camDist - delta * 0.03, 4, kameraMax);
+  },
+  aktion: (name, gedrueckt) => {
+    if (name === 'springen') {
+      if (gedrueckt) keys.add('Space'); else keys.delete('Space');
+      return;
+    }
+    if (name === 'blocken') {
+      // Wie F halten: logicStep liest keys (Kampf-Strang), Blick = Kamera.
+      if (gedrueckt) { keys.add('KeyF'); player.yaw = camYaw; }
+      else keys.delete('KeyF');
+      return;
+    }
+    if (!gedrueckt && name !== 'angriff') return;
+    if (name === 'angriff' && !gedrueckt && touch.abbruchLaeuft) {
+      // Panel/Pause/App-Wechsel: Angriff abbrechen, nicht auslösen.
+      zielen = false; bogenLaedt = false; bogenLadung = 0;
+      linkeMaustasteSeit = 0;
+      return;
+    }
+    if (name === 'angriff') {
+      if (gedrueckt) {
+        if (!started || paused || bauen.istModusAn()) return;
+        if (waffenArtJetzt() === 'bogen') {
+          zielen = true; bogenLaedt = true; bogenLadung = 0;
+          player.yaw = camYaw;
+        } else {
+          linkeMaustasteSeit = performance.now();
+        }
+      } else if (bogenLaedt) {
+        const schuss = bogenLadung > 0.3 && started && !paused;
+        zielen = false;
+        if (schuss) attack();
+        else { bogenLaedt = false; bogenLadung = 0; }
+      } else if (linkeMaustasteSeit) {
+        const halteSek = (performance.now() - linkeMaustasteSeit) / 1000;
+        linkeMaustasteSeit = 0;
+        if (started && !paused && !bauen.istModusAn()) {
+          attack(schwererFaktor(halteSek), schwereLadung(halteSek));
+        }
+      }
+      return;
+    }
+    if (!started || paused) return;
+    if (name === 'ausweichen') ausweichenStartenSpieler();
+    else if (name === 'interagieren') interact();
+    else if (name === 'heiltrank') usePotion();
+    else if (name === 'inventar') hud.toggleInventar(inventar, player.gold, player.level);
+    else if (name === 'charakter') charakterPanelZeigen(false);
+    else if (name === 'quest') hud.toggleQuestlog();
+    else if (name === 'karte') {
+      hud.setGebiete(GEBIETE, aktuelleRegion());
+      hud.showGebiete(true);
+    } else if (name === 'ansicht') ansichtWechseln();
+    else if (name === 'pause') {
+      paused = true; hud.showEsc(true); keys.clear();
+      linkeMaustasteSeit = 0;
+    }
+  },
+  presetWahl: (ja) => {
+    // TOUCH: Einmal-Frage beantwortet – nur bei Ja anwenden (manuell).
+    if (ja) hud.handyPresetAnwenden();
+    log.info(`Handy-Preset-Frage: ${ja ? 'Ja, angewendet' : 'Nein, Einstellungen unverändert'}`);
+  },
+});
+if (touch.aktiv) log.info('Touch-Steuerung aktiv (Joystick links, Kamera rechts wischen)');
+
 function mausFangen(): void {
+  if (touch.aktiv) return; // TOUCH: kein Pointer Lock auf dem Handy
   if (!started || paused || hud.dialogOpen || hud.inventoryOpen || hud.gebieteOpen || charakterPanel?.open
     || hud.questlogOpen || hud.einstellungenOpen || hud.hilfeOpen || hud.berufeOpen
     || eigenesPanelOffen || cutsceneSpieler.laeuft()) return;
@@ -2839,10 +3811,7 @@ window.addEventListener('keydown', (ev) => {
   if (ev.code === 'KeyV') { ansichtWechseln(); return; }
   if (ev.code === 'AltLeft' || ev.code === 'AltRight') {
     ev.preventDefault();
-    spielerAktion.trigger('ausweichen', AKTIONS_DAUER.ausweichen, 4);
-    const dx = Math.sin(player.yaw), dz = Math.cos(player.yaw);
-    player.pos.x -= dx * 2.2; player.pos.z -= dz * 2.2;
-    effekte.trefferFunken(player.pos.clone().add(new THREE.Vector3(0, 0.5, 0)), 0xd8d2c4, 14);
+    ausweichenStartenSpieler();
     return;
   }
   if (ev.code === 'KeyE') interact();
@@ -2851,6 +3820,9 @@ window.addEventListener('keydown', (ev) => {
     else charakterPanelZeigen(false);
   }
   else if (ev.code === 'KeyQ') usePotion();
+  else if (ev.code === 'Digit1') faehigkeitAusloesen(0);
+  else if (ev.code === 'Digit2') faehigkeitAusloesen(1);
+  else if (ev.code === 'Digit3') faehigkeitAusloesen(2);
   else if (ev.code === 'KeyI') {
     hud.toggleInventar(inventar, player.gold, player.level);
     if (hud.inventoryOpen) mausFreigeben(); else mausFangen();
@@ -2871,12 +3843,15 @@ window.addEventListener('keydown', (ev) => {
     log.info(`Zeit vorgespult auf ${wetter.uhrzeit()} Uhr`);
   }
   else if (ev.code === 'KeyF') {
+    // F halten = Blocken (logicStep liest keys); nur mit offenem
+    // Admin-Panel bleibt F das Fliegen-Umschalten wie bisher.
     if (hud.adminOpen) toggleFly();
-    else hud.toast('Fliegen geht über das Admin-Menü (F1, dann F).');
   }
 });
 window.addEventListener('keyup', (ev) => keys.delete(ev.code));
-window.addEventListener('blur', () => keys.clear());
+window.addEventListener('blur', () => {
+  keys.clear(); linkeMaustasteSeit = 0; kampf.blockt = false;
+});
 
 window.addEventListener('pointerdown', (ev) => {
   sound.unlock();
@@ -2889,6 +3864,11 @@ window.addEventListener('pointerdown', (ev) => {
 });
 
 renderer.domElement.addEventListener('pointerdown', (ev) => {
+  if (ev.pointerType === 'touch') return; // TOUCH: eigene Steuerung (touch.ts)
+  if (ev.button === 0 && started && !paused && !bauen.istModusAn()
+    && !hud.dialogOpen && !eigenesPanelOffen) {
+    linkeMaustasteSeit = performance.now();
+  }
   if (ev.button === 2 && started && !paused && !bauen.istModusAn()) {
     zielen = true;
     if (waffenArtJetzt() === 'bogen') { bogenLaedt = true; bogenLadung = 0; }
@@ -2923,6 +3903,7 @@ window.addEventListener('pointermove', (ev) => {
   }
 });
 window.addEventListener('pointerup', (ev) => {
+  if (ev.pointerType === 'touch') return; // TOUCH: kein Maus-Angriff per Tap
   const wasDrag = dragMoved > 7 || performance.now() - downTime > 400;
   dragging = false;
   if (ev.button === 2) {
@@ -2931,6 +3912,16 @@ window.addEventListener('pointerup', (ev) => {
     // Gespannten Bogen loslassen = schießen (Linksklick geht auch).
     if (warZielen && bogenLaedt && bogenLadung > 0.3 && started && !paused) attack();
     else { bogenLaedt = false; bogenLadung = 0; }
+    return;
+  }
+  const halteSek = linkeMaustasteSeit
+    ? (performance.now() - linkeMaustasteSeit) / 1000 : 0;
+  linkeMaustasteSeit = 0;
+  const schwerMoeglich = !istFernkampf() || waffenArtJetzt() === 'stab';
+  if (ev.button === 0 && started && !paused && !bauen.istModusAn()
+    && schwerMoeglich && schwererFaktor(halteSek) > 1 && dragMoved <= 60
+    && (ev.target === renderer.domElement || mausGefangen)) {
+    attack(schwererFaktor(halteSek), schwereLadung(halteSek));
     return;
   }
   const kampfKlick = zielen || erstePerson || istFernkampf();
@@ -2991,6 +3982,13 @@ function logicStep(dt: number): void {
   if (!map || !terrain || !collision) return;
   player.swingCooldown = Math.max(0, player.swingCooldown - dt);
   spielerAktion.update(dt);
+  // Kampf: Blocken = F halten (nicht im Bau-Modus/Admin/Dialog),
+  // Ausdauer/Cooldowns/i-Frames ticken in kampf.ts.
+  kampf.blockt = started && !paused && !benchmarkLaeuft && !hud.dialogOpen
+    && !hud.adminOpen && !eigenesPanelOffen && !charakterPanel.open
+    && !bauen.istModusAn() && !kampf.blockGebrochen && !schwimmt
+    && keys.has('KeyF');
+  kampf.update(dt, waffenArtTyp());
   trefferMarkeT = Math.max(0, trefferMarkeT - dt);
   if (started && !benchmarkLaeuft) projektileUpdate(dt);
   if (bogenLaedt && zielen && started) {
@@ -3015,20 +4013,44 @@ function logicStep(dt: number): void {
     if (keys.has('KeyS') || keys.has('ArrowDown')) wish.sub(fwd);
     if (keys.has('KeyD') || keys.has('ArrowRight')) wish.add(right);
     if (keys.has('KeyA') || keys.has('ArrowLeft')) wish.sub(right);
+    // TOUCH: Joystick kamera-relativ (y unten+ = rückwärts), analog.
+    if (touch.vektor.staerke > 0) {
+      wish.addScaledVector(fwd, -touch.vektor.y);
+      wish.addScaledVector(right, touch.vektor.x);
+    }
   }
 
-  const sprint = keys.has('ShiftLeft') || keys.has('ShiftRight');
-  const speed = (player.fly ? 15 : schwimmt ? (sprint ? 4.4 : 3.1) : sprint ? 8.6 * sprintFaktor : 5.2 * laufFaktor) * buffFaktoren().tempoFaktor;
+  // TOUCH: Joystick ganz durchdrücken = Sprint (wie Shift).
+  const sprint = keys.has('ShiftLeft') || keys.has('ShiftRight')
+    || touch.vektor.sprint;
+  const schwereLad = linkeMaustasteSeit
+    ? schwereLadung((performance.now() - linkeMaustasteSeit) / 1000) : 0;
+  const laedtSchwer = schwereLad > 0 && (!istFernkampf() || waffenArtJetzt() === 'stab');
+  if (kampf.blockt || laedtSchwer) player.yaw = camYaw;
+  const kampfTempo = kampf.blockGebrochen ? 0.3
+    : kampf.blockt ? 0.4 : laedtSchwer ? 0.45 : 1;
+  const speed = (player.fly ? 15 : schwimmt ? (sprint ? 4.4 : 3.1) : sprint ? 8.6 * sprintFaktor : 5.2 * laufFaktor) * buffFaktoren().tempoFaktor * kampfTempo;
+  // Dash (Ausweichen/Stoss-Fähigkeit): gleichmäßig über die Dauer,
+  // Kollision löst danach wie bei normaler Bewegung auf.
+  if (dashT > 0 && started && !benchmarkLaeuft) {
+    const schritt = Math.min(dashT, dt);
+    player.pos.addScaledVector(dashRichtung, (dashDistanz / dashDauer) * schritt);
+    dashT -= dt;
+    player.speedNow = Math.max(player.speedNow, dashDistanz / dashDauer);
+  }
   if (wish.lengthSq() > 0) {
     hud.tutorialEreignis('laufen');
+    // TOUCH: analoge Stärke (Tastatur liefert Länge >= 1, Joystick
+    // 0..1) – leichtes Drücken = langsam gehen statt Vollgas.
+    const analog = Math.min(1, wish.length());
     wish.normalize();
-    player.pos.addScaledVector(wish, speed * dt);
+    player.pos.addScaledVector(wish, speed * analog * dt);
     const targetYaw = Math.atan2(wish.x, wish.z);
     let diff = targetYaw - player.yaw;
     while (diff > Math.PI) diff -= Math.PI * 2;
     while (diff < -Math.PI) diff += Math.PI * 2;
     player.yaw += diff * Math.min(1, dt * 14);
-    player.speedNow = speed;
+    player.speedNow = speed * analog;
   } else {
     player.speedNow = 0;
   }
@@ -3124,6 +4146,8 @@ function logicStep(dt: number): void {
   let spielerAnim: FigureAction | undefined = spielerAktion.current();
   if (bogenLaedt && zielen) spielerAnim = { art: 'bogen', t: bogenLadung, staerke: bogenLadung };
   else if (schwimmt) spielerAnim = { art: 'schwimmen', t: schwimmPhase, staerke: player.speedNow > 0.2 ? 1 : 0.45 };
+  else if (kampf.blockt && !spielerAnim) spielerAnim = { art: 'bauen', t: 0.58 };
+  else if (laedtSchwer && !spielerAnim) spielerAnim = { art: 'bauen', t: 0.25 };
   else if (!spielerAnim && !player.grounded && !player.fly && !benchmarkLaeuft) {
     spielerAnim = { art: fallTempo < -2.5 ? 'fall' : 'sprung', t: 0.5, staerke: 1 };
   }
@@ -3160,6 +4184,7 @@ function logicStep(dt: number): void {
     n.aktion?.update(dt);
     n.sprechenT = Math.max(0, (n.sprechenT ?? 0) - dt);
     n.attackCd = Math.max(0, n.attackCd - dt);
+    n.staggerT = Math.max(0, (n.staggerT ?? 0) - dt);
     const distToPlayer = n.pos.distanceTo(player.pos);
     let moveSpeed = 0;
     n.aggroT = Math.max(0, (n.aggroT ?? 0) - dt);
@@ -3176,16 +4201,19 @@ function logicStep(dt: number): void {
         n.aggroT = Math.max(n.aggroT ?? 0, distToPlayer < 20 ? 12 : 0);
       }
       n.yaw = Math.atan2(player.pos.x - n.pos.x, player.pos.z - n.pos.z);
-      if (distToPlayer > 1.55) {
+      if ((n.staggerT ?? 0) > 0) {
+        moveSpeed = 0; // taumelt nach schwerem Treffer/Fähigkeit
+      } else if (distToPlayer > 1.55) {
         moveSpeed = npcBewegen(n, n.yaw, n.def.name.toLowerCase().includes('wolf') ? 4.4 : n.def.name.toLowerCase().includes('spinne') ? 4.0 : n.def.name.includes('Wildschwein') ? 4.2 : 3.4, dt);
       } else if (n.attackCd <= 0) {
         n.attackCd = 1.3;
         // Biss-Sprung / Waffen-Schlag (figures.ts)
         if (n.creature) n.creature.body.userData.lungeT = 0.38;
         if (n.fig) { if (!n.aktion) n.aktion = new AktionsSpieler(); n.aktion.trigger('sammeln', 0.45, 3); }
-        hurtPlayer(Math.round((n.def.name.includes('Leitwolf') ? 16 : n.def.name.toLowerCase().includes('wolf') ? 11
+        hurtPlayer(Math.round(((n.def.name.includes('Leitwolf') ? 16 : n.def.name.toLowerCase().includes('wolf') ? 11
           : /skelett|bandit|räuber/.test(n.def.name.toLowerCase()) ? 13
-          : n.def.name.toLowerCase().includes('spinne') ? 9 : 6) + (n.def.level ?? 1) * 0.9), n.def.name);
+          : n.def.name.toLowerCase().includes('spinne') ? 9 : 6) + (n.def.level ?? 1) * 0.9)
+          * endgameSchadenFaktor(n)), n.def.name, n.pos); // Strang 4: Boss-Enrage
       }
     } else if (n.def.kind === 'tier' && distToPlayer < 1.7 && started) {
       // Persönlicher Abstand: Tiere stehen dem Spieler nicht im Gesicht.
@@ -3551,11 +4579,18 @@ function frame(now: number): void {
   } else {
     hud.setNaviMarke(0, 0, 0, '', false);
   }
+  const schwereLadAnzeige = linkeMaustasteSeit
+    ? schwereLadung((performance.now() - linkeMaustasteSeit) / 1000) : 0;
   hud.setFadenkreuz(
     started && !paused && !benchmarkLaeuft && !hud.dialogOpen && !hud.inventoryOpen
       && !hud.gebieteOpen && !bauen.istModusAn()
-      && (erstePerson || zielen || istFernkampf()),
-    zielImFadenkreuz(), bogenLaedt ? bogenLadung : 0, trefferMarkeT > 0);
+      && (erstePerson || zielen || istFernkampf() || schwereLadAnzeige > 0),
+    zielImFadenkreuz(), bogenLaedt ? bogenLadung : schwereLadAnzeige, trefferMarkeT > 0);
+  // TOUCH: Overlay nur im freien Spiel (kein Menü/Panel/Dialog offen).
+  touch.setSichtbar(started && !paused && !benchmarkLaeuft && !hud.dialogOpen
+    && !hud.inventoryOpen && !hud.gebieteOpen && !hud.questlogOpen
+    && !hud.einstellungenOpen && !hud.hilfeOpen && !hud.berufeOpen
+    && !charakterPanel.open && !eigenesPanelOffen && !cutsceneSpieler.laeuft());
   renderer.render(scene, camera);
   lastPerf = {
     fps: Math.round(fpsEma),
@@ -3581,6 +4616,7 @@ function frame(now: number): void {
         `Texturen ${rs.textures} (${rs.texturPaket}) · VRAM ≈ ${rs.vramEstimateMB} MB<br>` +
         `Objekte ${cs.objects} → ${cs.mergedMeshes} Meshes`);
     }
+    kampfHudAktualisieren();
     hud.setCoords(player.pos.x, player.pos.y, player.pos.z,
       istDungeon(map.id) ? map.name : gebietName(aktuelleRegion()));
     naviAktualisieren();
@@ -4054,6 +5090,12 @@ interface AuralisHooks {
   storyTest: () => string | null;
   storyState: () => { codex: number; entscheidungen: number; szeneOffen: boolean };
   v160: () => Record<string, unknown>;
+  /** Kampf-Zustand (Strang 3) für Tests/Diagnose. */
+  kampfState: () => Record<string, unknown>;
+  /** TOUCH: Handy-Steuerung-Zustand für Tests/Diagnose. */
+  touchState: () => Record<string, unknown>;
+  /** Endgame-Zustand (Strang 4) für Tests/Diagnose. */
+  endgameState: () => Record<string, unknown>;
 }
 const hooks: AuralisHooks = {
   get ready() { return ready; },
@@ -4120,6 +5162,37 @@ const hooks: AuralisHooks = {
     pbrGeladen: pbrModelle.geladen, pbrDrawCalls: pbrModelle.drawCalls(),
     pbrAnzahl: pbrModelle.anzahl,
     pbrFehler: pbrModelle.fehler, buehne: buehneRueckkehr !== null,
+  }),
+  kampfState: () => ({
+    ausdauer: Math.round(kampf.ausdauer),
+    maxAusdauer: kampf.maxAusdauer(waffenArtTyp()),
+    blockt: kampf.blockt, gebrochen: kampf.blockGebrochen,
+    unverwundbar: kampf.unverwundbar, weichtAus: kampf.weichtAus,
+    waffenArt: waffenArtTyp(),
+    waffenStufe: kampf.boni(waffenArtTyp()).stufe,
+    waffenXp: { ...kampf.waffenXp },
+    cooldowns: faehigkeitenFuer(waffenArtTyp()).map((d) => ({
+      id: d.id, rest: Math.round(kampf.cooldownRest(d) * 10) / 10,
+    })),
+    staggerGegner: npcs.filter((n) => (n.staggerT ?? 0) > 0).length,
+  }),
+  endgameState: () => ({
+    stand: endgameStand.serialisieren(),
+    weltbosseAktiv: [...weltbossRuntime.keys()],
+    weltbossStatus: WELTBOSSE.map((def) => weltbossStatus(def, spielTag, wetter.stunde,
+      endgameStand.daten.weltbossBesiegt[def.id] ?? null).phase),
+    raidAktiv: raidLauf.aktiv, raidBoss: raidBossNpc?.def.name ?? null,
+    pvpInZone: pvp.inZone, pvpGegner: pvp.npc?.def.name ?? null,
+    kriegAktiv: kriegLauf.aktiv, kriegPunkte: kriegLauf.punkte,
+    ziel: endgameZiel?.label ?? null, tracker: endgameTrackerText(),
+    markierungen: endgameMarkierungen !== null,
+  }),
+  // TOUCH
+  touchState: () => ({
+    aktiv: touch.aktiv, vektor: { ...touch.vektor },
+    angriffGehalten: touch.angriffGehalten,
+    blockenGehalten: touch.blockenGehalten, blockt: kampf.blockt,
+    camYaw, camPitch, camDist,
   }),
 };
 (window as unknown as { __auralis: AuralisHooks }).__auralis = hooks;

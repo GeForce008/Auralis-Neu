@@ -15,6 +15,8 @@ export interface PbrModellDef {
   /** Zielhöhe in Metern (Modell wird darauf normiert). */
   hoehe: number;
   dreiecke: number;
+  /** Distanz-Gating in Metern (Standard 170, Häuser/Bäume weiter sichtbar). */
+  sichtweite?: number;
   /** Seed-Orte von v1.7.0 (Migration alter Maps, siehe Kopf). */
   platzierungen: PbrPlatzierung[];
 }
@@ -85,6 +87,52 @@ export const PBR_MODELLE: PbrModellDef[] = [
       { x: 6, z: 590 }, { x: -14, z: 620, ry: 1.3 }, { x: 30, z: 650, ry: 2.4 },
       { x: -40, z: 580, ry: 0.7 }, { x: 55, z: 40 }, { x: -65, z: -545, ry: 1.9 },
       { x: 15, z: 300, ry: 0.3 }, { x: -25, z: 350, ry: 2.9 },
+    ],
+  },
+  // Strang 2: echte CC0-Häuser (KayKit, Kay Lousberg) + Bäume
+  // (Poly Haven, Fotogrammetrie dezimiert). Orte = welt.json-Objekte.
+  {
+    id: 'haus-a', typ: 'pbr-haus-a', datei: 'building_home_a_red.gltf',
+    hoehe: 5.6, dreiecke: 1011, sichtweite: 320,
+    platzierungen: [
+      { x: -436, z: 539, ry: 0.79 }, { x: 549, z: 397, ry: -2.4 },
+    ],
+  },
+  {
+    id: 'haus-b', typ: 'pbr-haus-b', datei: 'building_home_b_red.gltf',
+    hoehe: 7.2, dreiecke: 1393, sichtweite: 320,
+    platzierungen: [
+      { x: 205, z: -638, ry: -1.22 }, { x: 555, z: -73, ry: 2.9 },
+    ],
+  },
+  {
+    id: 'haus-schmiede', typ: 'pbr-haus-schmiede',
+    datei: 'building_blacksmith_red.gltf',
+    hoehe: 6.2, dreiecke: 2410, sichtweite: 320,
+    platzierungen: [{ x: -22, z: -573, ry: -1.06 }],
+  },
+  {
+    id: 'baum-tanne', typ: 'pbr-baum-tanne', datei: 'fir_sapling.gltf',
+    hoehe: 5.5, dreiecke: 12191, sichtweite: 220,
+    platzierungen: [
+      { x: -18, z: 584, ry: 0.6 }, { x: 24, z: 542, ry: 2.1 },
+      { x: -460, z: 569, ry: 1.3, s: 1.15 }, { x: -442, z: 509, ry: 2.8, s: 0.9 },
+    ],
+  },
+  {
+    id: 'baum-kiefer', typ: 'pbr-baum-kiefer', datei: 'pine_sapling_small.gltf',
+    hoehe: 6.0, dreiecke: 11319, sichtweite: 220,
+    platzierungen: [
+      { x: 18, z: 536, ry: 1.1 }, { x: -406, z: 515, ry: 2.6, s: 1.1 },
+      { x: 561, z: 373, ry: 0.4 },
+    ],
+  },
+  {
+    id: 'baum-laub', typ: 'pbr-baum-laub', datei: 'island_tree_02.gltf',
+    hoehe: 6.5, dreiecke: 14281, sichtweite: 220,
+    platzierungen: [
+      { x: 163, z: -662, ry: 0.9 }, { x: -20, z: 40, ry: 2.4 },
+      { x: 567, z: -79, ry: 1.7, s: 1.1 },
     ],
   },
 ];

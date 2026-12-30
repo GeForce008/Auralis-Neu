@@ -1173,3 +1173,217 @@ body.charakter-buehne-aktiv #ui > *:not(.charakter) { display: none !important; 
   .mouse-hint { bottom: 56px; }
   .prompt { bottom: 84px; }
 }
+
+/* ===== TOUCH (Strang 5, Handy-Version) =====
+   Alles hier gilt nur mit body.touch-aktiv (Touch-Gerät, siehe
+   src/ui/touch.ts) – Desktop bleibt unverändert. Kein
+   backdrop-filter (GPU-Kosten), Safe-Areas für Notch/Gestenbalken,
+   kein Overflow: Knöpfe/Joystick sitzen in den Ecken, HUD kompakt
+   auch im Querformat (915 px breit = kein max-width-700-Fall). */
+.touch-steuerung { position: absolute; inset: 0; z-index: 6;
+  pointer-events: none; touch-action: none;
+  -webkit-user-select: none; user-select: none;
+  -webkit-tap-highlight-color: transparent; }
+.touch-steuerung.hidden { display: none !important; }
+body.touch-aktiv { overscroll-behavior: none; -webkit-touch-callout: none; }
+
+/* HUD auf Touch kompakt + Safe-Areas; Tastatur-Ballast weg.
+   Hotbar/Dienst-Chips ersetzt die Touch-Menü-Reihe (Inventar/Quest/
+   Karte/Pause), Dienste stehen weiter auf Karte + Hilfe. */
+body.touch-aktiv .hud { top: calc(8px + env(safe-area-inset-top));
+  left: calc(8px + env(safe-area-inset-left)); z-index: 7; }
+body.touch-aktiv .level-badge { width: 28px; font-size: 14px; }
+body.touch-aktiv .hud .bars { width: 168px; }
+body.touch-aktiv .bar.hp { height: 15px; }
+body.touch-aktiv .bar.xp { height: 11px; }
+body.touch-aktiv .bar-text { font-size: 9.5px; }
+body.touch-aktiv .hud-meta { margin-top: 4px; gap: 6px; font-size: 10.5px; }
+body.touch-aktiv .gold-pill { padding: 1px 7px; font-size: 10.5px; }
+body.touch-aktiv .wetter-text { font-size: 10.5px; }
+body.touch-aktiv .coords { display: none; }
+body.touch-aktiv .kompass, body.touch-aktiv .hotbar,
+body.touch-aktiv .dienst-schilder, body.touch-aktiv .mouse-hint,
+body.touch-aktiv .menu .controls { display: none !important; }
+body.touch-aktiv .links-stack { z-index: 7;
+  top: calc(72px + env(safe-area-inset-top));
+  left: calc(8px + env(safe-area-inset-left));
+  width: min(196px, 44vw); gap: 4px; }
+body.touch-aktiv .quest-tracker { max-width: 100%; padding: 5px 7px; }
+body.touch-aktiv .quest-title { font-size: 10px; }
+body.touch-aktiv .quest-taste { display: none; }
+body.touch-aktiv .quest-text { font-size: 11.5px;
+  -webkit-line-clamp: 2; line-clamp: 2; }
+body.touch-aktiv .quest-ziel { font-size: 10.5px; }
+body.touch-aktiv .toast { max-width: 100%; padding: 4px 7px; font-size: 11px; }
+body.touch-aktiv .right-stack { z-index: 7;
+  top: calc(8px + env(safe-area-inset-top));
+  right: calc(8px + env(safe-area-inset-right)); gap: 4px; }
+body.touch-aktiv .minimap { width: 92px; height: 92px; }
+body.touch-aktiv .perf { max-width: 124px; padding: 2px 5px;
+  font-size: 9.5px; line-height: 1.3; }
+body.touch-aktiv.touch-perf-aus .perf { display: none !important; }
+body.touch-aktiv .prompt { bottom: calc(150px + env(safe-area-inset-bottom));
+  max-width: min(460px, 52vw); font-size: 12.5px; padding: 5px 10px; }
+body.touch-aktiv .dialog { bottom: calc(20px + env(safe-area-inset-bottom));
+  width: min(620px, 94vw); padding: 12px 14px; }
+body.touch-aktiv .tutorial { left: 50%; right: auto; transform: translateX(-50%);
+  top: calc(64px + env(safe-area-inset-top)); bottom: auto;
+  width: min(340px, 92vw); padding: 10px 12px; }
+body.touch-aktiv .panel { min-width: 0; max-width: calc(100vw - 16px);
+  max-height: calc(100dvh - 16px); overflow-y: auto; }
+body.touch-aktiv .btn.big { width: min(300px, 86vw); min-height: 48px; }
+body.touch-aktiv .menu { padding-top: calc(18px + env(safe-area-inset-top));
+  padding-bottom: calc(18px + env(safe-area-inset-bottom)); }
+body.touch-aktiv .charakter-slots { width: min(760px, 96vw); }
+body.touch-aktiv .log-panel { left: calc(8px + env(safe-area-inset-left));
+  bottom: calc(8px + env(safe-area-inset-bottom));
+  width: calc(100vw - 16px); }
+
+/* Quest-Tracker einklappbar (Knopf nur auf Touch sichtbar) */
+.quest-klapp { display: none; }
+body.touch-aktiv .quest-klapp { display: inline-flex; align-items: center;
+  justify-content: center; width: 30px; height: 24px; margin: -3px -4px -3px 0;
+  padding: 0; cursor: pointer; color: var(--messing-hell);
+  background: rgba(255,255,255,.05); border: 1px solid var(--hud-rand);
+  border-radius: 5px; font-size: 13px; line-height: 1; }
+.quest-tracker.eingeklappt .quest-text,
+.quest-tracker.eingeklappt .quest-ziel,
+.quest-tracker.eingeklappt .quest-fortschritt { display: none !important; }
+
+/* Kamera-Wischen: rechte Bildhälfte (Knöpfe/Minimap liegen darüber) */
+.touch-kamera-zone { position: absolute; right: 0; top: 0;
+  width: 56%; height: 100%; pointer-events: auto; touch-action: none; }
+
+/* Joystick links: Zone fängt den Daumen, Basis schwebt unter ihm */
+.touch-joystick-zone { position: absolute; left: 0; bottom: 0; z-index: 1;
+  width: 44%; height: 62%; pointer-events: auto; touch-action: none; }
+.touch-joystick { position: absolute; width: 128px; height: 128px;
+  left: calc(82px + env(safe-area-inset-left));
+  top: calc(100% - 82px - env(safe-area-inset-bottom));
+  transform: translate(-50%, -50%); border-radius: 50%;
+  background: radial-gradient(circle, rgba(12,13,15,.34) 0 58%, rgba(12,13,15,.58) 100%);
+  border: 1.5px solid rgba(176,141,74,.55);
+  box-shadow: 0 6px 22px rgba(0,0,0,.5), inset 0 0 0 1px rgba(0,0,0,.4);
+  opacity: .82; transition: opacity .15s ease, border-color .15s ease; }
+.touch-joystick.aktiv { opacity: 1; }
+.touch-joystick.sprint { border-color: #ffd75e;
+  box-shadow: 0 0 0 3px rgba(255,215,94,.35), 0 6px 22px rgba(0,0,0,.5); }
+.touch-joystick-ring { position: absolute; inset: 22px; border-radius: 50%;
+  border: 1px dashed rgba(232,220,192,.35); }
+.touch-joystick-knopf { position: absolute; left: 50%; top: 50%;
+  width: 56px; height: 56px; transform: translate(-50%, -50%);
+  display: flex; align-items: center; justify-content: center;
+  border-radius: 50%; font-size: 22px; color: #f2e7c8;
+  background: radial-gradient(circle at 35% 30%, rgba(217,180,92,.5), rgba(58,47,28,.92));
+  border: 1.5px solid rgba(217,180,92,.8);
+  box-shadow: 0 4px 14px rgba(0,0,0,.55); text-shadow: 0 1px 2px #000; }
+.touch-joystick-label { position: absolute; left: 0; right: 0; bottom: 9px;
+  text-align: center; font-size: 9px; font-weight: 800;
+  letter-spacing: .08em; text-transform: uppercase; color: rgba(232,220,192,.75);
+  text-shadow: 0 1px 2px #000; }
+
+/* Kampf-Knöpfe: Daumen-Bogen unten rechts */
+.touch-kampf { position: absolute; z-index: 2; width: 236px; height: 196px;
+  right: calc(10px + env(safe-area-inset-right));
+  bottom: calc(10px + env(safe-area-inset-bottom)); }
+.touch-knopf { position: absolute; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 0; padding: 2px;
+  border-radius: 50%; cursor: pointer; pointer-events: auto;
+  touch-action: none; color: var(--pergament); font: inherit;
+  background: radial-gradient(circle at 35% 30%, rgba(255,255,255,.09), rgba(12,13,15,.66));
+  border: 1.5px solid rgba(176,141,74,.55);
+  box-shadow: 0 5px 18px rgba(0,0,0,.5);
+  -webkit-tap-highlight-color: transparent; }
+.touch-knopf.gedrueckt { transform: scale(.93); border-color: #ffd75e;
+  background: radial-gradient(circle at 35% 30%, rgba(217,180,92,.4), rgba(58,47,28,.8)); }
+.touch-knopf.bereit { border-color: #ffd75e;
+  box-shadow: 0 0 0 3px rgba(255,215,94,.3), 0 5px 18px rgba(0,0,0,.5); }
+.touch-knopf-icon { font-size: 22px; line-height: 1.1;
+  text-shadow: 0 1px 3px #000; }
+.touch-knopf-label { font-size: 9px; font-weight: 800; line-height: 1.1;
+  letter-spacing: 0; color: #e8dcc0; text-shadow: 0 1px 2px #000;
+  max-width: 100%; overflow: hidden; white-space: normal;
+  text-align: center; padding: 0 2px; }
+.touch-angriff { right: 0; bottom: 0; width: 80px; height: 80px;
+  border-color: rgba(217,180,92,.85); }
+.touch-angriff .touch-knopf-icon { font-size: 30px; }
+.touch-springen { right: 92px; bottom: 6px; width: 62px; height: 62px; }
+.touch-ausweichen { right: 86px; bottom: 78px; width: 58px; height: 58px; }
+.touch-blocken { right: 8px; bottom: 92px; width: 58px; height: 58px; }
+.touch-interagieren { right: 164px; bottom: 64px; width: 64px; height: 64px; }
+.touch-interagieren .touch-knopf-icon { font-size: 24px; font-weight: 900;
+  color: #ffd75e; }
+.touch-heiltrank { right: 170px; bottom: 140px; width: 48px; height: 48px; }
+.touch-heiltrank .touch-knopf-icon { font-size: 18px; }
+.touch-heiltrank .touch-knopf-label { font-size: 8px; }
+
+/* Menü-Reihe oben Mitte (Inventar/Quest/Karte/PERF/Pause) */
+.touch-menue { position: absolute; z-index: 2; display: flex; gap: 6px;
+  top: calc(8px + env(safe-area-inset-top)); left: 50%;
+  transform: translateX(-50%); }
+.touch-menue .touch-knopf { position: relative; width: 46px; height: 46px;
+  border-radius: 12px; }
+.touch-menue .touch-knopf-icon { font-size: 18px; }
+.touch-menue .touch-knopf-label { font-size: 7.5px; }
+
+/* Querformat-Hinweis: nur im Hochformat, wegklickbar, blockiert nichts */
+.touch-quer-hinweis { display: none; }
+@media (orientation: portrait) {
+  body.touch-aktiv .touch-quer-hinweis { position: absolute; z-index: 49;
+    top: calc(8px + env(safe-area-inset-top)); left: 50%;
+    transform: translateX(-50%); width: min(520px, 94vw);
+    display: flex; align-items: center; gap: 10px; pointer-events: auto;
+    padding: 9px 12px; font-size: 13px; font-weight: 700; line-height: 1.4;
+    color: #f2e7c8; background: rgba(11,12,14,.92);
+    border: 1px solid rgba(176,141,74,.7); border-radius: 10px;
+    box-shadow: 0 10px 32px rgba(0,0,0,.6); }
+  .touch-quer-zu { flex: 0 0 auto; width: 36px; height: 36px; cursor: pointer;
+    color: var(--messing-hell); background: rgba(255,255,255,.05);
+    border: 1px solid var(--hud-rand); border-radius: 8px; font-size: 15px; }
+  /* Hochformat: Menü-Reihe als Spalte rechts unter der Minimap,
+     Joystick/Kampf bleiben unten (kein Overflow, nichts überlappt). */
+  .touch-menue { top: calc(150px + env(safe-area-inset-top)); left: auto;
+    right: calc(8px + env(safe-area-inset-right)); transform: none;
+    flex-direction: column; }
+  .touch-joystick-zone { width: 46%; height: 46%; }
+  .touch-kamera-zone { width: 54%; }
+  /* Im Spiel: Hinweis über dem Prompt statt über dem HUD. */
+  body.touch-aktiv.touch-spiel-laeuft .touch-quer-hinweis {
+    top: auto; bottom: calc(332px + env(safe-area-inset-bottom)); }
+  body.touch-aktiv .prompt { bottom: calc(276px + env(safe-area-inset-bottom));
+    max-width: 78vw; }
+  body.touch-aktiv .links-stack { width: min(176px, 48vw); }
+}
+
+/* Einmalige Handy-Preset-Frage (Ja/Nein) */
+.touch-preset-frage { position: absolute; z-index: 50; pointer-events: auto;
+  left: 50%; top: 50%; transform: translate(-50%, -50%);
+  width: min(430px, 92vw); padding: 18px;
+  background: rgba(11,12,14,.96); border: 1px solid rgba(176,141,74,.75);
+  border-radius: 14px; box-shadow: 0 18px 60px rgba(0,0,0,.7); }
+.touch-preset-titel { font-family: Georgia, 'Times New Roman', serif;
+  font-size: 19px; font-weight: 800; color: var(--messing-hell);
+  margin-bottom: 8px; }
+.touch-preset-text { font-size: 14.5px; line-height: 1.55; color: #ece3ce; }
+.touch-preset-reihe { display: flex; gap: 10px; margin-top: 16px; }
+.touch-preset-reihe .btn { flex: 1 1 0; min-height: 50px; font-size: 15px; }
+.touch-preset-ja { background: linear-gradient(180deg, #7a5c17, #4a380d); }
+
+/* TOUCH: Panel-Schließen nur auf Touch (Desktop: I/J/ESC wie bisher) */
+.touch-panel-zu { display: none !important; }
+body.touch-aktiv .touch-panel-zu { display: block !important;
+  width: auto !important; margin-bottom: 0 !important; min-height: 40px; }
+body.touch-aktiv .panel-taste { display: none; }
+
+/* TOUCH: Kampf-Fähigkeiten 1/2/3 (Strang 3) über dem Kampf-Cluster
+   rechts statt unten Mitte (dort sind Joystick/Knöpfe); Waffen-Zeile
+   mit Tastatur-Hinweisen auf dem Handy ausblenden. Slots bleiben
+   antippbar (onclick im HUD), etwas kleiner. */
+body.touch-aktiv .kampf-leiste { left: auto !important;
+  right: calc(10px + env(safe-area-inset-right)) !important;
+  bottom: calc(212px + env(safe-area-inset-bottom)) !important;
+  transform: none !important; z-index: 7 !important; }
+body.touch-aktiv .kampf-waffe { display: none; }
+body.touch-aktiv .kampf-slot { width: 54px !important;
+  min-height: 48px !important; }
+body.touch-aktiv .bar.ausdauer { height: 11px !important; }
