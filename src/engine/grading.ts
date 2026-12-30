@@ -1,4 +1,5 @@
-// Auralis Neu – Farbgrading im Material-Shader (v1.2.0).
+// Auralis Neu – Farbgrading im Material-Shader (v1.2.0, Grafik-Paket
+// nach v1.7.2 verschärft).
 // Weg vom Kindergame-Look: Die Basis-Palette aller Standard-Materialien
 // wird im Shader entsättigt, erdiger und kontrastreicher gemacht –
 // ohne Post-Processing, ohne CSS-Filter, ohne Extra-Draw-Calls und
@@ -6,11 +7,14 @@
 // paar ALU-Operationen pro Pixel, auf Ronnys RTX 3060 nicht messbar.
 //
 // Wirkung (in linearem Raum, nach Textur × Vertex-Farbe):
-// - Sättigung auf ~78 % (knalliges Grün/Rot/Blau wird zu Naturfarbe),
-//   Grün wird zusätzlich Richtung Olive/Ocker gezogen.
-// - Leichte S-Kurve: Schatten tiefer, Lichter bleiben – mehr Kontrast.
-// - Split-Tone: Schatten kühl-blaugrau, Lichter warm – wie Tageslicht
-//   in erwachsenen MMOs (New World/WoW-Stilrichtung, eigene Werte).
+// - Sättigung adaptiv: knallige Farben (hohe Chroma, z. B. Bonbon-Grün
+//   der Büsche) werden auf ~55 % gedrückt, schon gedämpfte Farben und
+//   Hauttöne behalten ~80 % – stärker erdig, aber nicht grau/ausgewaschen.
+// - Grün Richtung Olive/Ocker, Blau Richtung Stahlgrau, Rot Richtung
+//   Ziegel/Erde gezogen (New-World-Richtung, eigene Werte).
+// - S-Kurve mit Schatten-Lift: Kontrast steigt, Schwarz säuft aber
+//   nicht ab (Bild wird nicht dunkler, nur tiefer).
+// - Split-Tone: Schatten kühl-blaugrau, Lichter warm.
 // Emissive (Laternen/Lava) und Glas bleiben ungegraded, damit Licht
 // und Fenster weiter warm leuchten dürfen.
 
@@ -21,16 +25,28 @@ export const GRADING_GLSL = /* glsl */ `
   {
     vec3 gc = diffuseColor.rgb;
     float glum = dot(gc, vec3(0.2126, 0.7152, 0.0722));
-    // Entsättigen, Grün extra Richtung Olive ziehen
-    gc = mix(vec3(glum), gc, 0.78);
-    gc = mix(gc, gc * vec3(1.04, 0.97, 0.86),
-             clamp((gc.g - max(gc.r, gc.b)) * 2.2, 0.0, 0.55));
-    // S-Kurve für Kontrast (Schatten tiefer, Mitte stabil)
-    gc = gc * (1.05 - 0.09 * exp(-gc * 3.0));
-    // Split-Tone: kühle Schatten, warme Lichter
-    float gschatten = 1.0 - smoothstep(0.0, 0.45, glum);
-    gc += vec3(-0.004, 0.001, 0.012) * gschatten;
-    gc += vec3(0.010, 0.004, -0.006) * smoothstep(0.35, 0.9, glum);
+    float gchroma = max(gc.r, max(gc.g, gc.b)) - min(gc.r, min(gc.g, gc.b));
+    // Adaptive Entsättigung: je knalliger, desto stärker gedrückt.
+    float gsat = 0.82 - 0.3 * smoothstep(0.03, 0.32, gchroma);
+    // Haut-/Warmtöne (R>G>B, mittlere Chroma) schonen, sonst werden
+    // Figuren grau, während das Gras endlich erdig wird.
+    float ghaut = clamp((gc.r - gc.g) * 4.0, 0.0, 1.0)
+                * clamp((gc.g - gc.b) * 4.0, 0.0, 1.0);
+    gsat += ghaut * 0.14;
+    gc = mix(vec3(glum), gc, gsat);
+    // Farbton-Zug je Dominanz: Grün->Olive, Blau->Stahl, Rot->Ziegel.
+    float ggruen = clamp((gc.g - max(gc.r, gc.b)) * 2.6, 0.0, 0.65);
+    gc = mix(gc, gc * vec3(1.09, 0.96, 0.78), ggruen);
+    float gblau = clamp((gc.b - max(gc.r, gc.g)) * 2.6, 0.0, 0.6);
+    gc = mix(gc, gc * vec3(0.94, 0.99, 1.04), gblau);
+    float grot = clamp((gc.r - max(gc.g, gc.b)) * 2.2, 0.0, 0.55) * (1.0 - ghaut);
+    gc = mix(gc, gc * vec3(1.0, 0.9, 0.8), grot);
+    // S-Kurve (Schatten tiefer, Lichter +7 %) plus kühler Schatten-Lift
+    // gegen Absaufen: Kontrast rauf, Helligkeit bleibt.
+    gc = gc * (1.07 - 0.15 * exp(-gc * 2.6));
+    float gschatten = 1.0 - smoothstep(0.0, 0.4, glum);
+    gc += vec3(0.004, 0.006, 0.011) * gschatten;
+    gc += vec3(0.012, 0.005, -0.007) * smoothstep(0.32, 0.9, glum);
     diffuseColor.rgb = max(gc, vec3(0.0));
   }`;
 
@@ -52,5 +68,5 @@ export function gradingPatch(mat: THREE.MeshStandardMaterial): void {
       `#include <color_fragment>\n${GRADING_GLSL}`,
     );
   };
-  mat.customProgramCacheKey = () => `${basisKey}+grading-v120`;
+  mat.customProgramCacheKey = () => `${basisKey}+grading-erdig-v2`;
 }

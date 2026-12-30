@@ -53,6 +53,40 @@ export const PBR_MODELLE: PbrModellDef[] = [
       { x: 505, z: -38, ry: 2.9, s: 1.1 }, { x: -240, z: 180, ry: 1.0, s: 1.4 },
     ],
   },
+  {
+    id: 'bank', typ: 'pbr-bank', datei: 'painted_wooden_bench.gltf', hoehe: 0.85, dreiecke: 630,
+    platzierungen: [
+      { x: 8, z: 10, ry: 0.4 }, { x: -8, z: 12, ry: -0.5 }, { x: 16, z: -14, ry: 2.8 },
+      { x: -54, z: -578, ry: 0.2 }, { x: 516, z: -46, ry: -1.2 },
+    ],
+  },
+  {
+    id: 'laterne', typ: 'pbr-laterne', datei: 'wooden_lantern_01.gltf', hoehe: 0.45, dreiecke: 8321,
+    platzierungen: [
+      { x: 20.2, y: 0.82, z: 26.6 }, { x: -59.2, y: 0.82, z: -589 }, { x: 12.8, z: 5.2 },
+      { x: -57, z: -584.5 }, { x: 520.5, z: -51 },
+    ],
+  },
+  {
+    id: 'eimer', typ: 'pbr-eimer', datei: 'wooden_bucket_01.gltf', hoehe: 0.35, dreiecke: 5116,
+    platzierungen: [
+      { x: 13.8, z: 7 }, { x: -56.5, z: -587 }, { x: 18, z: 24.5 }, { x: 522.5, z: -54.5 },
+    ],
+  },
+  {
+    id: 'feuerstelle', typ: 'pbr-feuerstelle', datei: 'stone_fire_pit.gltf', hoehe: 0.55, dreiecke: 3887,
+    platzierungen: [
+      { x: 24, z: 34 }, { x: -20, z: 560 }, { x: 40, z: 600, ry: 1.1 }, { x: -240, z: 190 },
+    ],
+  },
+  {
+    id: 'farn', typ: 'pbr-farn', datei: 'fern_02.gltf', hoehe: 0.7, dreiecke: 6232,
+    platzierungen: [
+      { x: 6, z: 590 }, { x: -14, z: 620, ry: 1.3 }, { x: 30, z: 650, ry: 2.4 },
+      { x: -40, z: 580, ry: 0.7 }, { x: 55, z: 40 }, { x: -65, z: -545, ry: 1.9 },
+      { x: 15, z: 300, ry: 0.3 }, { x: -25, z: 350, ry: 2.9 },
+    ],
+  },
 ];
 
 const PBR_TYPEN = new Set(PBR_MODELLE.map((d) => d.typ));
@@ -92,4 +126,3 @@ export function pbrPlatzierungenAusMap(
   }
   return jeModell;
 }
-

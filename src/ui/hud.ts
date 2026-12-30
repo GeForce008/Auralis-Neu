@@ -117,7 +117,8 @@ export const EINSTELLUNGEN_STANDARD: Einstellungen = {
   schattenReichweite: 72, sichtweite: 285, floraDichte: 1.35, partikelDichte: 1.35,
   wasserQualitaet: 'hoch', nebelDichte: 1, fov: 58, fpsLimit: 0,
   hudAn: true, hudSkalierung: 1, kompassAn: true, questtrackerAn: true,
-  minimapAn: true, perfDetail: 'voll', drawCallsAn: true,
+  // PERF standardmäßig nur kompakt (eine Zeile); „Voll“ bleibt wählbar.
+  minimapAn: true, perfDetail: 'kompakt', drawCallsAn: true,
   schadenszahlenAn: true, tageslaenge: 20, wetterAuto: 0,
 };
 
@@ -127,7 +128,7 @@ function einstellungenLaden(): Einstellungen {
     const raw = localStorage.getItem(EINSTELLUNGEN_KEY);
     if (!raw) return { ...s };
     const p = JSON.parse(raw) as Partial<Einstellungen> &
-      { stilPaket?: string; grafikStandardsV110?: boolean };
+      { stilPaket?: string; grafikStandardsV110?: boolean; hudKompaktV172?: boolean };
     // v1.1.0: Freie Leistung (RTX 3060, 240 FPS) geht in Grafik + Leben.
     // Einmalig nur Werte heben, die exakt die alten Standards sind;
     // jede eigene Abweichung bleibt. Der Marker wird beim Speichern
@@ -188,7 +189,12 @@ function einstellungenLaden(): Einstellungen {
       kompassAn: bool(p.kompassAn, s.kompassAn),
       questtrackerAn: bool(p.questtrackerAn, s.questtrackerAn),
       minimapAn: bool(p.minimapAn, s.minimapAn),
-      perfDetail: wahl(p.perfDetail, ['aus', 'kompakt', 'voll'] as const, s.perfDetail),
+      // HUD-Aufräumen: alter Standard „voll“ einmalig auf „kompakt“
+      // senken; wer danach von Hand „Voll“ wählt, behält es (Marker
+      // wird beim Speichern gesetzt, siehe einstellungenSpeichern).
+      perfDetail: p.hudKompaktV172 !== true && p.perfDetail === 'voll'
+        ? 'kompakt'
+        : wahl(p.perfDetail, ['aus', 'kompakt', 'voll'] as const, s.perfDetail),
       drawCallsAn: bool(p.drawCallsAn, s.drawCallsAn),
       schadenszahlenAn: bool(p.schadenszahlenAn, s.schadenszahlenAn),
       tageslaenge: zahl(p.tageslaenge, s.tageslaenge, 5, 60),
@@ -485,8 +491,9 @@ export class Hud {
     this.einstellungen.schatten = this.einstellungen.schattenQualitaet !== 'aus';
     try {
       // Marker: v1.1.0-Standard-Migration ist durch (siehe einstellungenLaden).
+      // hudKompaktV172: PERF-Kompakt-Migration durch, „Voll“ bleibt wählbar.
       localStorage.setItem(EINSTELLUNGEN_KEY,
-        JSON.stringify({ ...this.einstellungen, grafikStandardsV110: true }));
+        JSON.stringify({ ...this.einstellungen, grafikStandardsV110: true, hudKompaktV172: true }));
     } catch { /* Speicher blockiert: gilt nur für diese Sitzung */ }
     this.anzeigeAnwenden();
     this.cb.onEinstellungen({ ...this.einstellungen });
@@ -905,8 +912,11 @@ export class Hud {
     this.wetterText = el('span', 'wetter-text', meta, '🕐 --:--');
     this.coordsText = el('span', 'coords', hud, '0, 0');
 
-    // Quest-Tracker klein links + Meldungen darunter
-    this.questBox = el('div', 'quest-tracker', r);
+    // Quest-Tracker klein links + Meldungen darunter in EINER Spalte
+    // (Fluss-Layout statt fester Positionen: Toasts stehen immer unter
+    // dem Tracker und können ihn nie überlappen, egal wie lang er ist).
+    const linksStack = el('div', 'links-stack', r);
+    this.questBox = el('div', 'quest-tracker', linksStack);
     const qKopf = el('div', 'quest-kopf', this.questBox);
     this.questTitle = el('span', 'quest-title', qKopf, 'Quest');
     el('span', 'quest-taste', qKopf, 'J = Questlog');
@@ -914,7 +924,7 @@ export class Hud {
     this.questZiel = el('div', 'quest-ziel hidden', this.questBox, '');
     this.questFortschritt = el('div', 'quest-fortschritt hidden', this.questBox);
     this.questFill = el('div', 'quest-fill', this.questFortschritt);
-    this.toasts = el('div', 'toasts', r);
+    this.toasts = el('div', 'toasts', linksStack);
 
     // Minimap rechts oben + Perf darunter
     const right = el('div', 'right-stack', r);

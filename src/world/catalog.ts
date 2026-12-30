@@ -201,13 +201,13 @@ function laubCluster(r: number, dunkel: number, hell: number, seed: number,
   // Krone statt facettierter Low-Poly-Kugel (Kinder-Look). Die
   // Verformung hängt nur an der Position, doppelte Vertices bekommen
   // denselben Hash – Verschmelzen ist deshalb nahtlos.
-  const g = mergeVertices(new THREE.IcosahedronGeometry(r, 1));
+  const g = mergeVertices(new THREE.IcosahedronGeometry(r, r > 1.4 ? 2 : 1)); // v1.8.0: große Kronen feiner
   const pos = g.attributes.position as THREE.BufferAttribute;
   const v = new THREE.Vector3();
   for (let i = 0; i < pos.count; i++) {
     v.fromBufferAttribute(pos, i);
     const n = hash3(v.x / r, v.y / r, v.z / r, seed);
-    const f = 0.82 + n * 0.42;
+    const f = 0.74 + n * 0.58; // v1.8.0: unregelmäßigere Silhouette statt Klumpen
     v.multiplyScalar(f);
     if (v.y < -r * 0.35) v.y = -r * 0.35 + (v.y + r * 0.35) * 0.35;
     pos.setXYZ(i, v.x * sx, v.y * sy, v.z * sz);
@@ -218,8 +218,11 @@ function laubCluster(r: number, dunkel: number, hell: number, seed: number,
   for (let i = 0; i < pos.count; i++) {
     const y = pos.getY(i) / (r * sy);
     const t = Math.max(0, Math.min(1, y * 0.5 + 0.55));
-    const fleck = 0.86 + hash3(pos.getX(i), pos.getY(i), pos.getZ(i), seed + 7) * 0.28;
+    const fleck = 0.72 + hash3(pos.getX(i), pos.getY(i), pos.getZ(i), seed + 7) * 0.5; // v1.8.0: Blatt-Flecken
     c.copy(cd).lerp(ch, t).multiplyScalar(fleck);
+    const patch = hash3(pos.getX(i) * 0.7, pos.getY(i) * 0.7, pos.getZ(i) * 0.7, seed + 21);
+    if (patch > 0.82) c.lerp(new THREE.Color(0x6b6a35), 0.45); // Olive/Trockenlaub
+    if (y < -0.25) c.multiplyScalar(0.72); // dunkler Unterwuchs
     arr[i * 3] = c.r; arr[i * 3 + 1] = c.g; arr[i * 3 + 2] = c.b;
   }
   g.setAttribute('color', new THREE.BufferAttribute(arr, 3));
@@ -1882,7 +1885,7 @@ export const CATALOG: Record<string, CatalogEntry> = {
       p.laub(0.52, 0x3a6130, 0x5f7f42, 739, 0.12, 1.28, -0.28, 1, 0.8, 0.95);
       for (let i = 0; i < 9; i++) {
         const a = i * 0.83;
-        p.sph(0.07, 'plain', 0x8e3540, Math.sin(a) * 0.98, 0.78 + (i % 3) * 0.3, Math.cos(a) * 0.92);
+        p.sph(0.045, 'plain', 0x6e2a33, Math.sin(a) * 0.98, 0.78 + (i % 3) * 0.3, Math.cos(a) * 0.92);
       }
       return p.list;
     },
@@ -4967,10 +4970,59 @@ export const CATALOG: Record<string, CatalogEntry> = {
       return p.list;
     },
   },
+  'pbr-bank': {
+    name: 'Bank (PBR, Foto-Textur)', category: 'PBR-Modelle', footprint: 0.7, height: 0.85,
+    build() {
+      const p = new Parts();
+      p.box(1.7, 0.08, 0.45, 'planks', 0x8a6844, 0, 0.46, 0);
+      p.box(1.7, 0.4, 0.07, 'planks', 0x7d5c3a, 0, 0.72, -0.22);
+      for (const sx of [-1, 1]) p.box(0.09, 0.46, 0.42, 'planks', HOLZ_DUNKEL, sx * 0.75, 0.23, 0);
+      return p.list;
+    },
+  },
+  'pbr-laterne': {
+    name: 'Laterne (PBR, Foto-Textur)', category: 'PBR-Modelle', footprint: 0.16, height: 0.45,
+    build() {
+      const p = new Parts();
+      p.box(0.24, 0.05, 0.24, 'plain', 0x33302c, 0, 0.03, 0);
+      p.box(0.18, 0.3, 0.18, 'plain', 0xd8a84e, 0, 0.22, 0);
+      p.cyl(0.02, 0.17, 0.12, 'plain', 0x33302c, 0, 0.43, 0, 4);
+      return p.list;
+    },
+  },
+  'pbr-eimer': {
+    name: 'Holzeimer (PBR, Foto-Textur)', category: 'PBR-Modelle', footprint: 0.2, height: 0.35,
+    build() {
+      const p = new Parts();
+      p.cyl(0.17, 0.14, 0.34, 'planks', 0x8a6844, 0, 0.17, 0, 12);
+      p.cyl(0.175, 0.175, 0.04, 'plain', 0x33302c, 0, 0.28, 0, 12);
+      return p.list;
+    },
+  },
+  'pbr-feuerstelle': {
+    name: 'Feuerstelle (PBR, Foto-Textur)', category: 'PBR-Modelle', footprint: 0.75, height: 0.55,
+    build() {
+      const p = new Parts();
+      p.cyl(0.72, 0.8, 0.4, 'stone', 0x8d877c, 0, 0.2, 0, 10);
+      p.cyl(0.5, 0.5, 0.1, 'plain', 0x2c2620, 0, 0.42, 0, 10);
+      return p.list;
+    },
+  },
+  'pbr-farn': {
+    name: 'Farn (PBR, Foto-Textur)', category: 'PBR-Modelle', footprint: 0.3, height: 0.7,
+    build() {
+      const p = new Parts();
+      for (let i = 0; i < 7; i++) {
+        const a = (i / 7) * Math.PI * 2;
+        p.box(0.08, 0.62, 0.3, 'plain', 0x3f5c33, Math.cos(a) * 0.2, 0.3, Math.sin(a) * 0.2, { ry: a });
+      }
+      return p.list;
+    },
+  },
 };
 
 /** PBR-Typen: Spiel rendert glTF statt Katalog-Geometrie (Chunks überspringen). */
-export const PBR_TYPES = ['pbr-fass', 'pbr-kiste', 'pbr-tisch', 'pbr-felsen'] as const;
+export const PBR_TYPES = ['pbr-fass', 'pbr-kiste', 'pbr-tisch', 'pbr-felsen', 'pbr-bank', 'pbr-laterne', 'pbr-eimer', 'pbr-feuerstelle', 'pbr-farn'] as const;
 export function istPbrTyp(type: string): boolean {
   return (PBR_TYPES as readonly string[]).includes(type);
 }

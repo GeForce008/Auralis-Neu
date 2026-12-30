@@ -973,3 +973,203 @@ body.charakter-buehne-aktiv #ui > *:not(.charakter) { display: none !important; 
   .charakter-slots-reihe { grid-template-columns: repeat(2, 1fr); }
   .charakter-slot:last-child { grid-column: span 2; }
 }
+
+/* ===== HUD-Aufräumen (Handy-Screenshot: überladen, bunte Kästen,
+   Überlappungen) =====
+   Dunkel-edel Anthrazit/Messing, kleiner, halbtransparent. Nur
+   Darstellung: Funktionen, IDs und Klassen bleiben gleich. Bewusst
+   kein backdrop-filter (GPU-Kosten auf dem Handy) – Transparenz
+   kommt aus den Alpha-Werten, Lesbarkeit aus Textschatten. */
+:root {
+  --hud-bg: rgba(12, 13, 15, .58);
+  --hud-bg-stark: rgba(12, 13, 15, .74);
+  --hud-rand: rgba(176, 141, 74, .38);
+  --hud-schatten: 0 3px 12px rgba(0, 0, 0, .45);
+}
+
+/* Links oben: Stufe/Leben/XP/Gold kompakt, ohne eigenen Kasten */
+.hud { top: 10px; left: 10px; }
+.hud-kopf { gap: 6px; }
+.level-badge { width: 34px; font-size: 16px; border-radius: 4px;
+  background: var(--hud-bg-stark); box-shadow: var(--hud-schatten); }
+.hud .bars { width: 196px; }
+.bar { margin-bottom: 4px; background: rgba(6, 7, 9, .62);
+  border-color: var(--hud-rand); }
+.bar.hp { height: 17px; }
+.bar.xp { height: 12px; }
+.bar-text { font-size: 10.5px; }
+.hud-meta { margin-top: 5px; gap: 8px; font-size: 11.5px; }
+.gold-pill { background: var(--hud-bg); border-color: var(--hud-rand);
+  color: var(--messing-hell); padding: 2px 8px; font-size: 11.5px; }
+.wetter-text { color: #d8c9a3; font-size: 11.5px; }
+.coords { margin-top: 3px; font-size: 10.5px; opacity: .85; }
+
+/* Kompass schmaler und ruhiger */
+.kompass { top: 8px; width: 300px; max-width: 36vw; }
+.kompass-fenster { height: 28px; border-radius: 6px;
+  background: linear-gradient(90deg, rgba(12,13,15,0), var(--hud-bg) 18%,
+    var(--hud-bg) 82%, rgba(12,13,15,0));
+  border-top-color: var(--hud-rand); border-bottom-color: var(--hud-rand); }
+.kompass-name { font-size: 12px; }
+.kompass-seg.nord .kompass-name { font-size: 13.5px; }
+.kompass-ort { font-size: 11px; margin-top: 2px; letter-spacing: .08em; }
+
+/* Quest + Toasts: eine Spalte links (siehe links-stack in hud.ts),
+   schmal, halbtransparent – Toasts fließen unter dem Tracker. */
+.links-stack { position: absolute; top: calc(88px * var(--hud-scale, 1) + 4px); left: 10px; width: 228px;
+  display: flex; flex-direction: column; gap: 6px; pointer-events: none;
+  transform: scale(var(--hud-scale, 1)); transform-origin: top left; }
+.quest-tracker, .toasts { position: static; transform: none; }
+.quest-tracker { max-width: 228px; padding: 6px 9px;
+  background: var(--hud-bg); border: 1px solid var(--hud-rand);
+  border-left: 2px solid var(--messing); border-radius: 5px;
+  box-shadow: var(--hud-schatten); }
+.quest-title { font-size: 10.5px; letter-spacing: .08em; }
+.quest-taste { font-size: 10px; opacity: .75; }
+.quest-text { font-size: 12.5px; line-height: 1.35; margin-top: 1px;
+  display: -webkit-box; -webkit-line-clamp: 3; line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden; text-shadow: 0 1px 3px #000; }
+.quest-ziel { font-size: 11.5px; margin-top: 4px; }
+.quest-fortschritt { height: 4px; margin-top: 5px; }
+.toasts { gap: 4px; }
+.toast { max-width: 228px; padding: 5px 8px; font-size: 12px;
+  background: rgba(12, 13, 15, .64); border: 1px solid var(--hud-rand);
+  border-left: 2px solid #77894f; border-radius: 5px;
+  box-shadow: var(--hud-schatten); text-shadow: 0 1px 3px #000; }
+
+/* Rechts: Minimap kleiner, PERF nur als kompakte Zeile darunter.
+   Auch „Voll“ bleibt in der schmalen Box (bricht um statt zu wachsen). */
+.right-stack { top: 10px; right: 10px; gap: 5px; }
+.minimap { width: 118px; height: 118px; opacity: .94;
+  border-color: var(--hud-rand); border-radius: 6px;
+  box-shadow: var(--hud-schatten); }
+.perf { min-width: 0; max-width: 172px; padding: 3px 7px;
+  font-size: 10.5px; line-height: 1.35; color: #b9c4a8;
+  background: rgba(12, 13, 15, .55); border-color: var(--hud-rand);
+  border-radius: 5px; box-shadow: var(--hud-schatten);
+  text-shadow: 0 1px 3px #000; }
+.perf b { color: var(--pergament); }
+
+/* Dienst-Hinweise: kompakte Chips, Dienstfarbe nur noch als
+   gedeckter 2-px-Akzent links statt bunter Vollrahmen. */
+.dienst-schilder { left: 10px; bottom: 60px; gap: 4px; }
+.dienst-schild { gap: 6px; max-width: 240px; padding: 4px 8px 4px 7px;
+  font-size: 11.5px; color: var(--pergament);
+  background: var(--hud-bg); border: 1px solid var(--hud-rand);
+  border-left: 2px solid var(--messing); border-radius: 5px;
+  box-shadow: var(--hud-schatten); text-shadow: 0 1px 3px #000; }
+.dienst-schild { border-left-color:
+  color-mix(in srgb, var(--dienst-farbe, var(--messing)) 55%, #2a2418); }
+.dienst-schild:hover { transform: translateX(2px);
+  background: var(--hud-bg-stark); }
+.dienst-schild-pfeil { font-size: 12px; color: var(--messing-hell); }
+.dienst-schild-text { overflow: hidden; text-overflow: ellipsis;
+  white-space: nowrap; }
+
+/* Aktionsleiste kleiner, halbtransparent */
+.hotbar { bottom: 8px; gap: 4px; padding: 4px; border-radius: 7px;
+  background: rgba(12, 13, 15, .64); border-color: var(--hud-rand);
+  box-shadow: var(--hud-schatten); }
+.hotbar-knopf { min-width: 46px; min-height: 40px; gap: 0; padding: 3px 4px;
+  border-color: rgba(176, 141, 74, .25); border-radius: 5px;
+  background: rgba(255, 255, 255, .03); }
+.hotbar-icon { font-size: 15px; }
+.hotbar-label { font-size: 9px; line-height: 1.1; }
+.hotbar-taste { top: 2px; right: 3px; font-size: 8.5px; padding: 0 3px;
+  background: rgba(176, 141, 74, .85); color: #171208; }
+
+/* Hinweis/Prompt über der Aktionsleiste statt auf ihr */
+.mouse-hint { bottom: 64px; padding: 3px 9px; font-size: 11px;
+  background: rgba(12, 13, 15, .55); border-color: var(--hud-rand);
+  border-radius: 5px; }
+.prompt { bottom: 92px; max-width: min(520px, 92vw); text-align: center;
+  padding: 6px 12px; font-size: 13.5px; background: var(--hud-bg-stark);
+  border-color: var(--hud-rand); border-radius: 6px;
+  box-shadow: var(--hud-schatten); }
+.dialog { bottom: 76px; }
+
+/* Navi-Marken und Schadenszahlen ruhiger */
+.navi-pfeil-zeichen { font-size: 26px; }
+.navi-pfeil-text { font-size: 11.5px; background: var(--hud-bg);
+  border-color: var(--hud-rand); }
+.navi-marke { font-size: 20px; }
+.navi-marke span { font-size: 11px; background: var(--hud-bg);
+  border-color: var(--hud-rand); }
+.schadenszahl { font-size: 16px; }
+
+/* Debug-Log/Admin über der Aktionsleiste, nicht darunter */
+.log-panel { left: 10px; bottom: 60px; z-index: 24;
+  background: rgba(8, 9, 11, .88); border-color: var(--hud-rand); }
+.admin { top: 236px; right: 10px; max-height: calc(100dvh - 256px); }
+
+/* ===== Handy (max. 700 px): nichts überlappt, alles schmaler ===== */
+@media (max-width: 700px) {
+  .hud { top: 8px; left: 8px; }
+  .level-badge { width: 28px; font-size: 14px; }
+  .hud .bars { width: 150px; }
+  .bar.hp { height: 15px; }
+  .bar.xp { height: 11px; }
+  .bar-text { font-size: 9.5px; }
+  .hud-meta { margin-top: 4px; gap: 6px; font-size: 10.5px; }
+  .gold-pill { padding: 1px 7px; font-size: 10.5px; }
+  .wetter-text { font-size: 10.5px; }
+  .coords { display: none; } /* Koordinaten sind auf dem Handy nur Ballast */
+  .kompass { display: none; }
+
+  .links-stack { top: calc(62px * var(--hud-scale, 1) + 4px); left: 8px; width: min(168px, 46vw); gap: 4px; }
+  .quest-tracker { max-width: 100%; padding: 5px 7px; }
+  .quest-title { font-size: 9.5px; }
+  .quest-taste { display: none; } /* „J = Questlog“ braucht eine Tastatur */
+  .quest-text { font-size: 11.5px; -webkit-line-clamp: 2; line-clamp: 2; }
+  .quest-ziel { font-size: 10.5px; }
+  .toast { max-width: 100%; padding: 4px 7px; font-size: 11px; }
+
+  .right-stack { top: 8px; right: 8px; gap: 4px; }
+  .minimap { width: 84px; height: 84px; }
+  .perf { max-width: 104px; padding: 2px 5px; font-size: 9.5px;
+    line-height: 1.3; }
+
+  /* Aktionsleiste nutzt die Breite, Knöpfe teilen sie sich –
+     kein Scrollen, kein Überlappen mit den Dienst-Chips links. */
+  .hotbar { bottom: 6px; gap: 3px; padding: 3px;
+    width: calc(100vw - 12px); max-width: calc(100vw - 12px);
+    overflow-x: visible; }
+  .hotbar-knopf { flex: 1 1 0; min-width: 0; min-height: 38px; }
+  .hotbar-icon { font-size: 15px; }
+  .hotbar-label, .hotbar-taste { display: none; }
+
+  .dienst-schilder { left: 8px; bottom: 52px;
+    max-width: min(212px, 58vw); } /* Entfernung darf nicht abgeschnitten werden */
+  .dienst-schild { max-width: 100%; padding: 3px 7px; font-size: 10.5px; }
+
+  .mouse-hint { display: none; } /* F7-Hinweis braucht eine Tastatur */
+  .prompt { bottom: 136px; font-size: 12.5px; padding: 5px 10px; }
+  .dialog { bottom: 60px; padding: 12px 14px; }
+  .dialog-text { font-size: 14.5px; }
+  .tutorial { left: 8px; right: 8px; width: auto; top: auto; bottom: 132px;
+    padding: 10px 12px; }
+  .tutorial-text { font-size: 13px; }
+  .log-panel { left: 8px; bottom: 52px; width: calc(100vw - 16px); }
+  .log-body { height: 120px; }
+  .admin { top: 148px; right: 8px; min-width: 0;
+    width: min(250px, calc(100vw - 16px));
+    max-height: calc(100dvh - 208px); }
+  .panel { min-width: 0; max-width: calc(100vw - 16px); padding: 14px; }
+}
+
+/* Niedrige Fenster (Handy quer): Quest-Spalte und Chips duerfen sich
+   nicht treffen – alles eine Stufe kompakter. */
+@media (max-height: 480px) {
+  .links-stack { width: min(200px, 46vw); gap: 4px; }
+  .quest-tracker { padding: 5px 7px; }
+  .quest-text { font-size: 11.5px; -webkit-line-clamp: 2; line-clamp: 2; }
+  .quest-ziel { font-size: 10.5px; margin-top: 3px; }
+  .toast { padding: 4px 7px; font-size: 11px; }
+  .dienst-schilder { bottom: 54px; }
+  .dienst-schild { padding: 3px 7px; font-size: 10.5px; }
+  .hotbar-knopf { min-height: 36px; }
+  .hotbar-label { display: none; }
+  .mouse-hint { bottom: 56px; }
+  .prompt { bottom: 84px; }
+}

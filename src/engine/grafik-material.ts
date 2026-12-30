@@ -10,11 +10,16 @@
 // Dieses Modul ist ein kleiner Shader-Block per onBeforeCompile (Skill-
 // Regel: PBR/Licht/Schatten bleiben, kein Custom-ShaderMaterial, keine
 // neuen Draw Calls, keine Textur-Dateien, Schärfe unverändert):
-//   - Weltbasiertes Value-Noise (2 Oktaven, ohne Textur-Sample) bricht
-//     Kachelung und flache Farbflächen auf: große, weiche Flecken +
-//     feines Korn, Stärke je Material einstellbar.
-//   - Kontakt-AO: nach unten zeigende Flächen und bodennahe Bereiche
-//     (Welt-Y unter uBodenY+1,2 m) werden sanft verdunkelt.
+//   - Weltbasiertes Value-Noise (3 Oktaven + Mikro-Korn mit fwidth-
+//     Fade, ohne Textur-Sample) bricht Kachelung und flache Farbflächen
+//     auf: große Flecken mit Farbdrift (warm/kühl), mittlere Struktur,
+//     feines Korn, Stärke je Material einstellbar. (Grafik-Paket nach
+//     v1.7.2: vorher nur Helligkeit in 2 Oktaven – Büsche blieben ein
+//     gleichmäßig grüner Klumpen, Wände glatt.)
+//   - Kontakt-AO: nach unten zeigende Flächen, bodennahe Bereiche mit
+//     Sockel-Gradient und Wand-Streifen (Regen/Verwitterung) werden
+//     verdunkelt. Das Boden-Fenster endet 2,5 m unter dem Spieler,
+//     damit Häuser im Tal nicht komplett abgedunkelt werden.
 //   - Rauheits-Variation aus demselben Noise -> Stein/Holz/Dach glänzen
 //     nicht mehr überall gleich.
 //   - Optionaler Moos-/Verwitterungs-Ton auf nach oben zeigenden Flächen.
@@ -53,19 +58,23 @@ export interface GrafikOptionen {
 export function presetFuer(key: string): GrafikOptionen {
   switch (key) {
     case 'stone': case 'brick': case 'cobble':
-      return { variation: 0.6, kontaktAo: 0.65, moos: 0.25, skala: 7 };
+      return { variation: 0.72, kontaktAo: 0.75, moos: 0.3, skala: 7 };
     case 'planks': case 'thatch':
-      return { variation: 0.5, kontaktAo: 0.45, moos: 0.1, skala: 6 };
+      return { variation: 0.6, kontaktAo: 0.55, moos: 0.12, skala: 6 };
     case 'roof':
-      return { variation: 0.55, kontaktAo: 0.3, moos: 0.35, skala: 8 };
+      return { variation: 0.65, kontaktAo: 0.35, moos: 0.4, skala: 8 };
     case 'plaster':
-      return { variation: 0.42, kontaktAo: 0.55, moos: 0.15, skala: 10 };
+      return { variation: 0.55, kontaktAo: 0.65, moos: 0.18, skala: 10 };
     case 'grass': case 'moss': case 'dirt': case 'sand':
-      return { variation: 0.65, kontaktAo: 0.2, moos: 0, skala: 12 };
-    case 'plain': // Figuren/Deko-Vertexfarben: nur sanft, Haut bleibt Haut
-      return { variation: 0.28, kontaktAo: 0.35, moos: 0, skala: 5 };
+      return { variation: 0.7, kontaktAo: 0.2, moos: 0, skala: 12 };
+    case 'flora': // Gras/Büsche: kleine Skala + starke Variation gegen
+      // den gleichmäßig grünen Klumpen (trockene/olive Flecken im Busch)
+      return { variation: 0.85, kontaktAo: 0.3, moos: 0, skala: 1.7 };
+    case 'plain': // Figuren/Deko-Vertexfarben: sanft, Haut bleibt Haut,
+      // aber kleinere Skala, damit Deko nicht flächig eine Farbe trägt
+      return { variation: 0.36, kontaktAo: 0.45, moos: 0, skala: 2.6 };
     default:
-      return { variation: 0.5, kontaktAo: 0.5, moos: 0, skala: 9 };
+      return { variation: 0.6, kontaktAo: 0.55, moos: 0, skala: 9 };
   }
 }
 
@@ -89,7 +98,9 @@ uniform float uGrafikNacht;
 uniform float uBodenY;
 uniform vec4 uGrafikOpt; // x Variation, y Kontakt-AO, z Moos, w Skala
 float grafikHash(vec2 p) {
-  return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+  vec2 q = fract(p * vec2(123.34, 456.21));
+  q += dot(q, q + 45.32);
+  return fract(q.x * q.y);
 }
 float grafikNoise(vec2 p) {
   vec2 i = floor(p); vec2 f = fract(p);
@@ -104,27 +115,54 @@ export const GRAFIK_COLOR_BLOCK = `
   vec2 gp = vGrafikWelt.xz / max(uGrafikOpt.w, 0.5)
           + vec2(vGrafikWelt.y * 0.37, vGrafikWelt.y * 0.23);
   float grob = grafikNoise(gp);
-  float fein = grafikNoise(gp * 6.3 + 17.0);
-  grafikFleck = grob * 0.65 + fein * 0.35;
-  float varFaktor = 1.0 + (grafikFleck - 0.5) * 0.38 * uGrafikOpt.x;
+  float mittel = grafikNoise(gp * 3.1 + 5.0);
+  float fein = grafikNoise(gp * 11.0 + 17.0);
+  grafikFleck = grob * 0.5 + mittel * 0.3 + fein * 0.2;
+  float varFaktor = 1.0 + (grafikFleck - 0.5) * 0.52 * uGrafikOpt.x;
   diffuseColor.rgb *= varFaktor;
-  // Kontakt-AO: Unterseiten + bodennah dunkler (Objekt sitzt auf dem Boden)
+  // Farbdrift statt nur Helligkeit: Flecken kippen warm/trocken oder
+  // kühl/feucht – das bricht den Klumpen-Look von Büschen und Wänden.
+  diffuseColor.rgb = mix(diffuseColor.rgb,
+    diffuseColor.rgb * vec3(1.1, 1.02, 0.82),
+    smoothstep(0.55, 0.9, grob) * 0.4 * uGrafikOpt.x);
+  diffuseColor.rgb = mix(diffuseColor.rgb,
+    diffuseColor.rgb * vec3(0.9, 0.98, 1.02),
+    smoothstep(0.55, 0.9, 1.0 - mittel) * 0.3 * uGrafikOpt.x);
+  // Mikro-Korn (ca. 12 cm), distanzgefadet gegen Shimmern.
+  float gFoot = length(fwidth(vGrafikWelt.xz));
+  float korn = grafikNoise(vGrafikWelt.xz / 0.12 + vGrafikWelt.y * 1.7);
+  diffuseColor.rgb *= 1.0 + (korn - 0.5) * 0.13 * uGrafikOpt.x
+    * clamp(1.0 - gFoot * 3.0, 0.0, 1.0);
+  // Kontakt-AO: Unterseiten, Sockel-Gradient am Boden, Wand-Streifen.
+  // Boden-Fenster: volle Wirkung 0..2,2 m über Spielerboden, darunter
+  // ausfaden (Tal-Häuser nicht komplett abdunkeln – alter Fehler).
   float unten = clamp(-vGrafikNormale.y, 0.0, 1.0);
-  float bodenNah = 1.0 - clamp((vGrafikWelt.y - uBodenY) / 1.4, 0.0, 1.0);
-  float ao = 1.0 - uGrafikOpt.y * (unten * 0.35 + bodenNah * bodenNah * 0.28);
-  diffuseColor.rgb *= ao;
-  // Moos/Verwitterung nur auf Oberseiten und nur in Noise-Flecken
+  float hoehe = vGrafikWelt.y - uBodenY;
+  float bodenNah = (1.0 - clamp(hoehe / 2.2, 0.0, 1.0))
+                 * smoothstep(-4.5, -1.2, hoehe);
+  float sockel = (1.0 - clamp(hoehe / 0.45, 0.0, 1.0))
+               * smoothstep(-4.5, -1.2, hoehe);
+  float wand = 1.0 - abs(vGrafikNormale.y);
+  float streifen = wand * smoothstep(0.55, 0.9,
+    grafikNoise(vec2((vGrafikWelt.x + vGrafikWelt.z) / max(uGrafikOpt.w, 0.5) * 2.6,
+                     vGrafikWelt.y * 0.12)));
+  float ao = 1.0 - uGrafikOpt.y * (unten * 0.42 + bodenNah * bodenNah * 0.3
+                                  + sockel * 0.22 + streifen * 0.16);
+  diffuseColor.rgb *= max(ao, 0.35);
+  // Moos/Verwitterung nur auf Oberseiten und nur in Noise-Flecken,
+  // entsättigtes Olive statt Giftgrün.
   float oben = clamp(vGrafikNormale.y, 0.0, 1.0);
-  float moosAmt = uGrafikOpt.z * oben * smoothstep(0.55, 0.85, grob) * 0.5;
-  diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.62, 0.78, 0.5), moosAmt);
-  // Nachts minimal entsättigen statt nur dunkler (Laternen bleiben warm,
-  // weil Emissive/Glas diesen Block gar nicht bekommen)
-  float grau = dot(diffuseColor.rgb, vec3(0.333));
-  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(grau), uGrafikNacht * 0.12);
+  float moosAmt = uGrafikOpt.z * oben * smoothstep(0.52, 0.85, grob) * 0.55;
+  diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.58, 0.7, 0.46), moosAmt);
+  // Nachts entsättigen + leicht kühl statt nur dunkler (Laternen bleiben
+  // warm, weil Emissive/Glas diesen Block gar nicht bekommen)
+  float grau = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(grau) * vec3(0.92, 0.98, 1.1),
+                         uGrafikNacht * 0.2);
 }
 `;
 export const GRAFIK_ROUGH_BLOCK = `
-roughnessFactor = clamp(roughnessFactor * (0.85 + grafikFleck * 0.3), 0.05, 1.0);
+roughnessFactor = clamp(roughnessFactor * (0.76 + grafikFleck * 0.48), 0.05, 1.0);
 `;
 
 /**
@@ -160,7 +198,7 @@ export function veredeleMaterial(mat: THREE.MeshStandardMaterial,
       .replace('#include <roughnessmap_fragment>',
         `#include <roughnessmap_fragment>\n${GRAFIK_ROUGH_BLOCK}`);
   };
-  mat.customProgramCacheKey = () => basisKey + '+grafik-v150';
+  mat.customProgramCacheKey = () => basisKey + '+grafik-v2';
   mat.userData.grafikVeredelt = true;
   mat.needsUpdate = true;
   return true;
@@ -174,16 +212,19 @@ export function veredeleMaterial(mat: THREE.MeshStandardMaterial,
 export const MATERIAL_WERTE: Record<string, {
   roughness: number; metalness: number; envMapIntensity: number; normalSkala: number;
 }> = {
-  stone:   { roughness: 0.94, metalness: 0.0, envMapIntensity: 0.32, normalSkala: 1.5 },
-  brick:   { roughness: 0.92, metalness: 0.0, envMapIntensity: 0.3,  normalSkala: 1.45 },
-  cobble:  { roughness: 0.9,  metalness: 0.0, envMapIntensity: 0.36, normalSkala: 1.55 },
-  plaster: { roughness: 0.96, metalness: 0.0, envMapIntensity: 0.28, normalSkala: 1.1 },
-  planks:  { roughness: 0.88, metalness: 0.0, envMapIntensity: 0.34, normalSkala: 1.35 },
-  roof:    { roughness: 0.85, metalness: 0.02, envMapIntensity: 0.42, normalSkala: 1.5 },
-  thatch:  { roughness: 0.98, metalness: 0.0, envMapIntensity: 0.22, normalSkala: 1.6 },
-  grass:   { roughness: 1.0,  metalness: 0.0, envMapIntensity: 0.2,  normalSkala: 1.2 },
-  dirt:    { roughness: 1.0,  metalness: 0.0, envMapIntensity: 0.18, normalSkala: 1.3 },
-  sand:    { roughness: 0.97, metalness: 0.0, envMapIntensity: 0.3,  normalSkala: 1.15 },
-  moss:    { roughness: 1.0,  metalness: 0.0, envMapIntensity: 0.18, normalSkala: 1.4 },
-  plain:   { roughness: 0.92, metalness: 0.0, envMapIntensity: 0.35, normalSkala: 1.0 },
+  // envMapIntensity bewusst niedrig: Umgebungs-Glanz ließ alles wie
+  // Plastik wirken; Licht kommt von Sonne/Himmel, nicht aus der Env-Map.
+  stone:   { roughness: 0.95, metalness: 0.0, envMapIntensity: 0.22, normalSkala: 1.6 },
+  brick:   { roughness: 0.93, metalness: 0.0, envMapIntensity: 0.2,  normalSkala: 1.55 },
+  cobble:  { roughness: 0.91, metalness: 0.0, envMapIntensity: 0.24, normalSkala: 1.65 },
+  plaster: { roughness: 0.97, metalness: 0.0, envMapIntensity: 0.18, normalSkala: 1.15 },
+  planks:  { roughness: 0.89, metalness: 0.0, envMapIntensity: 0.22, normalSkala: 1.45 },
+  roof:    { roughness: 0.86, metalness: 0.02, envMapIntensity: 0.3,  normalSkala: 1.6 },
+  thatch:  { roughness: 0.99, metalness: 0.0, envMapIntensity: 0.14, normalSkala: 1.7 },
+  grass:   { roughness: 1.0,  metalness: 0.0, envMapIntensity: 0.12, normalSkala: 1.2 },
+  dirt:    { roughness: 1.0,  metalness: 0.0, envMapIntensity: 0.1,  normalSkala: 1.3 },
+  sand:    { roughness: 0.97, metalness: 0.0, envMapIntensity: 0.2,  normalSkala: 1.15 },
+  moss:    { roughness: 1.0,  metalness: 0.0, envMapIntensity: 0.1,  normalSkala: 1.4 },
+  plain:   { roughness: 0.93, metalness: 0.0, envMapIntensity: 0.22, normalSkala: 1.0 },
+  flora:   { roughness: 0.98, metalness: 0.0, envMapIntensity: 0.1,  normalSkala: 1.0 },
 };

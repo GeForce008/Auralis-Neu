@@ -32,10 +32,10 @@ const check = (n, ok, extra = '') => {
 };
 
 // ---------- Version ----------
-check('Version 1.7.2 (Spiel = Editor, eine Quelle)', m.SPIEL_VERSION === '1.7.2');
-check('Hauptmenü-Changelog oben v1.7.2', m.CHANGELOG[0]?.version === '1.7.2');
+check('Version 1.8.0 (Spiel = Editor, eine Quelle)', m.SPIEL_VERSION === '1.8.0');
+check('Hauptmenü-Changelog oben v1.8.0', m.CHANGELOG[0]?.version === '1.8.0');
 const pkg = JSON.parse(readFileSync(join(wurzel, 'package.json'), 'utf8'));
-check('package.json 1.7.2', pkg.version === '1.7.2');
+check('package.json 1.8.0', pkg.version === '1.8.0');
 
 // ---------- Katalog: neue Inhalte platzierbar ----------
 for (const typ of ['pbr-fass', 'pbr-kiste', 'pbr-tisch', 'pbr-felsen']) {
@@ -56,8 +56,8 @@ check('PBR-Höhen = glTF-Zielhöhen',
 const welt = JSON.parse(readFileSync(join(wurzel, 'src/maps/welt.json'), 'utf8'));
 check('welt.json gültig (Format v1)', m.validateMap(structuredClone(welt)).ok);
 const pbrInWelt = welt.objects.filter((o) => m.istPbrTyp(o.type));
-check('welt.json trägt 27 PBR-Objekte + Marker',
-  pbrInWelt.length === 27 && welt.pbrSeedMigriert === true, `${pbrInWelt.length}`);
+check('welt.json trägt 53 PBR-Objekte + Marker',
+  pbrInWelt.length === 53 && welt.pbrSeedMigriert === true, `${pbrInWelt.length}`);
 check('welt.json braucht keinen Seed mehr', !m.brauchtPbrSeed(welt));
 const ids = new Set(welt.objects.map((o) => o.id));
 check('PBR-IDs eindeutig', pbrInWelt.every((o) => ids.has(o.id))
@@ -70,7 +70,7 @@ delete alt.pbrSeedMigriert;
 check('Alte Map: Seed wird gebraucht (nichts verschwindet)', m.brauchtPbrSeed(alt));
 let orte = 0;
 for (const liste of m.pbrPlatzierungenAusMap(alt).values()) orte += liste.length;
-check('Alte Map: Spiel zeigt 27 Seed-Vorkommen', orte === 27, `${orte}`);
+check('Alte Map: Spiel zeigt 53 Seed-Vorkommen', orte === 53, `${orte}`);
 
 // Mapper hat alle PBR gelöscht und veröffentlicht: Marker bleibt.
 const leer = structuredClone(welt);
@@ -87,8 +87,8 @@ check('Dungeon: eigenes PBR-Objekt wird gerendert',
 
 // Seed-Objekte = exakt die v1.7.0-Orte.
 const seed = m.pbrSeedObjekte();
-check('Seed = 27 Objekte mit stabilen IDs',
-  seed.length === 27 && seed.every((o) => o.id.startsWith(`${o.type}-seed-`)));
+check('Seed = 53 Objekte mit stabilen IDs',
+  seed.length === 53 && seed.every((o) => o.id.startsWith(`${o.type}-seed-`)));
 
 // ---------- Ereignis-Orte für Editor-Karte ----------
 check('8 Ereignis-Orte mit Koordinaten',

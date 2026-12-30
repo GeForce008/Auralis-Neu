@@ -18,7 +18,13 @@
 //     95 m statt harter Grenze.
 //  4. Exponentielles Dämpfen (frame-rate-unabhängig, 1-exp(-dt·k)) für
 //     Intensität und Nachtfaktor-Übergang; subtiles Flackern nur bei
-//     Feuer-Quellen (deterministisch, ±6 %, kein Strobo).
+//     Feuer-Quellen (deterministisch, ±9 %, kein Strobo), Laternen
+//     „atmen“ kaum sichtbar (±1,5 %).
+//
+// Grafik-Paket nach v1.7.2 (Nacht Laternen warm): warme Quellen werden
+// Richtung Bernstein gezogen (Portal-Lila bleibt), der Lichtpool ist
+// größer/weicher (30 m, Decay 1,75, Intensität 52) und die Dämmerungs-
+// Kurve (nacht^0,8) lässt Laternen früher gegen das Blaugrau tragen.
 //
 // Integration (Koordinator ersetzt den nachtLichter-Block in main.ts):
 //   import { NachtlichtPool } from './engine/nachtlicht';
@@ -36,12 +42,15 @@ export interface LichtQuelle {
 }
 
 export interface NachtlichtOptionen {
-  maxIntensitaet?: number;   // Standard 42 (wie bisher)
+  maxIntensitaet?: number;   // Standard 52 (größerer, weicherer Pool)
   volleWeite?: number;       // volle Stärke bis hier (55 m)
   grenzWeite?: number;       // ab hier aus (95 m, wie bisher)
   hysterese?: number;        // Herausforderer muss um diesen Faktor näher sein (0,72)
   fadeRate?: number;         // Dämpfungs-k für Ein-/Ausfaden (3,5 ≈ 0,6 s sichtbar)
 }
+
+/** Bernstein-Zielton für warme Nachtquellen. */
+const BERNSTEIN = new THREE.Color(0xff9a2e);
 
 interface Slot {
   licht: THREE.PointLight;
@@ -73,14 +82,14 @@ export class NachtlichtPool {
 
   constructor(scene: THREE.Scene, anzahl = 8, optionen: NachtlichtOptionen = {}) {
     this.opt = {
-      maxIntensitaet: optionen.maxIntensitaet ?? 42,
+      maxIntensitaet: optionen.maxIntensitaet ?? 52,
       volleWeite: optionen.volleWeite ?? 55,
       grenzWeite: optionen.grenzWeite ?? 95,
       hysterese: optionen.hysterese ?? 0.72,
       fadeRate: optionen.fadeRate ?? 3.5,
     };
     for (let i = 0; i < anzahl; i++) {
-      const licht = new THREE.PointLight(0xffb84d, 0, 24, 1.9);
+      const licht = new THREE.PointLight(0xffa63d, 0, 30, 1.75);
       scene.add(licht);
       this.slots.push({ licht, quelle: null, wartet: null, intensitaet: 0, phase: i * 1.7 });
     }
@@ -147,15 +156,27 @@ export class NachtlichtPool {
         s.quelle = s.wartet; s.wartet = null;
         s.licht.position.set(s.quelle.x, s.quelle.y, s.quelle.z);
         s.licht.color.setHex(s.quelle.farbe);
+        // Warme Quellen (Laterne/Feuer) Richtung Bernstein ziehen,
+        // damit sie gegen die kühle Nacht tragen; kalte Farben
+        // (Portal-Lila u. Ä.) bleiben unverändert.
+        if (s.licht.color.r > s.licht.color.b) {
+          s.licht.color.lerp(BERNSTEIN, 0.32);
+        }
       }
       let ziel = 0;
       if (s.quelle && !s.wartet) {
         const d = Math.hypot(s.quelle.x - spielerPos.x, s.quelle.z - spielerPos.z);
-        ziel = maxIntensitaet * nacht * distanzFaktor(d, volleWeite, grenzWeite);
-        if (s.quelle.feuer && ziel > 0) {
-          // Subtiles, deterministisches Flackern (±6 %, ~7 Hz Grundwelle).
-          ziel *= 1 + 0.06 * Math.sin(this.zeit * 11 + s.phase)
+        // Dämmerungs-Kurve: Laternen tragen schon in der Dämmerung,
+        // nicht erst bei voller Nacht.
+        ziel = maxIntensitaet * Math.pow(nacht, 0.8)
+          * distanzFaktor(d, volleWeite, grenzWeite);
+        if (ziel > 0 && s.quelle.feuer) {
+          // Subtiles, deterministisches Flackern (±9 %, zwei Wellen).
+          ziel *= 1 + 0.09 * Math.sin(this.zeit * 11 + s.phase)
                      * Math.sin(this.zeit * 4.7 + s.phase * 2.3);
+        } else if (ziel > 0) {
+          // Laternen atmen kaum sichtbar (±1,5 %, langsam).
+          ziel *= 1 + 0.015 * Math.sin(this.zeit * 1.3 + s.phase);
         }
       }
       s.intensitaet = daempfen(s.intensitaet, ziel, dt, fadeRate);

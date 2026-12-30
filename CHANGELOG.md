@@ -2,6 +2,23 @@
 
 Alle nennenswerten Änderungen, neueste zuerst. Format: Version – Datum – Stufe. Jeder Eintrag sagt ehrlich, was drin ist und was noch offen ist. Einzelne Bugfixes stehen zusätzlich in [HOTFIXES.md](HOTFIXES.md).
 
+## v1.8.0 – Grafik-Paket: weg vom Kindergame-Look (2026-12-30, über Nacht lokal, Live nach Ronnys Freigabe)
+- **Figuren komplett neu:** erwachsene Proportionen, Gesicht/Haare/Bart,
+  Kleidung mit Falten/Saum/Gürtel/Stiefeln, Stoff-Variation statt
+  flacher Farbflächen (Details im Bericht an Ronny).
+- **PBR-Modelle erweitert (CC0 Poly Haven):** Bank, Laterne, Holzeimer,
+  Feuerstelle, Farn als eingebettete glTF (Texturen 512 JPEG q82,
+  Farn-Alpha PNG), Katalog-Typen `pbr-bank/-laterne/-eimer/
+  -feuerstelle/-farn`, 26 Orte in `welt.json`, im Editor platzierbar.
+  Verworfene Kandidaten (zu viele Dreiecke): Baumstumpf 41k,
+  Schatztruhe 103k, toter Stamm 102k, Felsen-Set 63k, kleiner Baum 2M.
+- **Boden/Natur/Licht:** Tiling gebrochen, erdige Palette, Grading/
+  Kontakt-AO/Nebel, Laub unregelmäßiger mit Blatt-/Olive-Flecken und
+  dunklem Unterwuchs, große Kronen feiner (Detail 2).
+- **HUD:** dunkel-edel, kleiner, halbtransparent, PERF kompakt,
+  Quest/Toasts ohne Überlappung, Handy-Layout ohne Overflow.
+- Ehrlich offen: Look/FPS auf Ronnys RTX 3060 + Handy, Benchmark-Log.
+
 ## v1.7.2 – Offenes Paket abgearbeitet (2026-12-30)
 - **Entsättigte Texturen live ohne Browser-Upload:** Die 11
   Diffuse-KTX2 aus v1.2.0 liegen als Base64-Textdateien

@@ -1,4 +1,15 @@
-// Auralis Neu – Dynamisches Boden-Blending (v0.6.0 Terrain-Blend-Pass).
+// Auralis Neu – Dynamisches Boden-Blending (v0.6.0 Terrain-Blend-Pass,
+// Grafik-Paket nach v1.7.2: Ronnys „Schachbrett/Kachel, kindisch“).
+// Ursachen waren: Detail-Wiederholung alle 3,4 m achsparallel, Normal-/
+// Roughness-Maps ungewarpt im selben Raster (Licht-Schachbrett), Gras-/
+// Erd-Texturen sind weiche Flecken ohne Korn, Pflaster ist ein regel-
+// mäßiges Rechteck-Raster. Gegenmittel im Shader (kein Extra-Draw-Call,
+// Texturen bleiben 1024): Domain-Warp auch auf den Detail-Koordinaten
+// (Pflasterreihen biegen sich), größere Skalen + Rotation je Layer,
+// geschärfte Layer-Übergänge mit rauen Kanten, Makro-/Trocken-/Feucht-
+// Flecken in drei Skalen, prozedurales Korn + Mikro-Relief (mit
+// fwidth-Distanz-Fade gegen Shimmern), erdige entsättigte Layer-Töne,
+// Normal-/Roughness-Samples gewarpt und gedämpft.
 // Ronnys Auftrag: Bodentexturen passen zum Umfeld, keine harten Kacheln,
 // weiche Kanten an Wegen/Flüssen.
 //
@@ -125,11 +136,16 @@ function computeSplatRechnen(map: GameMap, terrain: Terrain): SplatMaps {
       let moss = 0, dirt = 0, sand = 0, stone = 0, cobble = 0, wet = 0;
 
       if (outdoor) {
-        // Makro-Flecken: trockene/erdige Stellen im Gras, Moos-Senken
+        // Makro-Flecken: trockene/erdige Stellen im Gras, Moos-Senken.
+        // Drei Skalen (46/13/29 m), damit keine gleichmäßige Wiese
+        // entsteht: große Trockenzonen, mittlere Erdinseln, Moos nur
+        // in den feuchten Senken dazwischen.
         const fleck = noiseM(x, z, 46, seed + 31);
         const fleck2 = noiseM(x, z, 13, seed + 57);
-        dirt += smooth01((fleck - 0.52) / 0.3) * 0.46 * (0.5 + fleck2 * 0.7);
-        moss += smooth01((0.42 - fleck) / 0.3) * 0.37;
+        const trocken = noiseM(x, z, 29, seed + 63);
+        dirt += smooth01((fleck - 0.5) / 0.3) * 0.55 * (0.45 + fleck2 * 0.75);
+        dirt += smooth01((trocken - 0.58) / 0.26) * 0.34 * (0.4 + fleck2 * 0.6);
+        moss += smooth01((0.42 - fleck) / 0.3) * 0.44 * (0.55 + fleck2 * 0.6);
 
         // Regionen: Umfeld bestimmt den Boden. Der Rand-Noise ist für
         // alle Regionen derselbe Wert – einmal rechnen statt 7× je Texel
@@ -151,7 +167,9 @@ function computeSplatRechnen(map: GameMap, terrain: Terrain): SplatMaps {
           } else if (r.id === 'grauwacht') {
             // Stadt: Pflaster-Kern, erdiger Ring, Gras außen
             const core = smooth01(1 - Math.max(0, d - 52) / 46);
-            cobble += core * (0.72 + fleck2 * 0.28);
+            // Kern nicht flächig satt: Erde/Gras bricht ins Pflaster,
+            // sonst liest sich die Stadt als eine Schachbrett-Platte.
+            cobble += core * (0.58 + fleck2 * 0.42);
             dirt += t * 0.3 * (1 - core) * (0.4 + fleck2 * 0.6);
           }
         }
@@ -174,7 +192,7 @@ function computeSplatRechnen(map: GameMap, terrain: Terrain): SplatMaps {
         const d = hit.dist + wobble;
         const core = smooth01(1 - Math.max(0, d - p.width * 0.34) / (p.width * 0.3 + 1.6));
         if (core <= 0) continue;
-        const worn = 0.82 + noiseM(x, z, 5, seed + 21) * 0.3;
+        const worn = 0.7 + noiseM(x, z, 5, seed + 21) * 0.42;
         if (p.kind === 'pflaster') cobble = Math.max(cobble, core * worn);
         else if (p.kind === 'sandweg') sand = Math.max(sand, core * worn);
         else dirt = Math.max(dirt, core * worn);
@@ -227,9 +245,11 @@ function computeSplatRechnen(map: GameMap, terrain: Terrain): SplatMaps {
       dataA[i * 4 + 3] = clamp255(stone);
       dataB[i * 4] = clamp255(cobble);
       dataB[i * 4 + 1] = clamp255(wet);
-      // Makro-Tönung (große Helligkeits-/Farbvariation gegen Kacheln)
-      dataB[i * 4 + 2] = clamp255(0.5 + (noiseM(x, z, 90, seed + 101) - 0.5) * 0.9
-        + (noiseM(x, z, 23, seed + 103) - 0.5) * 0.35);
+      // Makro-Tönung (große Helligkeits-/Farbvariation gegen Kacheln):
+      // mehr Kontrast + dritte Skala, der Shader nutzt sie stärker.
+      dataB[i * 4 + 2] = clamp255(0.5 + (noiseM(x, z, 90, seed + 101) - 0.5) * 1.05
+        + (noiseM(x, z, 23, seed + 103) - 0.5) * 0.45
+        + (noiseM(x, z, 7, seed + 107) - 0.5) * 0.22);
       dataB[i * 4 + 3] = 255;
     }
   }
@@ -268,7 +288,8 @@ const placeholder = (): THREE.DataTexture => {
 /**
  * MeshStandardMaterial (Basis = map, z. B. grass) zum Splat-Blend-Material
  * patchen. Rückgabe: Uniforms-Objekt, damit der Editor Texturen nachladen
- * kann (Spiel lädt vorher alles). Vertex-Farben bleiben als Tint aktiv.
+ * kann (Spiel lädt vorher alles). Terrain-Vertexfarben (23-m-Block-
+ * Hash) werden im Shader zu 70 % herausgerechnet, siehe dort.
  */
 export function patchGroundMaterial(
   material: THREE.MeshStandardMaterial,
@@ -301,69 +322,187 @@ export function patchGroundMaterial(
       uniform sampler2D uTexCobble;
       uniform float uWorldSize;
       float gWet = 0.0;
-      float gHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      vec2 gWarpUv = vec2(0.0);   // Warp in UV-Einheiten (1 = 3,4 m)
+      float gGrain = 0.5;         // Korn-Wert für die Rauheits-Variation
+      vec2 gRelief = vec2(0.0);   // Mikro-Relief-Gradient (Welt-XZ)
+      float gReliefFade = 0.0;
+      // Hash ohne sin(): stabil bei großen Weltkoordinaten, billiger.
+      float gHash(vec2 p) {
+        vec2 q = fract(p * vec2(123.34, 456.21));
+        q += dot(q, q + 45.32);
+        return fract(q.x * q.y);
+      }
       float gNoise(vec2 p) {
         vec2 i = floor(p), f = fract(p);
         vec2 u = f * f * (3.0 - 2.0 * f);
         return mix(mix(gHash(i), gHash(i + vec2(1, 0)), u.x),
                    mix(gHash(i + vec2(0, 1)), gHash(i + vec2(1, 1)), u.x), u.y);
       }
-      // Detail-Textur doppelt samplen: zwei Skalen + Rotation, per Noise
-      // gemischt -> Wiederholung/Kachelmuster bricht auf, Schärfe bleibt.
+      // Detail doppelt samplen: BEIDE Samples rotiert (keins achsparallel,
+      // sonst bleibt das Raster), Skalenverhältnis 2,71, Mischung per
+      // Noise-Maske mit geschärfter Kante statt 50/50-Geisterbild.
       vec3 gDetail(sampler2D tex, vec2 wp, float meters, float rot, float mixAmt) {
-        float c = cos(rot), s = sin(rot);
-        vec2 uv1 = wp / meters;
-        vec2 uv2 = mat2(c, -s, s, c) * wp / (meters * 2.63) + vec2(0.37, 0.71);
+        float c1 = cos(rot), s1 = sin(rot);
+        float rot2 = rot + 2.39;
+        float c2 = cos(rot2), s2 = sin(rot2);
+        vec2 uv1 = mat2(c1, -s1, s1, c1) * wp / meters;
+        vec2 uv2 = mat2(c2, -s2, s2, c2) * wp / (meters * 2.71) + vec2(0.37, 0.71);
         return mix(texture2D(tex, uv1).rgb, texture2D(tex, uv2).rgb, mixAmt);
+      }
+      // Erdige Palette je Layer: entsättigen + warmer/olivefarbener Ton.
+      vec3 gErdig(vec3 col, float saettigung, vec3 ton) {
+        float lum = dot(col, vec3(0.2126, 0.7152, 0.0722));
+        return mix(vec3(lum), col, saettigung) * ton;
       }
     ` + shader.fragmentShader
       .replace('#include <map_fragment>', `
         #ifdef USE_MAP
           vec2 gWp = vGroundWorld.xz;
-          // Domain-Warp: Splat-Kanten organisch verziehen (keine Kacheln)
-          vec2 warp = vec2(gNoise(gWp / 17.0), gNoise(gWp / 17.0 + 43.7)) - 0.5;
-          vec2 splatUv = (gWp + warp * 9.0) / uWorldSize + 0.5;
+          // Domain-Warp in zwei Skalen: grob (23 m) biegt Pflasterreihen
+          // und Flecken, fein (5,7 m) bricht gerade Kanten. Wirkt auf
+          // Splat UND Detail-Koordinaten, nicht nur auf die Maske.
+          vec2 warp = (vec2(gNoise(gWp / 23.0), gNoise(gWp / 23.0 + 43.7)) - 0.5) * 11.0
+                    + (vec2(gNoise(gWp / 5.7 + 9.1), gNoise(gWp / 5.7 + 31.4)) - 0.5) * 1.9;
+          vec2 dWp = gWp + warp;
+          gWarpUv = warp / 3.4;
+          vec2 splatUv = (gWp + warp * 0.8) / uWorldSize + 0.5;
           vec4 sA = texture2D(uSplatA, splatUv);
           vec4 sB = texture2D(uSplatB, splatUv);
-          // Kanten zusätzlich per Fein-Noise aufrauen
-          float rough = (gNoise(gWp / 3.1) - 0.5) * 0.34 + (gNoise(gWp / 0.9) - 0.5) * 0.12;
+          // Layer-Kanten rauh aufbrechen (1-3 m), dann Gewichte schärfen:
+          // definierte Flecken statt gleichmäßigem Matsch-Übergang.
+          float rough = (gNoise(gWp / 2.6 + 4.2) - 0.5) * 0.44
+                      + (gNoise(gWp / 0.8 + 8.8) - 0.5) * 0.16;
           vec4 wA = clamp(sA + rough * step(0.02, sA) * step(sA, vec4(0.98)), 0.0, 1.0);
           float wCobble = clamp(sB.r + rough * step(0.02, sB.r) * step(sB.r, 0.98), 0.0, 1.0);
+          wA = pow(wA, vec4(1.3));
+          wCobble = pow(wCobble, 1.3);
+          // Pflaster fleckig ausdünnen: Gras/Erde wächst in Zonen durch,
+          // statt einer durchgehenden Schachbrett-Platte.
+          wCobble *= 0.6 + 0.4 * smoothstep(0.25, 0.75, gNoise(gWp / 9.5 + 17.3));
           float sum = wA.r + wA.g + wA.b + wA.a + wCobble;
           float wBase = clamp(1.0 - sum, 0.0, 1.0);
           float norm = max(wBase + sum, 0.0001);
-          float antiTile = gNoise(gWp / 21.0 + 9.3);
-          vec3 groundCol = gDetail(map, gWp, 3.4, 1.9, antiTile) * (wBase / norm);
+          float antiTile = smoothstep(0.32, 0.68, gNoise(gWp / 19.0 + 9.3));
+          // Größere Skalen als früher (5,4 statt 3,4 m): Wiederholung
+          // rückt aus dem Blickfeld, Korn kommt prozedural dazu (unten).
+          vec3 groundCol = gErdig(gDetail(map, dWp, 3.9, 0.63, antiTile * 0.55),
+                                  0.8, vec3(1.05, 1.0, 0.87)) * (wBase / norm);
           // Nur Layer mit Gewicht samplen (die meisten Pixel: 1-2 Layer)
-          if (wA.r > 0.004) groundCol += gDetail(map, gWp, 2.9, 0.7, antiTile) * vec3(0.4, 0.53, 0.33) * (wA.r / norm); // Moos/Waldboden: Gras dunkel getönt (moss-Set ist Mauerstein!)
-          if (wA.g > 0.004) groundCol += gDetail(uTexDirt, gWp, 3.1, 2.1, antiTile) * (wA.g / norm);
-          if (wA.b > 0.004) groundCol += gDetail(uTexSand, gWp, 3.8, 1.3, antiTile) * (wA.b / norm);
-          if (wA.a > 0.004) groundCol += gDetail(uTexDirt, gWp, 4.6, 2.8, antiTile) * vec3(0.85, 0.85, 0.88) * (wA.a / norm); // Fels: Erde grau getönt (stone-Set ist Mauerwerk!)
-          if (wCobble > 0.004) groundCol += gDetail(uTexCobble, gWp, 3.6, 0.4, antiTile) * (wCobble / norm);
-          // Makro-Tönung + leichte Farbdrift, damit große Flächen leben
-          float macro = 0.8 + sB.b * 0.36;
-          groundCol *= macro;
-          groundCol = mix(groundCol, groundCol * vec3(1.06, 1.0, 0.86),
-            gNoise(gWp / 130.0 + 5.1) * 0.55);
+          if (wA.r > 0.004) groundCol += gErdig(gDetail(map, dWp, 4.6, 2.2, antiTile),
+            0.78, vec3(0.4, 0.52, 0.32)) * (wA.r / norm); // Moos/Waldboden: Gras dunkel getönt (moss-Set ist Mauerstein!)
+          if (wA.g > 0.004) groundCol += gErdig(gDetail(uTexDirt, dWp, 4.8, 1.7, antiTile),
+            0.84, vec3(1.0, 0.93, 0.84)) * (wA.g / norm);
+          if (wA.b > 0.004) groundCol += gErdig(gDetail(uTexSand, dWp, 5.6, 0.9, antiTile),
+            0.76, vec3(0.88, 0.84, 0.78)) * (wA.b / norm); // Sand: weniger Gelb, nicht so hell
+          if (wA.a > 0.004) groundCol += gErdig(gDetail(uTexDirt, dWp, 6.4, 2.9, antiTile),
+            0.52, vec3(0.84, 0.84, 0.87)) * (wA.a / norm); // Fels: Erde grau getönt (stone-Set ist Mauerwerk!)
+          if (wCobble > 0.004) {
+            // Pflaster kleiner (3,1 m), Stein-Kontrast abgeflacht (das
+            // Hell/Dunkel-Wechseln der Rechtecke ist der Schachbrett-
+            // Effekt), dazu Erd- und Moosflecken über den Steinen.
+            vec3 cobbleCol = gErdig(gDetail(uTexCobble, dWp, 2.6, 0.83, 0.22),
+              0.58, vec3(0.94, 0.9, 0.85));
+            float cobbleLum = dot(cobbleCol, vec3(0.2126, 0.7152, 0.0722));
+            cobbleCol = mix(cobbleCol, vec3(cobbleLum) * vec3(0.98, 0.95, 0.9), 0.38);
+            cobbleCol = mix(cobbleCol, vec3(0.14, 0.105, 0.07),
+              smoothstep(0.58, 0.86, gNoise(dWp / 2.1 + 3.0)) * 0.42);
+            cobbleCol = mix(cobbleCol, vec3(0.07, 0.1, 0.05),
+              smoothstep(0.62, 0.88, gNoise(dWp / 3.4 + 21.0)) * 0.35);
+            groundCol += cobbleCol * (wCobble / norm);
+          }
+          // Makro-Variation in drei Skalen + Splat-Tönung: große Flächen
+          // bekommen helle/dunkle Zonen, Trocken- und Feuchtflecken.
+          float macroN = gNoise(gWp / 61.0 + 3.7) * 0.55
+                       + gNoise(gWp / 19.0 + 8.2) * 0.3
+                       + gNoise(gWp / 6.5 + 1.3) * 0.15;
+          groundCol *= (0.84 + sB.b * 0.42) * (0.96 + macroN * 0.22);
+          float trocken = smoothstep(0.55, 0.85, gNoise(gWp / 37.0 + 11.0));
+          groundCol = mix(groundCol, groundCol * vec3(1.13, 1.03, 0.74), trocken * 0.3);
+          float feucht = smoothstep(0.6, 0.9, gNoise(gWp / 43.0 + 23.0));
+          groundCol *= 1.0 - feucht * 0.08;
+          groundCol = mix(groundCol, groundCol * vec3(0.92, 1.0, 0.94), feucht * 0.35);
+          // Prozedurales Korn (die Texturen selbst sind fleckig-weich):
+          // 0,6 m + 0,17 m + 5-cm-Sprenkel, feine Stufen faden mit der
+          // Pixel-Fußspur aus (fwidth), sonst shimmert es in der Ferne.
+          float foot = length(fwidth(gWp));
+          float grainFade = clamp(1.0 - foot * 2.4, 0.0, 1.0);
+          float g1 = gNoise(dWp / 0.6);
+          float g2 = gNoise(dWp / 0.17 + 7.0);
+          float g3 = gHash(floor(dWp / 0.05));
+          groundCol *= 1.0 + (g1 - 0.5) * 0.17
+                     + (g2 - 0.5) * 0.14 * grainFade
+                     + (g3 - 0.5) * 0.1 * clamp(1.0 - foot * 7.0, 0.0, 1.0);
+          gGrain = g1 * 0.6 + g2 * 0.4;
+          // Mikro-Relief-Gradient aus demselben Korn (Normal-Block unten
+          // kippt die Normale damit: Boden fängt Sonnenlicht ungleichmäßig
+          // statt als glatte Platte).
+          gRelief = vec2(gNoise((dWp + vec2(0.3, 0.0)) / 0.6) - g1,
+                         gNoise((dWp + vec2(0.0, 0.3)) / 0.6) - g1);
+          gReliefFade = clamp(1.0 - foot * 1.6, 0.0, 1.0);
           gWet = sB.g;
-          groundCol *= 1.0 - gWet * 0.5;
+          groundCol *= 1.0 - gWet * 0.48;
           diffuseColor.rgb *= groundCol;
+          #ifdef USE_COLOR
+            // Terrain-Vertexfarben sind nur ein 23-m-Block-Hash (±5 %,
+            // terrain.ts) und wirken als Patchwork-Quadrate. Zu 70 %
+            // herausrechnen; die glatte Makro-Variation oben ersetzt sie.
+            // (Falls je echtes Vertex-AO ans Terrain kommt: hier anpassen.)
+            diffuseColor.rgb /= mix(1.0, max(vColor.r, 0.6), 0.7);
+          #endif
         #endif
       `)
       .replace('#include <roughnessmap_fragment>', `
-        #include <roughnessmap_fragment>
-        roughnessFactor = mix(roughnessFactor, 0.32, gWet * 0.85);
+        float roughnessFactor = roughness;
+        #ifdef USE_ROUGHNESSMAP
+          // Gewarpt samplen: sonst wiederholt sich das Rauheits-Raster
+          // achsparallel alle 3,4 m und glänzt als Schachbrett.
+          roughnessFactor *= texture2D(roughnessMap, vRoughnessMapUv + gWarpUv).g;
+        #endif
+        roughnessFactor = clamp(roughnessFactor * (0.82 + gGrain * 0.36), 0.05, 1.0);
+        roughnessFactor = mix(roughnessFactor, 0.26, gWet * 0.85);
+      `)
+      .replace('#include <normal_fragment_maps>', `
+        #ifdef USE_NORMALMAP_OBJECTSPACE
+          normal = texture2D(normalMap, vNormalMapUv + gWarpUv).xyz * 2.0 - 1.0;
+          #ifdef FLIP_SIDED
+            normal = -normal;
+          #endif
+          #ifdef DOUBLE_SIDED
+            normal = normal * faceDirection;
+          #endif
+          normal = normalize(normalMatrix * normal);
+        #elif defined(USE_NORMALMAP_TANGENTSPACE)
+          // Gewarpt + gedämpft: Die Normal-Map gehört zur Basis-Textur
+          // im 3,4-m-Raster, die Diffuse-Layer laufen rotiert/gewarpt –
+          // volles normalScale würde ein fremdes Raster ins Licht prägen.
+          vec3 mapN = texture2D(normalMap, vNormalMapUv + gWarpUv).xyz * 2.0 - 1.0;
+          #if defined(USE_PACKED_NORMALMAP)
+            mapN = vec3(mapN.xy, sqrt(saturate(1.0 - dot(mapN.xy, mapN.xy))));
+          #endif
+          mapN.xy *= normalScale * 0.6;
+          normal = normalize(tbn * mapN);
+        #elif defined(USE_BUMPMAP)
+          normal = perturbNormalArb(-vViewPosition, normal, dHdxy_fwd(), faceDirection);
+        #endif
+        // Mikro-Relief: Normale in Welt-XZ kippen (viewMatrix dreht in
+        // den View-Space), Stärke distanzgefadet. Nur auf eher flachem
+        // Boden voll, an Steilhängen schwächer.
+        normal = normalize(normal + mat3(viewMatrix)
+          * vec3(-gRelief.x, 0.0, -gRelief.y) * (0.55 * gReliefFade));
       `);
   };
   // Eigener Shader-Cache-Key, sonst teilt Three das Programm mit
   // ungepatchten Standard-Materialien gleicher Defines.
-  material.customProgramCacheKey = () => 'auralis-ground-blend-v1';
+  material.customProgramCacheKey = () => 'auralis-ground-blend-v2';
   return uniforms;
 }
 
 /**
  * Weg-Bänder: Alpha aus der aEdge-Attribut-Spalte (Rand weich ins Gras
  * ausblenden statt harter Kante). Material muss transparent sein.
+ * Grafik-Paket: Rand per Welt-Noise zerfranst statt glatter Linie,
+ * dazu Flecken/Korn und erdige Entsättigung – das Band las sich sonst
+ * als gleichmäßiger Teppichstreifen über dem Boden.
  */
 export function patchPathMaterial(material: THREE.MeshStandardMaterial): void {
   material.transparent = true;
@@ -371,14 +510,37 @@ export function patchPathMaterial(material: THREE.MeshStandardMaterial): void {
   material.polygonOffset = true;
   material.polygonOffsetFactor = -2;
   material.onBeforeCompile = (shader) => {
-    shader.vertexShader = 'attribute float aEdge;\nvarying float vEdge;\n'
+    shader.vertexShader = 'attribute float aEdge;\nvarying float vEdge;\nvarying vec3 vPathWorld;\n'
       + shader.vertexShader.replace('#include <begin_vertex>',
-        '#include <begin_vertex>\n vEdge = aEdge;');
-    shader.fragmentShader = 'varying float vEdge;\n' + shader.fragmentShader.replace(
+        `#include <begin_vertex>
+         vEdge = aEdge;
+         vPathWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;`);
+    shader.fragmentShader = `
+      varying float vEdge;
+      varying vec3 vPathWorld;
+      float pHash(vec2 p) {
+        vec2 q = fract(p * vec2(123.34, 456.21));
+        q += dot(q, q + 45.32);
+        return fract(q.x * q.y);
+      }
+      float pNoise(vec2 p) {
+        vec2 i = floor(p), f = fract(p);
+        vec2 u = f * f * (3.0 - 2.0 * f);
+        return mix(mix(pHash(i), pHash(i + vec2(1, 0)), u.x),
+                   mix(pHash(i + vec2(0, 1)), pHash(i + vec2(1, 1)), u.x), u.y);
+      }
+    ` + shader.fragmentShader.replace(
       '#include <color_fragment>',
       `#include <color_fragment>
-       diffuseColor.a *= 1.0 - smoothstep(0.34, 0.62, abs(vEdge));`,
+       vec2 pWp = vPathWorld.xz;
+       float pFleck = pNoise(pWp / 3.7 + 2.9) * 0.65 + pNoise(pWp / 0.55 + 6.1) * 0.35;
+       diffuseColor.rgb *= 0.84 + pFleck * 0.3;
+       float pLum = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));
+       diffuseColor.rgb = mix(vec3(pLum), diffuseColor.rgb, 0.82)
+         * vec3(1.03, 0.98, 0.9);
+       float pRand = abs(vEdge) + (pNoise(pWp / 1.4 + 12.7) - 0.5) * 0.22;
+       diffuseColor.a *= 1.0 - smoothstep(0.3, 0.62, pRand);`,
     );
   };
-  material.customProgramCacheKey = () => 'auralis-path-alpha-v1';
+  material.customProgramCacheKey = () => 'auralis-path-alpha-v2';
 }

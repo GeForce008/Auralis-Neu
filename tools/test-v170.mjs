@@ -42,8 +42,8 @@ check('Erzähler spricht (Hauptstory)', m.darfSprechen('Erzähler', geber));
 check('Malachar spricht (Hauptstory)', m.darfSprechen('Aschenfürst Malachar', geber));
 
 // ---------- Changelog ----------
-check('Changelog neueste zuerst (v1.7.1 vor v1.7.0)',
-  m.CHANGELOG[0]?.version === '1.7.1' && m.CHANGELOG[1]?.version === '1.7.0');
+check('Changelog neueste zuerst',
+  m.CHANGELOG[0]?.version === '1.8.0' && m.CHANGELOG[1]?.version === '1.7.2');
 check('Changelog Einträge vollständig',
   m.CHANGELOG.every((e) => e.version && e.datum && e.titel && e.punkte.length >= 2),
   `${m.CHANGELOG.length} Einträge`);
@@ -51,7 +51,7 @@ const versionen = m.CHANGELOG.map((e) => e.version);
 check('Changelog Versionen eindeutig', new Set(versionen).size === versionen.length);
 
 // ---------- PBR-Modelle ----------
-check('4 PBR-Modelle', m.PBR_MODELLE.length === 4);
+check('9 PBR-Modelle', m.PBR_MODELLE.length === 9);
 let vorkommen = 0, dreiecke = 0;
 for (const def of m.PBR_MODELLE) {
   vorkommen += def.platzierungen.length;
@@ -60,7 +60,7 @@ for (const def of m.PBR_MODELLE) {
   const groesse = statSync(pfad).size;
   const gltf = JSON.parse(readFileSync(pfad, 'utf8'));
   const eingebettet = (gltf.buffers ?? []).every((b) => b.uri?.startsWith('data:'))
-    && (gltf.images ?? []).every((i) => i.uri?.startsWith('data:image/jpeg'));
+    && (gltf.images ?? []).every((i) => i.uri?.startsWith('data:image/'));
   const pbr = (gltf.materials ?? []).some((mat) =>
     mat.pbrMetallicRoughness?.baseColorTexture && mat.normalTexture);
   check(`PBR ${def.id}: glTF eingebettet + PBR-Material`,
@@ -70,7 +70,7 @@ for (const def of m.PBR_MODELLE) {
     gltf.asset?.extras?.lizenz === 'CC0 1.0');
 }
 check('PBR Vorkommen >= 20', vorkommen >= 20, `${vorkommen}`);
-check('PBR Dreiecke Budget < 20k', dreiecke < 20000, `${dreiecke}`);
+check('PBR Dreiecke Budget < 40k (9 Modelle)', dreiecke < 40000, `${dreiecke}`);
 
 console.log(fails ? `\n${fails} FEHLER` : '\nAlle v1.7.0-Tests OK');
 process.exit(fails ? 1 : 0);

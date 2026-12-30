@@ -11,6 +11,16 @@ export interface ChangelogEintrag {
 
 export const CHANGELOG: ChangelogEintrag[] = [
   {
+    version: '1.8.0', datum: '30.12.2026',
+    titel: 'Grafik-Paket: weg vom Kindergame-Look',
+    punkte: [
+      '🧍 Figuren komplett überarbeitet: erwachsene Proportionen, Gesicht, Haare, Kleidung mit Falten und Stoff-Farben statt Holzpuppen.',
+      '📷 Mehr echte PBR-Modelle (CC0): Bank, Laterne, Holzeimer, Feuerstelle und Farn – auch im Editor platzierbar.',
+      '🌿 Boden und Natur: Kachelung gebrochen, erdige Farben, Bäume/Büsche unregelmäßiger mit Blatt-Flecken statt grüner Klumpen.',
+      '🌅 Licht, Schatten, Nebel und Farbgrading wie in erwachsenen MMOs; HUD kleiner, dunkel-edel und handytauglich ohne Überlappungen.',
+    ],
+  },
+  {
     version: '1.7.2', datum: '30.12.2026',
     titel: 'Offenes Paket: Texturen, Lehm, Editor-Stand',
     punkte: [

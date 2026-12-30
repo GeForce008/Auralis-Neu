@@ -39,6 +39,14 @@ unverändert). Geprüft 2026-12-28 über die Poly-Haven-API
 | Painted Wooden Table (Tisch) | https://polyhaven.com/a/painted_wooden_table | Kirill Sannikov | `public/modelle/painted_wooden_table.gltf` |
 | Moon Rock 02 (Felsen) | https://polyhaven.com/a/moon_rock_02 | Rico Cilliers, Greg Zaal, Jenelle van Heerden | `public/modelle/moon_rock_02.gltf` |
 
+| Painted Wooden Bench (Bank) | https://polyhaven.com/a/painted_wooden_bench | Kirill Sannikov | `public/modelle/painted_wooden_bench.gltf` |
+| Wooden Lantern 01 (Laterne) | https://polyhaven.com/a/wooden_lantern_01 | James Ray Cock | `public/modelle/wooden_lantern_01.gltf` |
+| Wooden Bucket 01 (Eimer) | https://polyhaven.com/a/wooden_bucket_01 | James Ray Cock | `public/modelle/wooden_bucket_01.gltf` |
+| Stone Fire Pit (Feuerstelle) | https://polyhaven.com/a/stone_fire_pit | Sebastian Platen | `public/modelle/stone_fire_pit.gltf` |
+| Fern 02 (Farn) | https://polyhaven.com/a/fern_02 | Rob Tuytel, Rico Cilliers | `public/modelle/fern_02.gltf` |
+
+Texturen der v1.8.0-Modelle auf 512 JPEG q82 verkleinert (Farn-Alpha PNG), Geometrie unverändert, geprüft 2026-12-30.
+
 ## Neue Assets aufnehmen (Checkliste)
 
 1. Lizenz an der Quelle prüfen und wörtlich festhalten (Link + Lizenzname). „Free“ auf einer Download-Seite ist keine Lizenz.
