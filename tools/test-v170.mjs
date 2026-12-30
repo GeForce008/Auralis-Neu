@@ -43,7 +43,7 @@ check('Malachar spricht (Hauptstory)', m.darfSprechen('Aschenfürst Malachar', g
 
 // ---------- Changelog ----------
 check('Changelog neueste zuerst',
-  m.CHANGELOG[0]?.version === '1.10.0' && m.CHANGELOG[1]?.version === '1.9.0');
+  m.CHANGELOG[0]?.version === '1.11.0' && m.CHANGELOG[1]?.version === '1.10.0');
 check('Changelog Einträge vollständig',
   m.CHANGELOG.every((e) => e.version && e.datum && e.titel && e.punkte.length >= 2),
   `${m.CHANGELOG.length} Einträge`);

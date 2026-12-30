@@ -60,20 +60,20 @@ ok('Editor kennt felsboden + uTexFels',
 
 // 3 Licht Spiel = Editor
 const wetter = lies('src/engine/wetter.ts');
-ok('Sonne Tag 3.15 / Fülllicht 0.62 / Nebel 95-600',
-  wetter.includes('sonnenStaerke: 3.15') && wetter.includes('hemiStaerke: 0.62')
+ok('Sonne Tag 3.15 / Fülllicht 0.92 / Nebel 95-600',
+  wetter.includes('sonnenStaerke: 3.15') && wetter.includes('hemiStaerke: 0.92')
   && wetter.includes('nebelNah = 95, nebelFern = 600'));
 ok('Exposure Spiel 1.12', lies('src/main.ts').includes('exposure: 1.12'));
 const editor = lies('src/editor/editor.ts');
 ok('Editor Licht wie Spiel (Sonne/Hemi/Exposure/normalBias)',
   editor.includes('DirectionalLight(0xfff0d2, 3.05)')
-  && editor.includes('0x4a5238, 0.62')
+  && editor.includes('0x4a5238, 0.92')
   && editor.includes('toneMappingExposure = 1.12')
   && editor.includes('shadow.normalBias = 0.05'));
 
 // Version eine Quelle + Lizenzen
-ok('Version 1.10.0', lies('src/version.ts').includes("'1.10.0'")
-  && lies('package.json').includes('"version": "1.10.0"'));
+ok('Version >=1.10.0 (eine Quelle)', lies('src/version.ts').includes("'1.11.0'")
+  && lies('package.json').includes('"version": "1.11.0"'));
 const liz = lies('LIZENZEN.md');
 ok('LIZENZEN: Blender-Haus + Aerial Ground Rock CC0',
   liz.includes('fachwerkhaus_blender.gltf') && liz.includes('Aerial Ground Rock'));

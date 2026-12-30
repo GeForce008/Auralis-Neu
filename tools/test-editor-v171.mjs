@@ -32,10 +32,10 @@ const check = (n, ok, extra = '') => {
 };
 
 // ---------- Version ----------
-check('Version 1.10.0 (Spiel = Editor, eine Quelle)', m.SPIEL_VERSION === '1.10.0');
-check('Hauptmenü-Changelog oben v1.10.0', m.CHANGELOG[0]?.version === '1.10.0');
+check('Version 1.11.0 (Spiel = Editor, eine Quelle)', m.SPIEL_VERSION === '1.11.0');
+check('Hauptmenü-Changelog oben v1.11.0', m.CHANGELOG[0]?.version === '1.11.0');
 const pkg = JSON.parse(readFileSync(join(wurzel, 'package.json'), 'utf8'));
-check('package.json 1.10.0', pkg.version === '1.10.0');
+check('package.json 1.11.0', pkg.version === '1.11.0');
 
 // ---------- Katalog: neue Inhalte platzierbar ----------
 for (const typ of ['pbr-fass', 'pbr-kiste', 'pbr-tisch', 'pbr-felsen']) {

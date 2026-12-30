@@ -130,22 +130,22 @@ class Parts {
   }
   box(w: number, h: number, d: number, mat: string, hex: number,
       x = 0, y = 0, z = 0, o: PartOpts = {}): this {
-    const g = scaleUv(new THREE.BoxGeometry(w, h, d), Math.max(w, d) / 2.4, h / 2.4);
+    const g = scaleUv(new THREE.BoxGeometry(w, h, d), Math.max(w, d) / 1.7, h / 1.7);
     return this.add(g, mat, hex, x, y, z, o);
   }
   cyl(rt: number, rb: number, h: number, mat: string, hex: number,
       x = 0, y = 0, z = 0, seg = 12, o: PartOpts = {}): this {
-    const g = scaleUv(new THREE.CylinderGeometry(rt, rb, h, seg), (2 * Math.PI * rb) / 2.4, h / 2.4);
+    const g = scaleUv(new THREE.CylinderGeometry(rt, rb, h, seg < 12 ? Math.round(seg * 1.5) : seg), (2 * Math.PI * rb) / 1.7, h / 1.7);
     return this.add(g, mat, hex, x, y, z, o);
   }
   cone(r: number, h: number, mat: string, hex: number,
        x = 0, y = 0, z = 0, seg = 12, o: PartOpts = {}): this {
-    const g = scaleUv(new THREE.ConeGeometry(r, h, seg), (2 * Math.PI * r) / 2.4, h / 2.4);
+    const g = scaleUv(new THREE.ConeGeometry(r, h, seg < 12 ? Math.round(seg * 1.5) : seg), (2 * Math.PI * r) / 1.7, h / 1.7);
     return this.add(g, mat, hex, x, y, z, o);
   }
   sph(r: number, mat: string, hex: number, x = 0, y = 0, z = 0,
       sx = 1, sy = 1, sz = 1, o: PartOpts = {}): this {
-    const g = new THREE.SphereGeometry(r, 10, 8);
+    const g = new THREE.SphereGeometry(r, 16, 11); // v1.11 runde Deko
     g.scale(sx, sy, sz);
     return this.add(g, mat, hex, x, y, z, o);
   }
@@ -166,8 +166,8 @@ class Parts {
     const pos = new Float32Array(tris.flat());
     const uvArr = new Float32Array(tris.length * 2);
     for (let i = 0; i < tris.length; i++) {
-      uvArr[i * 2] = (tris[i][0] + tris[i][2]) / 2.4;
-      uvArr[i * 2 + 1] = (tris[i][1] + Math.abs(tris[i][0])) / 2.4;
+      uvArr[i * 2] = (tris[i][0] + tris[i][2]) / 1.7;
+      uvArr[i * 2 + 1] = (tris[i][1] + Math.abs(tris[i][0])) / 1.7;
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
@@ -253,7 +253,7 @@ class TreeParts extends Parts {
     const g = laubCluster(r, dunkel, hell, seed, sx, sy, sz);
     g.translate(x, y, z);
     if (!g.index) g.setIndex(Array.from({ length: g.attributes.position.count }, (_, i) => i));
-    this.list.push({ geometry: g, materialKey: 'plain' });
+    this.list.push({ geometry: g, materialKey: 'moss' }); // v1.11: Laub 1024er PBR statt Farbklumpen
     return this;
   }
   /** Wurzeln: flache, auslaufende Ansätze rund um den Stammfuß. */
@@ -2150,7 +2150,7 @@ export const CATALOG: Record<string, CatalogEntry> = {
       p.sph(0.17, 'plain', 0xc9a227, 0, 16.18, 0);
       tuerOffen(p, 0, 2.05, 0, 1.2, 2.2);
       fenster(p, 0, 6.2, 1.62, 0, 0.5, 0.8);
-      fenster(p, 1.42, 9.2, 0.35, Math.PI / 2.4, 0.5, 0.8);
+      fenster(p, 1.42, 9.2, 0.35, Math.PI / 1.7, 0.5, 0.8);
       fenster(p, -1.28, 11.8, -0.3, -Math.PI / 1.7, 0.5, 0.8);
       // Wärterstube: Bett, Tisch, Regal, Leiter
       p.cyl(1.88, 1.88, 0.14, 'planks', 0x7d5c3d, 0, 3.6, 0, 14, { innen: true });
@@ -5192,8 +5192,8 @@ export function weltUv(geo: THREE.BufferGeometry, ry: number): void {
   const qx = Math.sin(ry), qz = Math.cos(ry);    // lokale +Z-Achse in Welt
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
-    const u = (x * ax + z * az) / 2.4;
-    const v = Math.abs(nor.getY(i)) > 0.5 ? (x * qx + z * qz) / 2.4 : y / 2.4;
+    const u = (x * ax + z * az) / 1.7;
+    const v = Math.abs(nor.getY(i)) > 0.5 ? (x * qx + z * qz) / 1.7 : y / 1.7;
     uv.setXY(i, u, v);
   }
   uv.needsUpdate = true;
@@ -5219,10 +5219,10 @@ export function weltUvLokal(geo: THREE.BufferGeometry,
   const achseU = cx * Math.cos(ry) - cz * Math.sin(ry);
   const querV = cx * Math.sin(ry) + cz * Math.cos(ry);
   for (let i = 0; i < pos.count; i++) {
-    const u = (achseU + pos.getX(i) * s) / 2.4;
+    const u = (achseU + pos.getX(i) * s) / 1.7;
     const v = Math.abs(nor.getY(i)) > 0.5
-      ? (querV + pos.getZ(i) * s) / 2.4
-      : (cy + pos.getY(i) * s) / 2.4;
+      ? (querV + pos.getZ(i) * s) / 1.7
+      : (cy + pos.getY(i) * s) / 1.7;
     uv.setXY(i, u, v);
   }
   uv.needsUpdate = true;

@@ -2,6 +2,16 @@
 
 Alle nennenswerten Änderungen, neueste zuerst. Format: Version – Datum – Stufe. Jeder Eintrag sagt ehrlich, was drin ist und was noch offen ist. Einzelne Bugfixes stehen zusätzlich in [HOTFIXES.md](HOTFIXES.md).
 
+## v1.11.0 – Fotorealismus Bestand (2026-12-30, lokal, noch nicht live)
+- Bestehende Häuser/Deko: UV-Kachel 2,4→1,7 m (1024er PBR feiner),
+  triplanares Welt-Mikrodetail im Shader auch auf 'plain' (384 Flächen),
+  runde Deko feiner segmentiert; betretbar/Kollision unverändert.
+- Natur: Laub/Büsche auf 1024er moss-PBR statt plain.
+- Figuren: Stoff/Haut/Fell-Korn über grafik-material.
+- Fix: Dialog (Händler Tammo) über Hotbar/Fähigkeiten/Hilfe (bottom/z-index).
+- Ehrlich: kein Fotorealismus wie Unreal; prozedurale Geometrie bleibt,
+  Oberflächen wirken jetzt wie Material statt Plastik. Urteil RTX 3060 offen.
+
 ## v1.10.0 – Fotorealismus (2026-12-30, lokal, noch nicht live)
 - **Blender-Fachwerkhaus eingebaut:** eigenes Blender-Modell
   (8,25 × 7,7 × 8,82 m, 3.556 Dreiecke), Diffuse auf 1024er

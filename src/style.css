@@ -1087,7 +1087,7 @@ body.charakter-buehne-aktiv #ui > *:not(.charakter) { display: none !important; 
   padding: 6px 12px; font-size: 13.5px; background: var(--hud-bg-stark);
   border-color: var(--hud-rand); border-radius: 6px;
   box-shadow: var(--hud-schatten); }
-.dialog { bottom: 76px; }
+.dialog { bottom: 138px; z-index: 60; } /* v1.11: über Hotbar+Fähigkeiten+Hilfe, keine Überlappung (Tammo) */
 
 /* Navi-Marken und Schadenszahlen ruhiger */
 .navi-pfeil-zeichen { font-size: 26px; }
@@ -1145,7 +1145,7 @@ body.charakter-buehne-aktiv #ui > *:not(.charakter) { display: none !important; 
 
   .mouse-hint { display: none; } /* F7-Hinweis braucht eine Tastatur */
   .prompt { bottom: 136px; font-size: 12.5px; padding: 5px 10px; }
-  .dialog { bottom: 60px; padding: 12px 14px; }
+  .dialog { bottom: 128px; padding: 12px 14px; z-index: 60; }
   .dialog-text { font-size: 14.5px; }
   .tutorial { left: 8px; right: 8px; width: auto; top: auto; bottom: 132px;
     padding: 10px 12px; }

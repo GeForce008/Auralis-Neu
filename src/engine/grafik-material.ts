@@ -57,7 +57,7 @@ export interface GrafikOptionen {
 /** Sinnvolle Voreinstellungen je Material-Key (loader-Keys). */
 export function presetFuer(key: string): GrafikOptionen {
   switch (key) {
-    case 'stone': case 'brick': case 'cobble':
+    case 'stone': case 'brick': case 'cobble': case 'felsboden':
       return { variation: 0.72, kontaktAo: 0.75, moos: 0.3, skala: 7 };
     case 'planks': case 'thatch':
       return { variation: 0.6, kontaktAo: 0.55, moos: 0.12, skala: 6 };
@@ -72,7 +72,7 @@ export function presetFuer(key: string): GrafikOptionen {
       return { variation: 0.85, kontaktAo: 0.3, moos: 0, skala: 1.7 };
     case 'plain': // Figuren/Deko-Vertexfarben: sanft, Haut bleibt Haut,
       // aber kleinere Skala, damit Deko nicht flächig eine Farbe trägt
-      return { variation: 0.36, kontaktAo: 0.45, moos: 0, skala: 2.6 };
+      return { variation: 0.62, kontaktAo: 0.5, moos: 0, skala: 1.4 }; // v1.11: Deko/Figuren sichtbares Korn statt Plastik
     default:
       return { variation: 0.6, kontaktAo: 0.55, moos: 0, skala: 9 };
   }
@@ -133,6 +133,24 @@ export const GRAFIK_COLOR_BLOCK = `
   float korn = grafikNoise(vGrafikWelt.xz / 0.12 + vGrafikWelt.y * 1.7);
   diffuseColor.rgb *= 1.0 + (korn - 0.5) * 0.13 * uGrafikOpt.x
     * clamp(1.0 - gFoot * 3.0, 0.0, 1.0);
+  // v1.11 Fotorealismus Bestand: triplanares Mikro-Detail aus Welt-
+  // koordinaten (Stoffwebung/Hautkorn/Holz-/Steinporen), wirkt auch auf
+  // 'plain' ohne Textur (384 Deko-/Figurenflächen) und bricht jede
+  // flache Farbfläche auf. Distanz-Fade gegen Shimmern.
+  {
+    vec3 tw = pow(abs(normalize(vGrafikNormale)), vec3(4.0));
+    tw /= max(tw.x + tw.y + tw.z, 0.001);
+    float d1 = grafikNoise(vGrafikWelt.zy / 0.045) * tw.x
+             + grafikNoise(vGrafikWelt.xz / 0.045) * tw.y
+             + grafikNoise(vGrafikWelt.xy / 0.045) * tw.z;
+    float d2 = grafikNoise(vGrafikWelt.zy / 0.16 + 9.0) * tw.x
+             + grafikNoise(vGrafikWelt.xz / 0.16 + 9.0) * tw.y
+             + grafikNoise(vGrafikWelt.xy / 0.16 + 9.0) * tw.z;
+    float fade = clamp(1.0 - length(fwidth(vGrafikWelt.xz)) * 2.2, 0.0, 1.0);
+    diffuseColor.rgb *= 1.0 + ((d1 - 0.5) * 0.16 + (d2 - 0.5) * 0.14)
+      * uGrafikOpt.x * fade;
+    grafikFleck = clamp(grafikFleck * 0.7 + d2 * 0.3, 0.0, 1.0);
+  }
   // Kontakt-AO: Unterseiten, Sockel-Gradient am Boden, Wand-Streifen.
   // Boden-Fenster: volle Wirkung 0..2,2 m über Spielerboden, darunter
   // ausfaden (Tal-Häuser nicht komplett abdunkeln – alter Fehler).
@@ -198,7 +216,7 @@ export function veredeleMaterial(mat: THREE.MeshStandardMaterial,
       .replace('#include <roughnessmap_fragment>',
         `#include <roughnessmap_fragment>\n${GRAFIK_ROUGH_BLOCK}`);
   };
-  mat.customProgramCacheKey = () => basisKey + '+grafik-v2';
+  mat.customProgramCacheKey = () => basisKey + '+grafik-v3-foto';
   mat.userData.grafikVeredelt = true;
   mat.needsUpdate = true;
   return true;
@@ -225,6 +243,7 @@ export const MATERIAL_WERTE: Record<string, {
   dirt:    { roughness: 1.0,  metalness: 0.0, envMapIntensity: 0.1,  normalSkala: 1.3 },
   sand:    { roughness: 0.97, metalness: 0.0, envMapIntensity: 0.2,  normalSkala: 1.15 },
   moss:    { roughness: 1.0,  metalness: 0.0, envMapIntensity: 0.1,  normalSkala: 1.4 },
+  felsboden: { roughness: 0.96, metalness: 0.0, envMapIntensity: 0.18, normalSkala: 1.6 },
   plain:   { roughness: 0.93, metalness: 0.0, envMapIntensity: 0.22, normalSkala: 1.0 },
   flora:   { roughness: 0.98, metalness: 0.0, envMapIntensity: 0.1,  normalSkala: 1.0 },
 };

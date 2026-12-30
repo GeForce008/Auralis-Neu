@@ -237,7 +237,7 @@ const THREE = await import(pathToFileURL(join(ROOT, 'node_modules/three/build/th
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true });
   check('Grafik: veredeleMaterial hängt sich ein (idempotent)',
     grafik.veredeleMaterial(mat, grafik.presetFuer('stone'))
-    && grafik.veredeleMaterial(mat) && mat.customProgramCacheKey().includes('grafik-v150'));
+    && grafik.veredeleMaterial(mat) && mat.customProgramCacheKey().includes('grafik-v3-foto'));
   // Shader-Patch gegen einen echten three-Shader-Text-Schnipsel prüfen
   const shader = {
     uniforms: {},

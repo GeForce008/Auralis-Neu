@@ -13,6 +13,7 @@ import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 import type { TextureSets } from './types';
 import { computeSplat, patchGroundMaterial, patchPathMaterial, type SplatMaps } from '../world/ground';
 import { gradingPatch } from '../engine/grading';
+import { veredeleMaterial, presetFuer } from '../engine/grafik-material';
 import type { GameMap } from '../world/mapformat';
 import type { Terrain } from '../world/terrain';
 
@@ -113,6 +114,7 @@ export class MaterialFactory {
     if (key !== 'emissive' && key !== 'glas' && key !== 'wasser'
       && !key.startsWith('emissive:')) {
       gradingPatch(material);
+      veredeleMaterial(material, presetFuer(key)); // v1.11 Editor = Spiel-Look
     }
     this.materials.set(key, material);
     return material;

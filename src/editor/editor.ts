@@ -525,7 +525,7 @@ export class Editor implements EditorHost {
     );
     this.scene.add(sky);
 
-    this.hemi = new THREE.HemisphereLight(0xb9c9d4, 0x4a5238, 0.62); // v1.10.0 wie Spiel
+    this.hemi = new THREE.HemisphereLight(0xb9c9d4, 0x4a5238, 0.92); // v1.10.0 wie Spiel
     this.scene.add(this.hemi);
     this.sun = new THREE.DirectionalLight(0xfff0d2, 3.05); // v1.10.0 wie Spiel
     this.sun.castShadow = this.einstellungen.schatten;

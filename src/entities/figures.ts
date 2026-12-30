@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { gradingPatch } from '../engine/grading';
+import { veredeleMaterial } from '../engine/grafik-material';
 
 // v1.2.0: Figuren bekommen dasselbe Farbgrading wie die Welt
 // (entsättigt/erdig) und erwachsene Proportionen (kleinerer, längerer
@@ -21,9 +22,11 @@ import { gradingPatch } from '../engine/grading';
 // damit Leder/Metall/Haut nicht mehr wie Ton wirken.
 const plainMat = new THREE.MeshStandardMaterial({ roughness: 0.9, metalness: 0, vertexColors: true, envMapIntensity: 0.45 });
 gradingPatch(plainMat);
+veredeleMaterial(plainMat, { variation: 0.55, kontaktAo: 0.35, skala: 0.9 }); // v1.11 Stoff/Haut-Korn
 /** Facettiertes Material für die v0.5.0-Modelle (Fell/Borsten/Knochen/Holz). */
 const flatMat = new THREE.MeshStandardMaterial({ roughness: 0.96, metalness: 0, vertexColors: true, flatShading: true, envMapIntensity: 0.3 });
 gradingPatch(flatMat);
+veredeleMaterial(flatMat, { variation: 0.6, kontaktAo: 0.4, skala: 1.1 }); // v1.11 Fell/Knochen-Korn
 
 function tinted(geo: THREE.BufferGeometry, hex: number): THREE.BufferGeometry {
   const c = new THREE.Color(hex);

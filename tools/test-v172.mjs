@@ -26,6 +26,6 @@ ok('Regeln: editor-drafts nur eigenes Konto', regeln.includes('match /editor-dra
 ok('Regeln: spieler nur eigenes Konto', regeln.includes('match /spieler/{uid}'));
 ok('Regeln: Rest verboten', regeln.includes('allow read, write: if false'));
 const version = readFileSync('src/version.ts', 'utf8');
-ok('Version >= 1.7.2', /1\.([7-9]|10)\.\d+/.test(version));
+ok('Version >= 1.7.2', /1\.([7-9]|1[01])\.\d+/.test(version));
 console.log(fehler ? `\n${fehler} FEHLER` : '\nALLE OK');
 process.exit(fehler ? 1 : 0);

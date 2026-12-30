@@ -11,6 +11,15 @@ export interface ChangelogEintrag {
 
 export const CHANGELOG: ChangelogEintrag[] = [
   {
+    version: '1.11.0', datum: '30.12.2026',
+    titel: 'Fotorealismus Bestand: Häuser, Deko, Natur, Figuren',
+    punkte: [
+      '🏠 Alle bestehenden Häuser und Deko (Brunnen, Stände, Zäune, Lampen, Fässer, Kisten) mit feinerer 1024er PBR-Kachelung und Mikro-Korn statt flacher Farbflächen; betretbar und Kollision unverändert.',
+      '🌳 Baumkronen und Büsche auf 1024er PBR statt grünem Klumpen, runde Deko feiner gerundet.',
+      '🧍 Figuren mit Stoff-/Haut-Korn statt Plastik; Dialog-Fenster überlappt Fähigkeiten-Leiste nicht mehr.',
+    ],
+  },
+  {
     version: '1.10.0', datum: '30.12.2026',
     titel: 'Fotorealismus: Blender-Haus, Foto-Boden, Licht',
     punkte: [
