@@ -2,6 +2,28 @@
 
 Alle nennenswerten Änderungen, neueste zuerst. Format: Version – Datum – Stufe. Jeder Eintrag sagt ehrlich, was drin ist und was noch offen ist. Einzelne Bugfixes stehen zusätzlich in [HOTFIXES.md](HOTFIXES.md).
 
+## v1.10.0 – Fotorealismus (2026-12-30, lokal, noch nicht live)
+- **Blender-Fachwerkhaus eingebaut:** eigenes Blender-Modell
+  (8,25 × 7,7 × 8,82 m, 3.556 Dreiecke), Diffuse auf 1024er
+  Originale zurückgesetzt, alle Texturen 1024 WebP, Geometrie
+  meshoptimizer-komprimiert, eingebettete glTF-Textdatei
+  `public/modelle/fachwerkhaus_blender.gltf` (527 KB),
+  MeshoptDecoder im Loader, Katalog-Typ `pbr-haus-blender`
+  (Editor-Vorschau + Kollision), 3 Orte (Südtor, Seebrück, Fichtenhain) in
+  `welt.json`, Kontakt-AO am Sockel stärker.
+- **Boden CC0-Foto-PBR:** Poly Haven „Aerial Ground Rock“
+  (Rob Tuytel, CC0) als KTX2-Set `felsboden` 1024
+  (diff/nor/rough + diff als .b64), Fels-Layer nutzt echte
+  Foto-Textur statt grau getönter Erde, Erd-Layer mit
+  Foto-Korn gemischt, Editor kennt das Set.
+- **Licht/Schatten:** Tagessonne 2,85→3,15, Fülllicht
+  0,74→0,62, Exposure 1,16→1,12, Nebel klar 95–600 m
+  (Luftperspektive); Editor gleiche Werte, Schatten-
+  normalBias 0,6→0,05, Radius 7/4→3/2 wie im Spiel.
+- Ehrlich: ein Haus-Modell + Boden-Set sind der Anfang,
+  kein Fotorealismus der ganzen Welt; Häuser/Bäume sonst
+  weiter prozedural/stilisiert. Urteil auf RTX 3060 offen.
+
 ## v1.9.0 – Großes Paket Punkte 2–5 (2026-12-30)
 - **Häuser/Bäume echte CC0-Modelle:** 3 KayKit-Fachwerkhäuser/Schmiede
   (CC0, Kay Lousberg) + 3 Poly-Haven-Bäume (Tanne/Kiefer/Laubbaum,

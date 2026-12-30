@@ -88,7 +88,7 @@ export class ResourceLoader {
     // und per Blob-URL an den KTX2Loader geben; fehlt die .b64
     // (lokale Entwicklung), direkt die .ktx2 laden.
     let tex: THREE.Texture;
-    if (file.endsWith('_diff.ktx2')) {
+    if (file.endsWith('_diff.ktx2') || file.startsWith('felsboden_')) { // felsboden komplett als .b64 (v1.10.0, Connector nur Text)
       try {
         const antwort = await fetch(`${this.base}texturen/${file}.b64`);
         if (!antwort.ok) throw new Error(String(antwort.status));
@@ -491,7 +491,7 @@ export class ResourceLoader {
       const tex = (name: string) => this.textures.get(`${name}_diff.ktx2`) ?? null;
       patchGroundMaterial(m, this.splat, map.size, {
         moss: tex('moss'), dirt: tex('dirt'), sand: tex('sand'),
-        stone: tex('stone'), cobble: tex('cobble'),
+        stone: tex('stone'), cobble: tex('cobble'), fels: tex('felsboden'),
       });
       this.materialVeredeln(key, m);
       this.materials.set(key, m);

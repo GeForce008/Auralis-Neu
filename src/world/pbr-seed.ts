@@ -23,6 +23,17 @@ export interface PbrModellDef {
 
 export const PBR_MODELLE: PbrModellDef[] = [
   {
+    // Blender-Fachwerkhaus (v1.10.0): eigenes Modell, 1024er PBR,
+    // meshoptimizer; Orte = welt.json (Südtor Grauwacht, Seebrück, Fichtenhain).
+    id: 'haus-blender', typ: 'pbr-haus-blender',
+    datei: 'fachwerkhaus_blender.gltf',
+    hoehe: 8.82, dreiecke: 3556, sichtweite: 340,
+    platzierungen: [
+      { x: 18, z: 88, ry: 3.14 }, { x: 150, z: -600, ry: 0.6 },
+      { x: -405, z: 585, ry: -0.8 },
+    ],
+  },
+  {
     id: 'fass', typ: 'pbr-fass', datei: 'barrel_03.gltf', hoehe: 0.95, dreiecke: 1473,
     platzierungen: [
       { x: 12.5, z: 4.5 }, { x: 13.3, z: 5.4, ry: 1.2 }, { x: 12.9, z: 3.6, ry: 2.4 },

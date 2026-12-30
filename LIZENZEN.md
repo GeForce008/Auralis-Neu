@@ -83,6 +83,13 @@ entfernt (Roughness fest), Laub-Normalmaps entfernt.
 | Pine Sapling Small (Jungkiefer, Variante a) | https://polyhaven.com/a/pine_sapling_small | Rob Tuytel, Rico Cilliers | `public/modelle/pine_sapling_small.gltf` | 11319 |
 | Island Tree 02 (Laubbaum) | https://polyhaven.com/a/island_tree_02 | Rob Tuytel, Rico Cilliers | `public/modelle/island_tree_02.gltf` | 14281 |
 
+## Fotorealismus v1.10.0 (2026-12-30)
+
+| Bestandteil | Quelle | Lizenz | Datei |
+|---|---|---|---|
+| Fachwerkhaus (Blender-Modell) | Eigenes Werk, in Blender modelliert (`~/workspace/blender-haus/`, Skript `haus_bauen.py`), Texturen prozedural erzeugt (1024) | Eigenes Werk des Projekts | `public/modelle/fachwerkhaus_blender.gltf` |
+| Aerial Ground Rock (Boden-Foto-Textur, diff/nor/rough 1024) | https://polyhaven.com/a/aerial_ground_rock, Autor Rob Tuytel, geprüft 2026-12-30 (MD5s gegen Poly-Haven-API) | CC0 1.0 (Redistribution erlaubt, keine Nennung nötig, Autor freiwillig genannt) | `public/texturen/felsboden_diff.ktx2` (+ `.b64`), `felsboden_nor.ktx2`, `felsboden_rough.ktx2` |
+
 ## Neue Assets aufnehmen (Checkliste)
 
 1. Lizenz an der Quelle prüfen und wörtlich festhalten (Link + Lizenzname). „Free“ auf einer Download-Seite ist keine Lizenz.

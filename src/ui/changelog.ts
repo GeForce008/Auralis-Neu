@@ -11,6 +11,15 @@ export interface ChangelogEintrag {
 
 export const CHANGELOG: ChangelogEintrag[] = [
   {
+    version: '1.10.0', datum: '30.12.2026',
+    titel: 'Fotorealismus: Blender-Haus, Foto-Boden, Licht',
+    punkte: [
+      '🏠 Blender-Fachwerkhaus eingebaut: in Blender modelliert, 1024er PBR-Texturen, 3 Stück in der Welt (Südtor, Seebrück, Fichtenhain) und im Editor unter „PBR-Modelle“ platzierbar.',
+      '🪨 Boden mit echtem Foto-Material (CC0): Fels- und Erdflächen bekommen Steinchen und Relief statt weicher Flecken und Kacheln.',
+      '🌅 Licht wie Foto: stärkere Sonne, schattigere Schattenseiten, Luftperspektive im Nebel, Kontakt-Schatten an Haussockeln.',
+    ],
+  },
+  {
     version: '1.9.0', datum: '30.12.2026',
     titel: 'Großes Paket: Modelle, Kampf, Endgame, Handy',
     punkte: [

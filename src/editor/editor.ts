@@ -499,7 +499,7 @@ export class Editor implements EditorHost {
     this.renderer.shadowMap.enabled = this.einstellungen.schatten;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.09; // v1.2.0 wie im Spiel
+    this.renderer.toneMappingExposure = 1.12; // v1.10.0 wie im Spiel
     container.appendChild(this.renderer.domElement);
 
     this.camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.1, 3000);
@@ -525,17 +525,17 @@ export class Editor implements EditorHost {
     );
     this.scene.add(sky);
 
-    this.hemi = new THREE.HemisphereLight(0xb9c9d4, 0x4a5238, 0.85);
+    this.hemi = new THREE.HemisphereLight(0xb9c9d4, 0x4a5238, 0.62); // v1.10.0 wie Spiel
     this.scene.add(this.hemi);
-    this.sun = new THREE.DirectionalLight(0xfff0d2, 2.6);
+    this.sun = new THREE.DirectionalLight(0xfff0d2, 3.05); // v1.10.0 wie Spiel
     this.sun.castShadow = this.einstellungen.schatten;
     this.sun.shadow.mapSize.set(
       this.einstellungen.schattenQualitaet, this.einstellungen.schattenQualitaet);
-    this.sun.shadow.radius = this.einstellungen.schattenWeich ? 7 : 4;
+    this.sun.shadow.radius = this.einstellungen.schattenWeich ? 3 : 2; // v1.10.0 wie Spiel (7 leckte)
     const sc = this.sun.shadow.camera;
     sc.left = -95; sc.right = 95; sc.top = 95; sc.bottom = -95; sc.near = 10; sc.far = 420;
     this.sun.shadow.bias = -0.0006;
-    this.sun.shadow.normalBias = 0.6;
+    this.sun.shadow.normalBias = 0.05; // v1.10.0: 0.6 liess Schatten vom Objekt abheben
     this.scene.add(this.sun, this.sun.target);
 
     window.addEventListener('resize', () => {
@@ -551,7 +551,7 @@ export class Editor implements EditorHost {
   /** Stil-Paket im Editor: Exposure + Farbgrading-Filter wie im Spiel. */
   private stilAnwenden(): void {
     const werte = {
-      realistisch: { exposure: 1.09, filter: '' },
+      realistisch: { exposure: 1.12, filter: '' },
       kino: { exposure: 1.02, filter: 'saturate(0.9) contrast(1.15)' },
       fantasy: { exposure: 1.14, filter: 'saturate(1.32) contrast(1.05)' },
       duester: { exposure: 0.9, filter: 'saturate(0.58) brightness(0.9) contrast(1.1)' },
@@ -576,7 +576,7 @@ export class Editor implements EditorHost {
       this.sun.shadow.mapSize.set(e.schattenQualitaet, e.schattenQualitaet);
       if (this.sun.shadow.map) { this.sun.shadow.map.dispose(); this.sun.shadow.map = null; }
     }
-    this.sun.shadow.radius = e.schattenWeich ? 7 : 4;
+    this.sun.shadow.radius = e.schattenWeich ? 3 : 2;
     if (schattenGeaendert) {
       this.scene.traverse((o) => {
         const mesh = o as THREE.Mesh;
@@ -2376,7 +2376,7 @@ export class Editor implements EditorHost {
       this.skyUniforms?.top.value.setHex(0x4a76b8);
       this.skyUniforms?.horizon.value.setHex(0xc3d2e4);
       this.skyUniforms?.bottom.value.setHex(0x8a94a2);
-      this.renderer.toneMappingExposure = 1.09; // v1.2.0 wie im Spiel
+      this.renderer.toneMappingExposure = 1.12; // v1.10.0 wie im Spiel
       return;
     }
     const preview = dayPreviewAt(hour);

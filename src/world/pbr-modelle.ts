@@ -20,6 +20,7 @@
 
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { veredeleMaterial } from '../engine/grafik-material';
 import {
   PBR_MODELLE, pbrPlatzierungenAusMap,
@@ -64,6 +65,8 @@ export class PbrModelle {
     if (this.ladenLaeuft || this.geladen > 0) return;
     this.ladenLaeuft = true;
     const loader = new GLTFLoader();
+    // Blender-Haus (v1.10.0) ist meshoptimizer-komprimiert.
+    loader.setMeshoptDecoder(MeshoptDecoder);
     for (const def of PBR_MODELLE) {
       try {
         const gltf = await loader.loadAsync(`${basis}modelle/${def.datei}`);
@@ -75,7 +78,13 @@ export class PbrModelle {
           const mat = mesh.material as THREE.MeshStandardMaterial;
           if (mat.isMeshStandardMaterial) {
             // Gleiches Grading/Detail wie der Rest der Welt, kein Fremdkörper.
-            veredeleMaterial(mat, { variation: 0.35, kontaktAo: 0.45, skala: 7 });
+            // Haus: stärkere Kontakt-AO am Sockel (steht auf dem Boden,
+            // schwebt nicht), kleine Modelle wie bisher.
+            const istHaus = def.typ.startsWith('pbr-haus');
+            veredeleMaterial(mat, {
+              variation: istHaus ? 0.42 : 0.35,
+              kontaktAo: istHaus ? 0.72 : 0.45, skala: 7,
+            });
             if (mat.map) mat.map.anisotropy = 8;
             if (mat.normalMap) mat.normalMap.anisotropy = 8;
           }

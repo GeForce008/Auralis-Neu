@@ -43,7 +43,7 @@ check('Malachar spricht (Hauptstory)', m.darfSprechen('Aschenfürst Malachar', g
 
 // ---------- Changelog ----------
 check('Changelog neueste zuerst',
-  m.CHANGELOG[0]?.version === '1.9.0' && m.CHANGELOG[1]?.version === '1.8.0');
+  m.CHANGELOG[0]?.version === '1.10.0' && m.CHANGELOG[1]?.version === '1.9.0');
 check('Changelog Einträge vollständig',
   m.CHANGELOG.every((e) => e.version && e.datum && e.titel && e.punkte.length >= 2),
   `${m.CHANGELOG.length} Einträge`);
@@ -51,7 +51,7 @@ const versionen = m.CHANGELOG.map((e) => e.version);
 check('Changelog Versionen eindeutig', new Set(versionen).size === versionen.length);
 
 // ---------- PBR-Modelle ----------
-check('15 PBR-Modelle', m.PBR_MODELLE.length === 15);
+check('16 PBR-Modelle', m.PBR_MODELLE.length === 16);
 let vorkommen = 0, dreiecke = 0;
 for (const def of m.PBR_MODELLE) {
   vorkommen += def.platzierungen.length;
@@ -59,18 +59,19 @@ for (const def of m.PBR_MODELLE) {
   const pfad = join(wurzel, 'public/modelle', def.datei);
   const groesse = statSync(pfad).size;
   const gltf = JSON.parse(readFileSync(pfad, 'utf8'));
-  const eingebettet = (gltf.buffers ?? []).every((b) => b.uri?.startsWith('data:'))
+  const eingebettet = (gltf.buffers ?? []).every((b) => !b.uri || b.uri.startsWith('data:')) // meshopt-Fallback-Puffer ohne URI
     && (gltf.images ?? []).every((i) => i.uri?.startsWith('data:image/'));
   const pbr = (gltf.materials ?? []).some((mat) =>
     mat.pbrMetallicRoughness?.baseColorTexture && (mat.normalTexture || def.id.startsWith('haus-')));
   check(`PBR ${def.id}: glTF eingebettet + PBR-Material`,
     eingebettet && pbr && groesse < 1024 * 1024,
     `${Math.round(groesse / 1024)} KB, ${def.platzierungen.length} Vorkommen`);
-  check(`PBR ${def.id}: CC0-Quelle vermerkt`,
-    gltf.asset?.extras?.lizenz === 'CC0 1.0');
+  check(`PBR ${def.id}: Lizenz vermerkt (CC0 oder Eigenwerk)`,
+    gltf.asset?.extras?.lizenz === 'CC0 1.0'
+    || /Eigenes Werk/.test(gltf.asset?.extras?.lizenz ?? ''));
 }
 check('PBR Vorkommen >= 20', vorkommen >= 20, `${vorkommen}`);
-check('PBR Dreiecke Budget < 90k (15 Modelle)', dreiecke < 90000, `${dreiecke}`);
+check('PBR Dreiecke Budget < 90k (16 Modelle)', dreiecke < 90000, `${dreiecke}`);
 
 console.log(fails ? `\n${fails} FEHLER` : '\nAlle v1.7.0-Tests OK');
 process.exit(fails ? 1 : 0);

@@ -1,6 +1,6 @@
 {
   "name": "auralis-neu",
-  "version": "1.9.0",
+  "version": "1.10.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -17,15 +17,30 @@
     "test:kampf": "node tools/test-kampf.mjs",
     "test:endgame": "node tools/test-endgame.mjs",
     "test:touch": "node tools/test-touch.mjs",
-    "test:v190": "node tools/test-v190.mjs"
+    "test:v190": "node tools/test-v190.mjs",
+    "lint": "eslint src",
+    "test:unit": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "test:tooling": "node tools/tooling/test-tooling.mjs"
   },
   "dependencies": {
     "firebase": "^13.5.1",
     "three": "0.188.0"
   },
   "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@gltf-transform/core": "^4.5.1",
+    "@gltf-transform/extensions": "^4.5.1",
+    "@gltf-transform/functions": "^4.5.1",
     "@types/three": "0.188.0",
+    "chrome-devtools-mcp": "^1.17.0",
+    "eslint": "^10.17.0",
+    "ktx2-encoder": "^0.6.0",
+    "meshoptimizer": "^1.3.0",
+    "sharp": "^0.35.6",
     "typescript": "^5.7.0",
-    "vite": "^6.0.0"
+    "typescript-eslint": "^8.79.0",
+    "vite": "^6.0.0",
+    "vitest": "^5.1.2"
   }
 }

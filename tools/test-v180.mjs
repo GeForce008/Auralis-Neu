@@ -19,7 +19,7 @@ const welt = JSON.parse(readFileSync('src/maps/welt.json', 'utf8'));
 const neu = welt.objects.filter(o => ['pbr-bank','pbr-laterne','pbr-eimer','pbr-feuerstelle','pbr-farn'].includes(o.type));
 ok(`Welt neue PBR-Orte 26 (${neu.length})`, neu.length === 26);
 ok('IDs eindeutig', new Set(welt.objects.map(o=>o.id)).size === welt.objects.length);
-ok('Version 1.9.0', readFileSync('src/version.ts','utf8').includes("'1.9.0'"));
+ok('Version 1.10.0', readFileSync('src/version.ts','utf8').includes("'1.10.0'"));
 ok('Changelog 1.8.0', readFileSync('src/ui/changelog.ts','utf8').includes("version: '1.8.0'"));
 const liz = readFileSync('LIZENZEN.md','utf8');
 for (const m of modelle) ok(`Lizenz ${m}`, liz.includes(m));

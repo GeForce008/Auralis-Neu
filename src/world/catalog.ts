@@ -33,7 +33,7 @@ import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 
 export const TEXTURE_SETS = [
   'grass', 'dirt', 'cobble', 'stone', 'brick', 'plaster', 'planks', 'roof',
-  'sand', 'moss', 'thatch',
+  'sand', 'moss', 'thatch', 'felsboden',
 ] as const;
 export type TextureSet = (typeof TEXTURE_SETS)[number];
 
@@ -5065,6 +5065,22 @@ export const CATALOG: Record<string, CatalogEntry> = {
       return ende(p, 'pbr-haus-schmiede');
     },
   },
+  // Blender-Fachwerkhaus (v1.10.0 Fotorealismus): in Blender modelliert,
+  // 1024er PBR (Stein/Putz/Balken/Dachziegel), meshoptimizer-komprimiert.
+  // Vorschau hier maßgenau (8,25 x 7,7 x 8,82 m), Spiel rendert glTF.
+  'pbr-haus-blender': {
+    name: 'Fachwerkhaus Blender (PBR, fotorealistisch)', category: 'PBR-Modelle', footprint: 4.4, height: 8.82,
+    build() {
+      const p = new Parts();
+      p.box(8.25, 2.6, 7.7, 'stone', 0x8d877c, 0, 1.3, 0);
+      p.box(7.9, 2.9, 7.3, 'plaster', 0xd8cfc0, 0, 4.05, 0);
+      p.prism(8.6, 3.3, 8.1, 'roof', 0x8a4034, 0, 5.5, 0);
+      p.box(1.1, 2.2, 0.14, 'planks', 0x5d4630, 0, 1.1, 3.88);
+      p.box(0.8, 1.8, 0.8, 'brick', 0x8a5040, 2.2, 7.9, -1.2);
+      p.colliders.push({ x: 0, z: 0, w: 8.25, d: 7.7 });
+      return ende(p, 'pbr-haus-blender');
+    },
+  },
   'pbr-baum-tanne': {
     name: 'Jungtanne (PBR, Foto-Textur)', category: 'PBR-Modelle', footprint: 0.35, height: 5.5,
     build() {
@@ -5103,7 +5119,7 @@ export const CATALOG: Record<string, CatalogEntry> = {
 
 /** PBR-Typen: Spiel rendert glTF statt Katalog-Geometrie (Chunks überspringen). */
 export const PBR_TYPES = ['pbr-fass', 'pbr-kiste', 'pbr-tisch', 'pbr-felsen', 'pbr-bank', 'pbr-laterne', 'pbr-eimer', 'pbr-feuerstelle', 'pbr-farn', 'pbr-haus-a', 'pbr-haus-b', 'pbr-haus-schmiede',
-  'pbr-baum-tanne', 'pbr-baum-kiefer', 'pbr-baum-laub'] as const;
+  'pbr-baum-tanne', 'pbr-baum-kiefer', 'pbr-baum-laub', 'pbr-haus-blender'] as const;
 export function istPbrTyp(type: string): boolean {
   return (PBR_TYPES as readonly string[]).includes(type);
 }

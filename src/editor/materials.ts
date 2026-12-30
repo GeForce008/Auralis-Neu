@@ -18,7 +18,7 @@ import type { Terrain } from '../world/terrain';
 
 export const KNOWN_TEXTURE_SETS = [
   'grass', 'dirt', 'cobble', 'stone', 'brick', 'plaster', 'planks', 'roof',
-  'sand', 'moss', 'thatch',
+  'sand', 'moss', 'thatch', 'felsboden',
 ] as const;
 
 /** Platzhalter-Farben, bis die Textur geladen ist (oder falls sie fehlt). */
@@ -26,7 +26,7 @@ export const KNOWN_TEXTURE_SETS = [
 const SET_COLORS: Record<string, string> = {
   grass: '#4c6234', dirt: '#5e4630', cobble: '#6a6d72', stone: '#7a7d80',
   brick: '#86503e', plaster: '#c4b498', planks: '#755634', roof: '#6a4034',
-  sand: '#c2a87e', moss: '#4c663c', thatch: '#a08a56',
+  sand: '#c2a87e', moss: '#4c663c', thatch: '#a08a56', felsboden: '#7d766c',
 };
 
 interface SetUrls { diff?: string; nor?: string; rough?: string }
@@ -139,7 +139,7 @@ export class MaterialFactory {
       // Blend-Layer-Texturen laden und in die Uniforms stecken
       const layerUniform: Record<string, string> = {
         moss: 'uTexMoss', dirt: 'uTexDirt', sand: 'uTexSand',
-        stone: 'uTexStone', cobble: 'uTexCobble',
+        stone: 'uTexStone', cobble: 'uTexCobble', felsboden: 'uTexFels',
       };
       for (const [set, uniform] of Object.entries(layerUniform)) {
         const urls = this.resolveSet(set);
@@ -165,7 +165,7 @@ export class MaterialFactory {
     this.splat = computeSplat(map, terrain);
     if (!this.groundUniforms) {
       this.groundUniforms = patchGroundMaterial(material, this.splat, map.size, {
-        moss: null, dirt: null, sand: null, stone: null, cobble: null,
+        moss: null, dirt: null, sand: null, stone: null, cobble: null, fels: null,
       });
       material.needsUpdate = true;
     } else {
@@ -266,6 +266,32 @@ export class MaterialFactory {
     list.push(onLoad);
     this.waiters.set(url, list);
     if (list.length > 1) return; // Ladevorgang läuft schon
+    // felsboden liegt nur als .b64-Textdatei im Repo (v1.10.0):
+    // erst dekodieren, dann per Blob-URL an den KTX2Loader.
+    if (url.includes('felsboden_')) {
+      fetch(`${url}.b64`).then(async (r) => {
+        if (!r.ok) throw new Error(String(r.status));
+        const roh = atob((await r.text()).trim());
+        const bytes = new Uint8Array(roh.length);
+        for (let i = 0; i < roh.length; i++) bytes[i] = roh.charCodeAt(i);
+        return URL.createObjectURL(new Blob([bytes], { type: 'image/ktx2' }));
+      }).then((blobUrl) => {
+        this.ktx2.load(blobUrl, (tex) => {
+          URL.revokeObjectURL(blobUrl);
+          tex.wrapS = THREE.RepeatWrapping;
+          tex.wrapT = THREE.RepeatWrapping;
+          tex.anisotropy = 16;
+          tex.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+          this.textures.set(url, tex);
+          for (const cb of this.waiters.get(url) ?? []) cb(tex);
+          this.waiters.delete(url);
+        }, undefined, () => {
+          URL.revokeObjectURL(blobUrl);
+          this.failed.add(url); this.waiters.delete(url);
+        });
+      }).catch(() => { this.failed.add(url); this.waiters.delete(url); });
+      return;
+    }
     this.ktx2.load(
       url,
       (tex) => {

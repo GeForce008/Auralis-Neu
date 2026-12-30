@@ -13,7 +13,7 @@ import { textureSetsForTypes, catalogStats, buildGeometry, CATALOG } from './wor
 import { ResourceLoader } from './world/loader';
 import { Terrain } from './world/terrain';
 import { ChunkManager } from './world/chunks';
-import { PbrModelle } from './world/pbr-modelle';
+import { PbrModelle, PBR_MODELLE } from './world/pbr-modelle';
 import { computeSplatVorab } from './world/ground';
 import { floraSpotsVorab } from './world/landscape';
 import { CollisionWorld } from './world/collision';
@@ -148,7 +148,7 @@ renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap; // PCFSoft gibt es in three 0.188 nicht mehr
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.16; // v1.2.0: weniger Auswaschung, mehr Kontrast
+renderer.toneMappingExposure = 1.12; // v1.10.0: staerkere Sonne, weniger Auswaschung
 app.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
@@ -477,7 +477,7 @@ function einstellungenAnwenden(e: Einstellungen): void {
   const stilWerte = {
     // v1.2.0: „Standard“ ist jetzt selbst der erwachsene Look
     // (Palette/Licht/Shader-Grading), die Pakete variieren nur noch.
-    realistisch: { exposure: 1.16, filter: '', glow: 0.85 },
+    realistisch: { exposure: 1.12, filter: '', glow: 0.85 },
     kino: { exposure: 1.08, filter: 'saturate(0.9) contrast(1.15)', glow: 1.05 },
     fantasy: { exposure: 1.2, filter: 'saturate(1.32) contrast(1.05)', glow: 1.45 },
     duester: { exposure: 0.95, filter: 'saturate(0.58) brightness(0.9) contrast(1.1)', glow: 0.45 },
@@ -2499,7 +2499,7 @@ async function loadMap(id: string, arrivalPortalId?: string): Promise<void> {
     ...textureSetsForTypes(map.objects.map((o) => o.type)),
     ...textureSetsForTypes(EREIGNISSE.flatMap((e) => e.requisiten.map((r) => r.typ))),
     // Wege + Flora-Streuung + Baumkronen (moss) immer mitladen
-    'cobble', 'dirt', 'sand', 'moss', 'stone', 'grass'])];
+    'cobble', 'dirt', 'sand', 'moss', 'stone', 'grass', 'felsboden'])];
   // Texturen: alle Sets PARALLEL statt nacheinander (vorher lud loadSets
   // Set für Set, der KTX2-Worker-Pool lag die meiste Zeit brach). Die
   // Spezial-Materialien (plain/flora/…) legt der erste fertige Aufruf
@@ -4505,7 +4505,7 @@ function frame(now: number): void {
         || performance.now() - pbrWartenSeit > 20000)) {
         pbrGestartet = true;
         void pbrModelle.laden(import.meta.env.BASE_URL || './').then(() => {
-          log.info(`PBR-Modelle geladen: ${pbrModelle.geladen}/4 (CC0 glTF, ${pbrModelle.anzahl} Vorkommen aus der Map, instanziert)` +
+          log.info(`PBR-Modelle geladen: ${pbrModelle.geladen}/${PBR_MODELLE.length} (glTF, ${pbrModelle.anzahl} Vorkommen aus der Map, instanziert)` +
             (pbrModelle.fehler.length ? ` · Fehler: ${pbrModelle.fehler.join('; ')}` : ''));
           pbrModelle.update(player.pos);
         });

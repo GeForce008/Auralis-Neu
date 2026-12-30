@@ -277,6 +277,8 @@ export interface GroundTextures {
   sand: THREE.Texture | null;
   stone: THREE.Texture | null;
   cobble: THREE.Texture | null;
+  /** CC0-Foto-Boden (Poly Haven aerial_ground_rock, v1.10.0). */
+  fels?: THREE.Texture | null;
 }
 
 const placeholder = (): THREE.DataTexture => {
@@ -305,6 +307,7 @@ export function patchGroundMaterial(
     uTexSand: { value: textures.sand ?? placeholder() },
     uTexStone: { value: textures.stone ?? placeholder() },
     uTexCobble: { value: textures.cobble ?? placeholder() },
+    uTexFels: { value: textures.fels ?? placeholder() },
     uWorldSize: { value: worldSize },
   };
   material.onBeforeCompile = (shader) => {
@@ -319,7 +322,7 @@ export function patchGroundMaterial(
       uniform sampler2D uSplatA; uniform sampler2D uSplatB;
       uniform sampler2D uTexMoss; uniform sampler2D uTexDirt;
       uniform sampler2D uTexSand; uniform sampler2D uTexStone;
-      uniform sampler2D uTexCobble;
+      uniform sampler2D uTexCobble; uniform sampler2D uTexFels;
       uniform float uWorldSize;
       float gWet = 0.0;
       vec2 gWarpUv = vec2(0.0);   // Warp in UV-Einheiten (1 = 3,4 m)
@@ -390,12 +393,19 @@ export function patchGroundMaterial(
           // Nur Layer mit Gewicht samplen (die meisten Pixel: 1-2 Layer)
           if (wA.r > 0.004) groundCol += gErdig(gDetail(map, dWp, 4.6, 2.2, antiTile),
             0.78, vec3(0.4, 0.52, 0.32)) * (wA.r / norm); // Moos/Waldboden: Gras dunkel getönt (moss-Set ist Mauerstein!)
-          if (wA.g > 0.004) groundCol += gErdig(gDetail(uTexDirt, dWp, 4.8, 1.7, antiTile),
-            0.84, vec3(1.0, 0.93, 0.84)) * (wA.g / norm);
+          if (wA.g > 0.004) {
+            // Erde + echtes Foto-Korn (CC0-Felsboden, feine Skala):
+            // Wege/Erde bekommen Steinchen/Relief statt weicher Flecken.
+            vec3 dirtCol = gErdig(gDetail(uTexDirt, dWp, 4.8, 1.7, antiTile),
+              0.84, vec3(1.0, 0.93, 0.84));
+            vec3 felsKorn = gErdig(gDetail(uTexFels, dWp, 2.3, 0.4, antiTile),
+              0.8, vec3(1.12, 0.98, 0.8));
+            groundCol += mix(dirtCol, felsKorn, 0.42) * (wA.g / norm);
+          }
           if (wA.b > 0.004) groundCol += gErdig(gDetail(uTexSand, dWp, 5.6, 0.9, antiTile),
             0.76, vec3(0.88, 0.84, 0.78)) * (wA.b / norm); // Sand: weniger Gelb, nicht so hell
-          if (wA.a > 0.004) groundCol += gErdig(gDetail(uTexDirt, dWp, 6.4, 2.9, antiTile),
-            0.52, vec3(0.84, 0.84, 0.87)) * (wA.a / norm); // Fels: Erde grau getönt (stone-Set ist Mauerwerk!)
+          if (wA.a > 0.004) groundCol += gErdig(gDetail(uTexFels, dWp, 7.5, 2.9, antiTile),
+            0.88, vec3(1.02, 0.99, 0.95)) * (wA.a / norm); // Fels: CC0-Foto-Boden (v1.10.0), kein Tint-Trick mehr
           if (wCobble > 0.004) {
             // Pflaster kleiner (3,1 m), Stein-Kontrast abgeflacht (das
             // Hell/Dunkel-Wechseln der Rechtecke ist der Schachbrett-
@@ -493,7 +503,7 @@ export function patchGroundMaterial(
   };
   // Eigener Shader-Cache-Key, sonst teilt Three das Programm mit
   // ungepatchten Standard-Materialien gleicher Defines.
-  material.customProgramCacheKey = () => 'auralis-ground-blend-v2';
+  material.customProgramCacheKey = () => 'auralis-ground-blend-v3';
   return uniforms;
 }
 
